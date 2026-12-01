@@ -1,0 +1,331 @@
+using System;
+using System.Diagnostics;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Runtime.InteropServices;
+using Microsoft.Win32;
+using System.Windows.Forms;
+
+namespace QuotaDesk
+{
+    internal static class Ui
+    {
+        public static bool Dark { get; private set; }
+
+        internal static Color ColorPair(int light, int dark)
+        { return ColorPair(light, dark, Dark); }
+        internal static Color ColorPair(int light, int dark, bool darkMode)
+        { return Color.FromArgb(unchecked((int)0xff000000) | (darkMode ? dark : light)); }
+        public static Color Page { get { return ColorPair(0xEDF1F5, 0x111724); } }
+        public static Color Card { get { return ColorPair(0xFFFFFF, 0x1C2535); } }
+        public static Color Pine { get { return ColorPair(0x334465, 0xCBD8FA); } }
+        public static Color Ink { get { return ColorPair(0x19263D, 0xF1F4FC); } }
+        public static Color Muted { get { return ColorPair(0x526579, 0xB0BED1); } }
+        public static Color Line { get { return ColorPair(0xD6DFE7, 0x38475D); } }
+        public static Color Pale { get { return ColorPair(0xF0F4F8, 0x293548); } }
+        public static Color Error { get { return ColorPair(0xA83D37, 0xFFA39B); } }
+        public static Color Warning { get { return ColorPair(0x9A4C06, 0xFFBE71); } }
+        public static Color HeaderFill { get { return ColorPair(0x25344E, 0x26344E); } }
+        public static Color HeaderSub { get { return Color.FromArgb(210, 222, 239); } }
+
+        [DllImport("user32.dll", EntryPoint = "SystemParametersInfoW")]
+        private static extern bool ReadSystemParameter(uint action, uint size, out int value, uint flags);
+
+        internal static bool AllowsMotion()
+        {
+            if (Environment.OSVersion.Platform != PlatformID.Win32NT) return true;
+            int enabled;
+            return !ReadSystemParameter(0x1042, 0, out enabled, 0) || enabled != 0; // SPI_GETCLIENTAREAANIMATION
+        }
+
+        [DllImport("dwmapi.dll")]
+        private static extern int DwmSetWindowAttribute(IntPtr handle, int attribute, ref int value, int size);
+        internal static void StyleTitleBar(Form form)
+        {
+            if (!form.IsHandleCreated || Environment.OSVersion.Platform != PlatformID.Win32NT) return;
+            int dark = Dark ? 1 : 0;
+            try
+            {
+                if (DwmSetWindowAttribute(form.Handle, 20, ref dark, 4) != 0)
+                    DwmSetWindowAttribute(form.Handle, 19, ref dark, 4);
+            }
+            catch (DllNotFoundException) { }
+            catch (EntryPointNotFoundException) { }
+        }
+
+        internal static Color Blend(Color from, Color to, float progress)
+        {
+            return Color.FromArgb((int)(from.R + (to.R - from.R) * progress),
+                (int)(from.G + (to.G - from.G) * progress), (int)(from.B + (to.B - from.B) * progress));
+        }
+
+        internal static bool WindowsDark(string preference)
+        {
+            if (Environment.OSVersion.Platform == PlatformID.Win32NT)
+            {
+                try
+                {
+                    object value = Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", preference, 1);
+                    return value is int && (int)value == 0;
+                }
+                catch (System.Security.SecurityException) { }
+                catch (UnauthorizedAccessException) { }
+                catch (System.IO.IOException) { }
+            }
+            return false;
+        }
+
+        internal static bool UseTheme(string choice)
+        {
+            bool next = choice == "dark" || (choice != "light" && WindowsDark("AppsUseLightTheme"));
+            if (Dark == next) return false;
+            Dark = next; return true;
+        }
+        public static readonly Font Body = new Font("Microsoft JhengHei UI", 10f);
+        public static readonly Font Small = new Font(Body.FontFamily, 9f);
+        public static readonly Font Bold = new Font(Body.FontFamily, 10f, FontStyle.Bold);
+        public static readonly Font Heading = new Font(Body.FontFamily, 18f, FontStyle.Bold);
+        public static readonly Font Large = new Font(Body.FontFamily, 22f, FontStyle.Bold);
+        public static readonly Font Title = new Font(Body.FontFamily, 14f, FontStyle.Bold);
+        public static readonly Font Number = new Font("Inter", 21f, FontStyle.Bold);
+        public static readonly Font SmallerNumber = new Font("Inter", 14f, FontStyle.Bold);
+
+        public static Color Accent(string service)
+        { return Accent(service, Dark); }
+        internal static Color Accent(string service, bool darkMode)
+        {
+            switch (service)
+            {
+                case Services.Codex: return ColorPair(0x7862D9, 0xB3A2FF, darkMode);
+                case Services.Gemini: return ColorPair(0x5D76CE, 0x9BABFF, darkMode);
+                case Services.Antigravity: case Services.Other: return ColorPair(0x16897C, 0x63D9BE, darkMode);
+                case Services.Kimi: return ColorPair(0x2876AD, 0x74C1FA, darkMode);
+                default: return ColorPair(0x476AD9, 0x8FAEFF, darkMode);
+            }
+        }
+
+        public static Label Label(string text, Font font, Color color)
+        {
+            return new Label { Text = text, Font = font, ForeColor = color, AutoSize = false,
+                Dock = DockStyle.Fill, AutoEllipsis = true, TextAlign = ContentAlignment.MiddleLeft,
+                Margin = Padding.Empty, UseMnemonic = false };
+        }
+
+        public static Button Button(string text, bool primary, EventHandler click)
+        {
+            var button = new SoftButton { Text = text, Font = Bold, AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink, Padding = new Padding(10, 4, 10, 4),
+                Margin = new Padding(0, 0, 6, 0), FlatStyle = FlatStyle.Flat, Cursor = Cursors.Hand,
+                UseVisualStyleBackColor = false, UseMnemonic = false };
+            button.SetColors(primary ? ButtonTone.Primary : ButtonTone.Secondary);
+            if (click != null) button.Click += click;
+            return button;
+        }
+
+        public static TableLayoutPanel Table(int columns, int rows)
+        {
+            return new TableLayoutPanel { ColumnCount = columns, RowCount = rows, Dock = DockStyle.Fill,
+                BackColor = Color.Transparent, Margin = Padding.Empty, Padding = Padding.Empty };
+        }
+
+        public static void Row(TableLayoutPanel t, int height)
+        {
+            t.RowStyles.Add(height < 0 ? new RowStyle(SizeType.Percent, 100) : new RowStyle(SizeType.Absolute, height));
+        }
+
+        public static void Col(TableLayoutPanel t, int width)
+        {
+            t.ColumnStyles.Add(width < 0 ? new ColumnStyle(SizeType.Percent, -width) : new ColumnStyle(SizeType.Absolute, width));
+        }
+
+        public static void OpenOfficial(IWin32Window owner, string service, bool international = false)
+        {
+            string url = Services.Url(service, international);
+            try { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }); }
+            catch (Exception) { MessageBox.Show(owner, "請在瀏覽器開啟 " + url, "官方查詢入口"); }
+        }
+
+        public static void ConfigureForm(Form form, string title, Size size, bool fitOverview = false)
+        {
+            form.Text = title;
+            form.Font = Body;
+            if (fitOverview) form.AutoScaleMode = AutoScaleMode.None;
+            else
+            {
+                form.AutoScaleDimensions = new SizeF(96, 96);
+                form.AutoScaleMode = AutoScaleMode.Dpi;
+            }
+            form.ClientSize = size;
+            form.BackColor = Page; form.ForeColor = Ink;
+            form.StartPosition = FormStartPosition.CenterScreen;
+            form.Load += (sender, args) =>
+            {
+                if (form.Owner != null) form.Icon = form.Owner.Icon;
+                StyleTitleBar(form);
+                if (!fitOverview) StyleInputs(form);
+                Rectangle work = Screen.FromControl(form).WorkingArea;
+                if (fitOverview)
+                {
+                    Size border = form.Size - form.ClientSize;
+                    float dpi;
+                    using (var g = form.CreateGraphics()) dpi = g.DpiX / 96f;
+                    float zoom = Math.Min(dpi, Math.Min((work.Width - border.Width) / (float)size.Width,
+                        (work.Height - border.Height) / (float)size.Height));
+                    form.MinimumSize = new Size(Math.Min(form.MinimumSize.Width, work.Width), Math.Min(form.MinimumSize.Height, work.Height));
+                    form.ClientSize = new Size((int)(size.Width * zoom), (int)(size.Height * zoom));
+                    form.Location = new Point(work.Left + (work.Width - form.Width) / 2, work.Top + (work.Height - form.Height) / 2);
+                    return;
+                }
+                if (form.Width <= work.Width && form.Height <= work.Height) return;
+                form.MinimumSize = new Size(Math.Min(form.MinimumSize.Width, work.Width), Math.Min(form.MinimumSize.Height, work.Height));
+                form.Size = new Size(Math.Min(form.Width, work.Width), Math.Min(form.Height, work.Height));
+                form.Location = new Point(work.Left + (work.Width - form.Width) / 2, work.Top + (work.Height - form.Height) / 2);
+            };
+        }
+
+        // Color editable content explicitly. Native controls continue to draw their own focus and selection.
+        internal static void StyleInputs(Control parent)
+        {
+            foreach (Control c in parent.Controls)
+            {
+                if (c is TextBoxBase || c is ComboBox || c is ListView || c is NumericUpDown)
+                {
+                    var text = c as TextBoxBase;
+                    c.BackColor = text != null && text.ReadOnly ? Page : Card;
+                    c.ForeColor = text != null && text.ReadOnly ? Muted : Ink;
+                }
+                else if (c is LinkLabel) ((LinkLabel)c).LinkColor = Pine;
+                if (c.HasChildren) StyleInputs(c);
+            }
+        }
+
+        internal static void StyleMenu(ContextMenuStrip menu)
+        { StyleMenu(menu, Dark); }
+        internal static void StyleMenu(ContextMenuStrip menu, bool darkMode)
+        {
+            menu.BackColor = ColorPair(0xFFFFFF, 0x1C2535, darkMode); menu.ForeColor = ColorPair(0x19263D, 0xF1F4FC, darkMode);
+            menu.Renderer = new ToolStripProfessionalRenderer(new MenuColors(darkMode));
+        }
+
+        private sealed class MenuColors : ProfessionalColorTable
+        {
+            private readonly Color background, selected, border;
+            public MenuColors(bool darkMode)
+            {
+                background = ColorPair(0xFFFFFF, 0x1C2535, darkMode); selected = ColorPair(0xF0F4F8, 0x293548, darkMode);
+                border = ColorPair(0xD6DFE7, 0x38475D, darkMode);
+            }
+            public override Color ToolStripDropDownBackground { get { return background; } }
+            public override Color ImageMarginGradientBegin { get { return background; } }
+            public override Color ImageMarginGradientMiddle { get { return background; } }
+            public override Color ImageMarginGradientEnd { get { return background; } }
+            public override Color MenuItemSelected { get { return selected; } }
+            public override Color MenuItemBorder { get { return border; } }
+            public override Color ToolStripBorder { get { return border; } }
+            public override Color CheckBackground { get { return selected; } }
+        }
+
+        internal static GraphicsPath Rounded(RectangleF box, float radius)
+        {
+            var path = new GraphicsPath();
+            float d = Math.Min(2 * radius, Math.Min(box.Width, box.Height));
+            if (d < 2) { path.AddRectangle(box); return path; }
+            path.AddArc(box.Left, box.Top, d, d, 180, 90); path.AddArc(box.Right - d, box.Top, d, d, 270, 90);
+            path.AddArc(box.Right - d, box.Bottom - d, d, d, 0, 90); path.AddArc(box.Left, box.Bottom - d, d, d, 90, 90);
+            path.CloseFigure(); return path;
+        }
+    }
+
+    // One short-lived animation clock per active surface, independent of data collection.
+    internal sealed class ValueMotion : IDisposable
+    {
+        private readonly Timer timer = new Timer { Interval = 24 };
+        private readonly Stopwatch elapsed = new Stopwatch();
+        private readonly Action<float> draw;
+        public ValueMotion(Action<float> draw)
+        {
+            this.draw = draw;
+            timer.Tick += (s, e) =>
+            {
+                float t = Math.Min(1f, elapsed.ElapsedMilliseconds / 340f);
+                if (t >= 1f) Stop();
+                else draw(1f - (1f - t) * (1f - t) * (1f - t));
+            };
+        }
+        public void Start() { elapsed.Restart(); draw(0); timer.Start(); }
+        public void Stop()
+        {
+            if (!timer.Enabled) return;
+            timer.Stop(); elapsed.Reset(); draw(1);
+        }
+        public void Dispose() { timer.Dispose(); }
+    }
+
+    internal enum ButtonTone { Primary, Secondary, Quiet, HeaderAction, HeaderSetting }
+
+    internal sealed class SoftButton : Button
+    {
+        private bool hover;
+        private ButtonTone tone;
+        internal void SetColors(ButtonTone value)
+        {
+            tone = value;
+            bool inHeader = tone == ButtonTone.HeaderAction || tone == ButtonTone.HeaderSetting;
+            if (inHeader)
+            {
+                BackColor = tone == ButtonTone.HeaderAction ? Color.FromArgb(237, 244, 255) : Ui.HeaderFill;
+                ForeColor = tone == ButtonTone.HeaderAction ? Color.FromArgb(32, 49, 75) : Color.White;
+                FlatAppearance.BorderColor = tone == ButtonTone.HeaderAction ? BackColor : Color.FromArgb(113, 132, 157);
+                FlatAppearance.MouseOverBackColor = tone == ButtonTone.HeaderAction ? Color.White : Color.FromArgb(57, 75, 100);
+            }
+            else
+            {
+                BackColor = tone == ButtonTone.Primary ? Ui.Pine : tone == ButtonTone.Quiet ? Ui.Pale : Ui.Card;
+                ForeColor = tone == ButtonTone.Primary ? Ui.Card : Ui.Pine;
+                FlatAppearance.BorderColor = tone == ButtonTone.Primary ? Ui.Pine : Ui.Line;
+                FlatAppearance.MouseOverBackColor = tone == ButtonTone.Primary ? Ui.ColorPair(0x485F84, 0xE3EBFF) : Ui.ColorPair(0xE3EBF4, 0x37475E);
+            }
+            FlatAppearance.BorderSize = tone == ButtonTone.Quiet ? 0 : 1;
+            Invalidate();
+        }
+        protected override void OnMouseEnter(EventArgs e) { base.OnMouseEnter(e); hover = true; Invalidate(); }
+        protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); hover = false; Invalidate(); }
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            if (Width < 3 || Height < 3) return;
+            var g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
+            Color background = Color.White;
+            for (Control p = Parent; p != null; p = p.Parent)
+                if (p.BackColor.A == 255) { background = p.BackColor; break; }
+            g.Clear(background);
+            using (var path = Ui.Rounded(new RectangleF(1, 1, Width - 2, Height - 2), Math.Min(9, Height / 3f)))
+            using (var fill = new SolidBrush(Enabled ? (hover ? FlatAppearance.MouseOverBackColor : BackColor) : Ui.Pale))
+            using (var pen = new Pen(FlatAppearance.BorderColor.IsEmpty ? Ui.Line : FlatAppearance.BorderColor))
+            {
+                g.FillPath(fill, path); if (FlatAppearance.BorderSize > 0) g.DrawPath(pen, path);
+            }
+            TextRenderer.DrawText(g, Text, Font, ClientRectangle, Enabled ? ForeColor : Ui.Muted,
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
+            if (Focused && ShowFocusCues) ControlPaint.DrawFocusRectangle(g, Rectangle.Inflate(ClientRectangle, -5, -5));
+        }
+    }
+
+    internal sealed class Surface : Panel
+    {
+        public bool Header;
+        public Surface() { BackColor = Ui.Card; DoubleBuffered = true; Dock = DockStyle.Fill; Margin = Padding.Empty; }
+        protected override void OnPaintBackground(PaintEventArgs e)
+        {
+            e.Graphics.Clear(Ui.Page);
+            if (ClientSize.Width < 5 || ClientSize.Height < 5) return;
+            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            var rect = new RectangleF(0.8f, 0.8f, Width - 1.6f, Height - 3.0f);
+            float radius = Math.Min(18, 13 * e.Graphics.DpiX / 96f);
+            using (var shadow = Ui.Rounded(new RectangleF(rect.X, rect.Y + 1.5f, rect.Width, rect.Height), radius))
+            using (var shade = new SolidBrush(Ui.ColorPair(0xDDE4EA, 0x0D111A))) e.Graphics.FillPath(shade, shadow);
+            using (var path = Ui.Rounded(rect, radius))
+            using (var brush = new SolidBrush(BackColor))
+            using (var pen = new Pen(Header ? Ui.ColorPair(0x25344E, 0x435371) : Ui.Line)) { e.Graphics.FillPath(brush, path); e.Graphics.DrawPath(pen, path); }
+        }
+    }
+}
