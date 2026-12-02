@@ -1,5 +1,6 @@
 using System;
 using System.Drawing;
+using System.Collections.Generic;
 using System.Linq;
 using System.Windows.Forms;
 
@@ -18,7 +19,7 @@ namespace QuotaDesk
 
         public DisplayForm(DisplayOptions current) : this(current, false) { }
 
-        public DisplayForm(DisplayOptions current, bool showFloating)
+        public DisplayForm(DisplayOptions current, bool showFloating, IEnumerable<QuotaTarget> quotas = null, QuotaTarget quotaTarget = null)
         {
             Ui.ConfigureForm(this, "顯示設定", new Size(606, 430));
             StartPosition = FormStartPosition.CenterParent; MinimizeBox = MaximizeBox = false; ShowInTaskbar = false;
@@ -29,7 +30,7 @@ namespace QuotaDesk
             var themeTab = new TabPage("外觀與提示") { BackColor = Ui.Card, Padding = new Padding(16, 7, 16, 7) };
             var floatTab = new TabPage("懸浮窗") { BackColor = Ui.Card, Padding = new Padding(16, 9, 16, 7) };
             var theatreTab = new TabPage("額度小劇場") { BackColor = Ui.Card, Padding = new Padding(16, 8, 16, 7) };
-            var theatre = new TheatreSettings(current); theatreTab.Controls.Add(theatre);
+            var theatre = new TheatreSettings(current, quotas, quotaTarget); theatreTab.Controls.Add(theatre);
             tabs.TabPages.AddRange(new[] {layoutTab, themeTab, floatTab, theatreTab}); outer.Controls.Add(tabs, 0, 0);
             var grid = Ui.Table(1, 5); Ui.Col(grid, -100);
             foreach (int h in new[] { 32, 29, -1, 39, 29 }) Ui.Row(grid, h);
@@ -140,8 +141,9 @@ namespace QuotaDesk
             var cancel = Ui.Button("取消", false, null); cancel.DialogResult = DialogResult.Cancel;
             buttons.Controls.Add(save); buttons.Controls.Add(cancel); outer.Controls.Add(buttons, 0, 1);
             Controls.Add(outer); AcceptButton = save; CancelButton = cancel;
-            if (showFloating) tabs.SelectedTab = floatTab;
-            Shown += (s,e) => { list.Items[0].Selected = true; list.Items[0].Focused = true; if (showFloating) placement.FocusPosition(); else list.Focus(); UpdateButtons(); };
+            if (quotaTarget != null) tabs.SelectedTab = theatreTab;
+            else if (showFloating) tabs.SelectedTab = floatTab;
+            Shown += (s,e) => { list.Items[0].Selected = true; list.Items[0].Focused = true; if (showFloating) placement.FocusPosition(); else if (quotaTarget != null) theatre.SelectNextControl(null, true, true, true, false); else list.Focus(); UpdateButtons(); };
         }
 
         private static Tuple<NumericUpDown,NumericUpDown> Threshold(TableLayoutPanel grid, int row, string label,

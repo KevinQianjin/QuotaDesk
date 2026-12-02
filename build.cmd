@@ -8,6 +8,7 @@ if not exist bin mkdir bin
 set "REFDIR=%WINDIR%\Microsoft.NET\Framework\v4.0.30319"
 for %%V in (v4.8.1 v4.8 v4.7.2) do if exist "%ProgramFiles(x86)%\Reference Assemblies\Microsoft\Framework\.NETFramework\%%V\System.Net.Http.dll" set "REFDIR=%ProgramFiles(x86)%\Reference Assemblies\Microsoft\Framework\.NETFramework\%%V"
 set "OPTS=/nologo /optimize+ /platform:anycpu /codepage:65001 /r:System.dll,System.Core.dll,System.Drawing.dll,System.Windows.Forms.dll,System.Net.Http.dll,System.Runtime.Serialization.dll,System.Xml.dll /resource:assets\quota.ico,QuotaDesk.ico /resource:assets\brands\Codex.png,QuotaDesk.Codex.png /resource:assets\brands\Gemini.png,QuotaDesk.Gemini.png /resource:assets\brands\Antigravity.png,QuotaDesk.Antigravity.png /resource:assets\brands\DeepSeek.png,QuotaDesk.DeepSeek.png /resource:assets\brands\Kimi.png,QuotaDesk.Kimi.png"
+for %%A in (Einstein Newton Gauss Bean) do call set "OPTS=%%OPTS%% /resource:assets\actors\%%A.png,QuotaDesk.Actor.%%A.png"
 set "HELPER=bin\QuotaDesk.StatusLine.exe"
 "%CSC%" /nologo /optimize+ /platform:anycpu /codepage:65001 /lib:"%REFDIR%" /r:System.dll,System.Core.dll,System.Xml.dll,System.Runtime.Serialization.dll /target:exe /out:%HELPER% helper\StatusLine.cs src\AntigravityFeed.cs src\QuotaRecord.cs src\LocalFiles.cs
 if errorlevel 1 goto :done

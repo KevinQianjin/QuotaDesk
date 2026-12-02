@@ -8,41 +8,37 @@ namespace QuotaDesk
 {
     internal sealed class ScholarStage : Control
     {
-        private readonly bool preview;
         private readonly Timer timer = new Timer { Interval = 32 };
         private readonly Stopwatch elapsed = new Stopwatch();
         private readonly ToolTip tip = new ToolTip();
         private readonly OverviewFonts fonts = new OverviewFonts();
-        private string source = "";
         private bool initialized;
         internal Scholar Character { get; private set; }
         internal QuotaMood Mood { get; private set; }
         internal bool Playing { get { return timer.Enabled; } }
 
-        internal ScholarStage(bool preview)
+        internal ScholarStage()
         {
-            this.preview = preview;
-            Name = preview ? "TheatrePreview" : "TheatreStage"; TabStop = false;
-            AccessibleRole = AccessibleRole.Graphic; BackColor = preview ? Ui.Card : Ui.HeaderFill;
+            Name = "TheatrePreview"; TabStop = false;
+            AccessibleRole = AccessibleRole.Graphic; BackColor = Ui.Card;
             SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer |
                 ControlStyles.ResizeRedraw, true);
             timer.Tick += (s, e) =>
             {
                 var form = FindForm();
                 if (!Visible || (form != null && form.WindowState == FormWindowState.Minimized) ||
-                    elapsed.ElapsedMilliseconds >= TheatreDirector.DurationMs || !Ui.AllowsMotion()) Settle();
+                    elapsed.ElapsedMilliseconds >= TheatreCue.DurationMs || !Ui.AllowsMotion()) Settle();
                 else Invalidate();
             };
         }
 
-        internal void Present(Scholar character, QuotaMood mood, string caption, bool allowMotion, bool play)
+        internal void Present(Scholar character, QuotaMood mood, bool allowMotion, bool play)
         {
-            bool changed = !initialized || Character != character || Mood != mood || source != caption;
-            initialized = true; Character = character; Mood = mood; source = caption;
+            bool changed = !initialized || Character != character || Mood != mood;
+            initialized = true; Character = character; Mood = mood;
             if (changed)
             {
-                AccessibleName = ScholarArt.Names[(int)character] + " · " + ScholarArt.MoodText(mood) +
-                    (caption.Length == 0 ? "" : " · " + caption);
+                AccessibleName = ScholarArt.Names[(int)character] + " · " + ScholarArt.MoodText(mood);
                 tip.SetToolTip(this, AccessibleName);
             }
             if (play && allowMotion && Visible && IsHandleCreated)
@@ -70,25 +66,23 @@ namespace QuotaDesk
             using (var brush = new SolidBrush(surface))
             using (var border = new Pen(Ui.Blend(surface, accent, .22f)))
             { g.FillPath(brush, path); g.DrawPath(border, path); }
-            int pad = Math.Max(2, (int)(Height * (preview ? .045f : .055f)));
-            int captionH = preview ? Math.Min(45, Height / 4) : 0;
-            int artW = preview ? Width - 2 * pad : Math.Min((int)(Height * 1.43f), (int)(Width * .49f));
+            int pad = Math.Max(2, (int)(Height * .045f));
+            int captionH = Math.Min(45, Height / 4);
+            int artW = Width - 2 * pad;
             var art = new Rectangle(pad, pad, Math.Max(1, artW), Math.Max(1, Height - 2 * pad - captionH));
-            float progress = Playing ? Math.Min(1f, (float)elapsed.Elapsed.TotalMilliseconds / TheatreDirector.DurationMs) : -1;
+            float progress = Playing ? Math.Min(1f, (float)elapsed.Elapsed.TotalMilliseconds / TheatreCue.DurationMs) : -1;
             ScholarArt.Draw(g, art, Character, Mood, progress);
-            var words = preview ? new Rectangle(pad, Height - captionH - pad, Width - 2 * pad, captionH) :
-                new Rectangle(art.Right, pad, Math.Max(1, Width - art.Right - pad), Height - 2 * pad);
-            string label = preview ? ScholarArt.Names[(int)Character] : ScholarArt.MoodText(Mood);
-            string detail = preview ? ScholarArt.MoodText(Mood) : source;
+            var words = new Rectangle(pad, Height - captionH - pad, Width - 2 * pad, captionH);
+            string label = ScholarArt.Names[(int)Character], detail = ScholarArt.MoodText(Mood);
             int half = words.Height / 2;
-            var upper = new Rectangle(words.X, words.Y, words.Width, detail.Length == 0 ? words.Height : half);
+            var upper = new Rectangle(words.X, words.Y, words.Width, half);
             var lower = new Rectangle(words.X, words.Y + half, words.Width, words.Height - half);
             var flags = TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding |
-                TextFormatFlags.EndEllipsis | (preview ? TextFormatFlags.HorizontalCenter : TextFormatFlags.Left);
-            var first = fonts.At(Ui.Bold, Math.Min(preview ? 19 : 17, Math.Max(5, half * .69f)));
-            var second = fonts.At(Ui.Small, Math.Min(preview ? 15 : 13, Math.Max(5, half * .57f)));
-            TextRenderer.DrawText(g, label, first, upper, accent, flags | (detail.Length == 0 ? TextFormatFlags.VerticalCenter : TextFormatFlags.Bottom));
-            if (detail.Length > 0) TextRenderer.DrawText(g, detail, second, lower, Color.White, flags | TextFormatFlags.Top);
+                TextFormatFlags.EndEllipsis | TextFormatFlags.HorizontalCenter;
+            var first = fonts.At(Ui.Bold, Math.Min(19, Math.Max(5, half * .69f)));
+            var second = fonts.At(Ui.Small, Math.Min(15, Math.Max(5, half * .57f)));
+            TextRenderer.DrawText(g, label, first, upper, accent, flags | TextFormatFlags.Bottom);
+            TextRenderer.DrawText(g, detail, second, lower, Color.White, flags | TextFormatFlags.Top);
         }
 
         protected override void Dispose(bool disposing)

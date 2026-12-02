@@ -28,8 +28,9 @@ namespace QuotaDesk
         private readonly OverviewLabel empty = new OverviewLabel("目前沒有顯示卡片。可在「顯示設定」選擇服務。", Ui.Body, Ui.Muted, true, true);
         private readonly Button refresh, settings;
         private readonly PictureBox icon;
-        private readonly ScholarStage stage = new ScholarStage(false) { Visible = false };
-        private readonly TheatreDirector director = new TheatreDirector();
+        private Dictionary<QuotaTarget, TheatreCue> cues = new Dictionary<QuotaTarget, TheatreCue>();
+        private readonly List<QuotaRing> playing = new List<QuotaRing>();
+        private readonly Timer theatreTimer = new Timer { Interval = 32 };
         internal int NextClockMs { get; private set; }
         private string[] visibleIds;
         private DisplayOptions display;
@@ -49,7 +50,8 @@ namespace QuotaDesk
             icon = new PictureBox { Image = appIcon.ToBitmap(), SizeMode = PictureBoxSizeMode.Zoom, TabStop = false, BackColor = Ui.HeaderFill };
             title.BackColor = summary.BackColor = Ui.HeaderFill;
             ((SoftButton)refresh).SetColors(ButtonTone.HeaderAction); ((SoftButton)settings).SetColors(ButtonTone.HeaderSetting);
-            masthead.Controls.AddRange(new Control[] { icon, title, summary, stage, settings, refresh });
+            theatreTimer.Tick += (s,e) => AdvanceTheatre();
+            masthead.Controls.AddRange(new Control[] { icon, title, summary, settings, refresh });
             Controls.AddRange(new Control[] { masthead, footer, empty, hidden });
             foreach (var card in cards.Values) { hidden.Controls.Add(card); card.ContentChanged += Reflow; }
             ready = true;
@@ -104,35 +106,55 @@ namespace QuotaDesk
         }
 
         internal void SetMotion(bool animate) { foreach (var card in cards.Values) card.SetMotion(animate); }
-        internal void ResetTheatre() { director.Clear(); stage.Settle(); }
+        internal void ResetTheatre()
+        {
+            theatreTimer.Stop(); playing.Clear(); cues.Clear();
+            foreach (var card in cards.Values)
+                foreach (var dial in card.Dials) dial.Ring.SetActor(Scholar.Einstein, null);
+        }
+
+        private void AdvanceTheatre()
+        {
+            if (!Visible || !Ui.AllowsMotion() || (FindForm() != null && FindForm().WindowState == FormWindowState.Minimized))
+            { UpdateClock(DateTime.UtcNow); return; }
+            for (int i = playing.Count-1; i >= 0; i--)
+            {
+                var ring = playing[i];
+                if (!ring.IsDisposed) ring.Invalidate();
+                if (ring.IsDisposed || ring.Actor == null || ring.Actor.Progress < 0) playing.RemoveAt(i);
+            }
+            if (playing.Count == 0) theatreTimer.Stop();
+        }
 
         private void UpdateTheatre(DateTime now)
         {
-            bool enabled = display.Theatre != TheatreMode.Off && visibleIds.Length > 0;
-            stage.Visible = enabled;
-            if (!enabled) { ResetTheatre(); return; }
-            var readings = new List<TheatreCue>();
-            foreach (string id in visibleIds)
+            if (display.Theatre == TheatreMode.Off)
             {
-                var card = cards[id];
-                var occurrences = new Dictionary<Tuple<string,string>,int>();
-                foreach (var dial in card.Dials)
-                {
-                    if (dial.Unit == null || dial.Disabled) continue;
-                    var key = Tuple.Create(dial.Caption, dial.Unit);
-                    int occurrence; occurrences.TryGetValue(key, out occurrence); occurrences[key] = occurrence + 1;
-                    var mood = TheatreCue.Classify(display, dial.Unit, dial.Amount, dial.ResetUtc <= now, false);
-                    readings.Add(new TheatreCue(id, dial.Caption, dial.Unit, occurrence, mood, dial.ResetUtc, card.ReportTime));
-                }
+                if (cues.Count != 0) ResetTheatre();
+                return;
             }
             var form = FindForm();
             bool motion = display.Theatre == TheatreMode.Animated && Visible && Enabled && IsHandleCreated &&
                 (form == null || form.WindowState != FormWindowState.Minimized) && Ui.AllowsMotion();
-            bool play = director.Observe(readings, now, motion);
-            var selected = director.Selected;
-            stage.Present(display.CharacterFor(selected == null ? null : selected.Service),
-                selected == null ? QuotaMood.Unknown : selected.Mood,
-                selected == null ? "" : Services.Caption(selected.Service) + " · " + selected.Window, motion, play);
+            var current = new Dictionary<QuotaTarget, TheatreCue>();
+            playing.Clear();
+            foreach (string id in visibleIds)
+            {
+                var card = cards[id];
+                foreach (var dial in card.Dials)
+                {
+                    var ring = dial.Ring; var target = ring.Target;
+                    if (target == null || dial.Disabled || (!dial.Amount.HasValue && !(dial.ResetUtc <= now)))
+                    { ring.SetActor(Scholar.Einstein, null); continue; }
+                    TheatreCue cue;
+                    if (!cues.TryGetValue(target, out cue)) cue = new TheatreCue();
+                    cue.Observe(TheatreCue.Classify(display, dial.Unit, dial.Amount, dial.ResetUtc <= now, false),
+                        dial.ResetUtc, card.ReportTime, now, motion);
+                    current.Add(target, cue); ring.SetActor(display.CharacterForQuota(target), cue);
+                    if (cue.Progress >= 0) { ring.Invalidate(); playing.Add(ring); }
+                }
+            }
+            cues = current; theatreTimer.Enabled = playing.Count > 0;
         }
 
         private static int SplitWidth(int available, int first, int second)
@@ -188,7 +210,6 @@ namespace QuotaDesk
         internal void ApplyAppearance()
         {
             BackColor = Ui.Page; masthead.BackColor = icon.BackColor = title.BackColor = summary.BackColor = Ui.HeaderFill;
-            stage.BackColor = Ui.HeaderFill;
             empty.ForeColor = Ui.Muted;
             ((SoftButton)refresh).SetColors(ButtonTone.HeaderAction); ((SoftButton)settings).SetColors(ButtonTone.HeaderSetting);
             foreach (var card in cards.Values) card.ApplyAppearance();
@@ -221,12 +242,6 @@ namespace QuotaDesk
                 icon.SetBounds(px, (mastHeight - logo) / 2, logo, logo);
                 int titleX = px + logo + gap, buttonX = width - px - 2 * bw - gap;
                 int titleWidth = buttonX - gap - titleX, titleH = summary.Text.Length == 0 ? mastHeight : (int)Math.Ceiling(33 * s);
-                if (display != null && display.Theatre != TheatreMode.Off && count > 0)
-                {
-                    int sw = Math.Min((int)(213 * s), titleWidth * 45 / 100);
-                    stage.SetBounds(buttonX-gap-sw, (int)(3*s), sw, mastHeight-2*(int)(3*s));
-                    titleWidth -= sw + gap;
-                }
                 int titleY = summary.Text.Length == 0 ? 0 : (int)Math.Ceiling(3 * s);
                 title.Place(fonts, new Rectangle(titleX, titleY, titleWidth, titleH), 24 * s);
                 summary.Place(fonts, new Rectangle(titleX, titleY + titleH, titleWidth, Math.Max(0, mastHeight - 2 * titleY - titleH)), 12 * s);
@@ -284,7 +299,7 @@ namespace QuotaDesk
             ready = false;
             if (disposing && icon != null && icon.Image != null) { icon.Image.Dispose(); icon.Image = null; }
             base.Dispose(disposing);
-            if (disposing) fonts.Dispose();
+            if (disposing) { theatreTimer.Dispose(); fonts.Dispose(); }
         }
     }
 }

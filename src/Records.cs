@@ -108,6 +108,28 @@ namespace QuotaDesk
         [DataMember(EmitDefaultValue = false)] public TheatreMode Theatre;
         [DataMember(EmitDefaultValue = false)] public Scholar Character;
         [DataMember(EmitDefaultValue = false)] public Dictionary<string, Scholar> Characters;
+        public Dictionary<QuotaTarget, Scholar> QuotaCharacters;
+        [DataContract]
+        private sealed class AssignedCharacter
+        {
+            [DataMember] public QuotaTarget Target;
+            [DataMember] public Scholar Character;
+        }
+        [DataMember(Name = "QuotaCharacters", EmitDefaultValue = false)]
+        private List<AssignedCharacter> SavedQuotaCharacters
+        {
+            get { return QuotaCharacters == null || QuotaCharacters.Count == 0 ? null :
+                QuotaCharacters.Select(p => new AssignedCharacter { Target = p.Key, Character = p.Value }).ToList(); }
+            set
+            {
+                QuotaCharacters = null;
+                if (value == null) return;
+                QuotaCharacters = new Dictionary<QuotaTarget, Scholar>();
+                foreach (var item in value)
+                    if (item != null && item.Target != null && item.Target.Valid && Enum.IsDefined(typeof(Scholar), item.Character))
+                        QuotaCharacters[item.Target] = item.Character;
+            }
+        }
         [DataMember(EmitDefaultValue = false)] public int? HighPercent;
         [DataMember(EmitDefaultValue = false)] public decimal HighCny;
         [DataMember(EmitDefaultValue = false)] public decimal HighUsd;
@@ -125,6 +147,11 @@ namespace QuotaDesk
             Scholar selected;
             return service != null && Characters != null && Characters.TryGetValue(service, out selected) ? selected : Character;
         }
+        public Scholar CharacterForQuota(QuotaTarget target)
+        {
+            Scholar selected;
+            return QuotaCharacters != null && QuotaCharacters.TryGetValue(target, out selected) ? selected : CharacterFor(target.Service);
+        }
         public bool MotionEnabled { get { return Motion ?? true; } }
         public int Transparency { get { return Math.Max(0, Math.Min(100, FloatTransparency ?? 12)); } }
 
@@ -134,6 +161,7 @@ namespace QuotaDesk
                 LowPercent = LowPercent, LowCny = LowCny, LowUsd = LowUsd, Theme = Theme,
                 HighPercent = HighPercent, HighCny = HighCny, HighUsd = HighUsd, Theatre = Theatre, Character = Character,
                 Characters = Characters == null ? null : new Dictionary<string, Scholar>(Characters),
+                QuotaCharacters = QuotaCharacters == null ? null : new Dictionary<QuotaTarget, Scholar>(QuotaCharacters),
                 Floating = Floating, FloatPlacement = FloatPlacement, ClockServices = ClockServices == null ? null : new List<string>(ClockServices),
                 FloatTheme = FloatTheme, FloatTransparency = FloatTransparency, FloatX = FloatX, FloatY = FloatY, Motion = Motion };
         }
@@ -174,6 +202,9 @@ namespace QuotaDesk
             if (!Enum.IsDefined(typeof(Scholar), Character)) Character = Scholar.Einstein;
             if (Characters != null)
                 Characters = Characters.Where(p => known.Contains(p.Key) && Enum.IsDefined(typeof(Scholar), p.Value))
+                    .ToDictionary(p => p.Key, p => p.Value);
+            if (QuotaCharacters != null)
+                QuotaCharacters = QuotaCharacters.Where(p => p.Key.Valid && Enum.IsDefined(typeof(Scholar), p.Value))
                     .ToDictionary(p => p.Key, p => p.Value);
             if (Theme != "light" && Theme != "dark") Theme = null;
             if (FloatTheme != "light" && FloatTheme != "dark") FloatTheme = null;

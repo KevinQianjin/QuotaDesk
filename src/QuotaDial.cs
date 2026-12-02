@@ -23,6 +23,32 @@ namespace QuotaDesk
         internal decimal? Percentage { get { return percentage; } }
         private decimal? start;
         private float highlight;
+        internal QuotaTarget Target { get; set; }
+        internal Scholar Character { get; private set; }
+        internal TheatreCue Actor { get; private set; }
+        private QuotaMood paintedMood;
+        private string quotaDescription;
+        internal void SetActor(Scholar character, TheatreCue cue)
+        {
+            var mood = cue == null ? QuotaMood.Unknown : cue.Mood;
+            if (Actor == cue && Character == character && paintedMood == mood) return;
+            if (quotaDescription == null) quotaDescription = AccessibleDescription;
+            Character = character; Actor = cue; paintedMood = mood;
+            AccessibleDescription = cue == null ? quotaDescription : quotaDescription + " · " + ScholarArt.Names[(int)character] + " · " + ScholarArt.MoodText(mood);
+            Invalidate();
+        }
+        internal RectangleF ActorBounds
+        {
+            get
+            {
+                float diameter = Math.Min(Width, Height) - 2;
+                if (Actor == null || diameter < 5) return RectangleF.Empty;
+                float left = Width*.5f + diameter*.245f;
+                float size = Math.Min(diameter*.82f, Width-left-1);
+                if (size < 3) return RectangleF.Empty;
+                return new RectangleF(left,(Height+diameter)*.5f-size-1,size,size);
+            }
+        }
         public QuotaRing(string service, decimal? percentage, bool split, bool empty)
         {
             this.service = service; this.percentage = percentage; this.split = split; this.empty = empty;
@@ -124,6 +150,9 @@ namespace QuotaDesk
                     g.DrawLine(hand, x, y, x + radius*.42f, y + radius*.22f);
                 }
             }
+            var actorArea = ActorBounds;
+            if (!actorArea.IsEmpty)
+                ScholarArt.Draw(g, actorArea, Character, Actor.Mood, Actor.Progress, actorArea.Width < diameter*.53f);
         }
     }
 
@@ -138,6 +167,8 @@ namespace QuotaDesk
         internal DateTime? ResetUtc { get; private set; }
         internal bool IsLow { get; private set; }
         internal bool Disabled { get { return caption.EndsWith("（已停用）", StringComparison.Ordinal); } }
+        internal QuotaRing Ring { get { return ring; } }
+        internal string WindowName { get { return Disabled ? caption.Substring(0, caption.Length - "（已停用）".Length) : caption; } }
         internal string Caption { get { return caption; } }
         internal string Unit { get { return unit; } }
         internal decimal? Amount { get { return remaining; } }
@@ -259,7 +290,8 @@ namespace QuotaDesk
             textHeight = valueHeight + nameHeight + detailHeight;
             int diameter = Math.Max(0, Math.Min((int)Math.Round(148 * scale), Math.Min(Width - 4, Height - textHeight - gap)));
             int y = Math.Max(0, (Height - diameter - gap - textHeight) / 2);
-            ring.SetBounds((Width - diameter) / 2, y, diameter, diameter); y += diameter + gap;
+            int surfaceWidth = ring.Actor == null ? diameter : Width;
+            ring.SetBounds((Width - surfaceWidth) / 2, y, surfaceWidth, diameter); y += diameter + gap;
             number.Place(fonts, new Rectangle(0, y, Width, valueHeight), 28 * density); y += valueHeight;
             nameLabel.Place(fonts, new Rectangle(0, y, Width, nameHeight), 14 * density); y += nameHeight;
             detailLabel.Place(fonts, new Rectangle(0, y, Width, detailHeight), 12 * density);

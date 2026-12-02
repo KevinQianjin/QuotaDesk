@@ -1,12 +1,12 @@
-# 剩餘額度 · QuotaDesk 2.8.0
+# 剩餘額度 · QuotaDesk 2.9.0
 
 在同一個視窗查看 Codex、DeepSeek、Antigravity 的 Gemini 與 Kimi 額度，也可以把選定服務的圖示放在工作列時鐘旁。介面採繁體中文，適用於具備 .NET Framework 4.7.2 或更新版本的 Windows 10、11。
 
-[下載 Windows 完整包（ZIP）](https://github.com/KevinQianjin/QuotaDesk/releases/download/v2.8.0/QuotaDesk-Windows-2.8.0.zip) · [只下載執行檔（EXE）](https://github.com/KevinQianjin/QuotaDesk/releases/download/v2.8.0/QuotaDesk-2.8.0.exe) · [版本說明](https://github.com/KevinQianjin/QuotaDesk/releases/tag/v2.8.0)
+[下載 Windows 完整包（ZIP）](https://github.com/KevinQianjin/QuotaDesk/releases/download/v2.9.0/QuotaDesk-Windows-2.9.0.zip) · [只下載執行檔（EXE）](https://github.com/KevinQianjin/QuotaDesk/releases/download/v2.9.0/QuotaDesk-2.9.0.exe) · [版本說明](https://github.com/KevinQianjin/QuotaDesk/releases/tag/v2.9.0)
 
 ## 開啟面板
 
-直接開啟 `QuotaDesk-2.8.0.exe`，或將 ZIP 解壓縮至新資料夾後開啟其中的同名程式。標題列與系統匣圖示會顯示「額度總覽 2.8.0」。如已在執行另一版本，啟動視窗會等候切換。先儲存舊版正在編輯的記錄，再到 Windows 系統匣對舊版圖示按右鍵，選「結束程式」，新版就會自動開啟。兩版共用本機記錄及 Windows 認證管理員中的 DeepSeek 與 Kimi 連線。
+直接開啟 `QuotaDesk-2.9.0.exe`，或將 ZIP 解壓縮至新資料夾後開啟其中的同名程式。標題列與系統匣圖示會顯示「額度總覽 2.9.0」。如已在執行另一版本，啟動視窗會等候切換。先儲存舊版正在編輯的記錄，再到 Windows 系統匣對舊版圖示按右鍵，選「結束程式」，新版就會自動開啟。兩版共用本機記錄及 Windows 認證管理員中的 DeepSeek 與 Kimi 連線。
 
 按視窗右上角的關閉按鈕會收合至系統匣，已啟用的同步會繼續運作。點通知區的「天才雲集」圖示（牛頓、愛因斯坦和高斯）可開啟面板，右鍵選「結束程式」可完全退出。
 
@@ -49,9 +49,11 @@
 
 ## 額度小劇場
 
-在「顯示設定 → 額度小劇場」選「完整動畫」或「只顯示靜態表情」，再按「套用」。預設為關閉。選擇「全部服務」可設定預設角色，也可以指定個別服務的人物。右側的「偏低」「中等」「充裕」「重設」按鈕可直接預覽。試播只使用範例表情。
+在「顯示設定 → 額度小劇場」選「完整動畫」或「只顯示靜態表情」。在「套用範圍」選一個服務、模型或額度時段，再指定愛因斯坦、牛頓、高斯或憨豆先生，按「套用」儲存。也可以在主頁的額度圈按右鍵，選「設定這個額度的人物…」直接開啟該項設定。
 
-主面板標題旁會顯示觸發演出的服務與時段。愛因斯坦會揮粉筆、牛頓會拋蘋果，高斯則在筆記上演算。跨級時演出約 2.4 秒，再停在當下的表情。多項額度一起改變時優先提示偏低項目。Windows 啟用減少動畫時使用靜態表情。迷你浮窗與通知區使用精簡的狀態圖示。
+例如，Codex 的「5 小時」可選愛因斯坦，「每週」可選牛頓。個別額度優先採用自己的選擇，其次是該服務，最後是全部服務的預設人物。選「跟隨服務」可移除這個額度的指定。清單會列出已載入的模型、時段和幣別，以及之前指定過的人物。新安裝的角色模式預設關閉，升級會沿用已儲存的設定。
+
+人物在各自圓環的右下緣演出，空間較小時顯示頭像。跨過門檻時各圈可同時演出約 2.4 秒。愛因斯坦拋粉筆、牛頓拋蘋果、高斯埋首計算，憨豆先生帶著泰迪熊。重設時翻轉沙漏，收到新回報再更新表情。Windows 啟用減少動畫時會顯示靜態表情。
 
 「外觀與提示」可設定百分比、人民幣和美元各自的偏低與充裕門檻。百分比預設為 20% 與 70%，等於門檻即屬該級。金額門檻預設關閉，依幣別填寫後就能顯示金額表情。填 0 可單獨關閉該門檻。
 
@@ -156,4 +158,4 @@ DeepSeek 查詢使用官方 `GET https://api.deepseek.com/user/balance`。金鑰
 
 ## 授權
 
-© 2026 CHEN Qianjin。QuotaDesk 的程式碼與原創素材採用 [MIT License](LICENSE)。各服務名稱、商標與品牌圖示的相關權利屬於各自的權利人。[品牌圖示來源](assets/brands/SOURCES.md)
+© 2026 CHEN Qianjin。QuotaDesk 的程式碼與原創素材採用 [MIT License](LICENSE)。第三方角色、名稱、商標與品牌圖示的相關權利屬於各自的權利人。[品牌圖示來源](assets/brands/SOURCES.md)

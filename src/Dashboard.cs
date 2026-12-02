@@ -94,6 +94,7 @@ namespace QuotaDesk
             cards.Add(Services.Gemini, new ServiceCard(Services.Gemini, Services.Caption(Services.Gemini), () => Edit(Services.Gemini)));
             cards.Add(Services.Antigravity, new ServiceCard(Services.Antigravity, Services.Caption(Services.Antigravity), () => Edit(Services.Antigravity), ConfigureAntigravity));
             cards.Add(Services.Other, new ServiceCard(Services.Antigravity, Services.Caption(Services.Other), () => Edit(Services.Antigravity, true)) { Name = Services.Other });
+            foreach (var card in cards.Values) card.EditCharacter += target => ConfigureDisplay(false, target);
             cards[Services.DeepSeek].AddUsdOption(ToggleUsd);
             accountAction = cards[Services.Codex].AddAccountOption(QueryCodexAccount);
             accountAction.Enabled = writable;
@@ -253,13 +254,14 @@ namespace QuotaDesk
             UpdateClockTimer();
         }
 
-        private void ConfigureDisplay(bool showFloating = false)
+        private void ConfigureDisplay(bool showFloating = false, QuotaTarget target = null)
         {
             if (!writable || closing || editingDisplay) return;
             editingDisplay = true; previewPosition = null;
             try
             {
-                using (var dialog = new DisplayForm(CurrentDisplay(), showFloating))
+                var targets = cards.Values.SelectMany(card => card.Dials).Select(d => d.Ring.Target).Where(q => q != null).ToList();
+                using (var dialog = new DisplayForm(CurrentDisplay(), showFloating, targets, target))
                 {
                     dialog.FloatingPreviewChanged += draft =>
                     {

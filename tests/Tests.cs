@@ -428,7 +428,9 @@ namespace QuotaDesk
                     if (c.Text.Length != 0 && (measured.Width > inner.Width || measured.Height > inner.Height))
                         return "text clipped: " + c.Text + " uses " + measured + " in " + inner + " at font " + c.Font.Size + " in " + c.Parent.Size + ", parent " + c.Parent.Parent.Size;
                 }
-                if (c is QuotaRing && (c.Width != c.Height || c.Width < 5)) return "ring too small";
+                var graphic = c as QuotaRing;
+                if (graphic != null && (Math.Min(c.Width,c.Height) < 5 || (graphic.Actor == null && c.Width != c.Height))) return "ring too small";
+                if (graphic != null && graphic.Actor != null && !graphic.ClientRectangle.Contains(Rectangle.Ceiling(graphic.ActorBounds))) return "portrait clipped";
             }
             foreach (var dial in visible.OfType<QuotaDial>())
             {

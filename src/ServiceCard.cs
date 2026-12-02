@@ -15,6 +15,8 @@ namespace QuotaDesk
         private readonly Button action, sync;
         private readonly List<Button> commands = new List<Button>();
         private readonly ContextMenuStrip menu = new ContextMenuStrip();
+        private readonly ContextMenuStrip actorMenu = new ContextMenuStrip();
+        internal event Action<QuotaTarget> EditCharacter;
         private ToolStripMenuItem usdOption;
         private bool international, insufficient;
         private string sourceNote = "";
@@ -42,7 +44,12 @@ namespace QuotaDesk
                 (s,e) => Ui.OpenOfficial(FindForm(), service, international));
             menu.Items.Add("何時更新額度？", null, (s,e) => MessageBox.Show(FindForm(), Services.RefreshCondition(Name), caption + " · 更新條件",
                 MessageBoxButtons.OK, MessageBoxIcon.Information));
-            Ui.StyleMenu(menu);
+            actorMenu.Items.Add("設定這個額度的人物…", null, (s,e) =>
+            {
+                var source = actorMenu.SourceControl as QuotaRing;
+                if (source != null && source.Target != null && EditCharacter != null) EditCharacter(source.Target);
+            });
+            Ui.StyleMenu(actorMenu); Ui.StyleMenu(menu);
             more.ContextMenuStrip = menu;
             more.Click += (s,e) => menu.Show(more, new Point(0, more.Height)); commands.Add(more);
             Controls.AddRange(new Control[] { title, stamp, error });
@@ -159,7 +166,7 @@ namespace QuotaDesk
         {
             BackColor = Ui.Card; title.ForeColor = Ui.Ink; stamp.ForeColor = Ui.Muted; error.ForeColor = Ui.Error;
             foreach (SoftButton button in commands) button.SetColors(ButtonTone.Quiet);
-            Ui.StyleMenu(menu);
+            Ui.StyleMenu(menu); Ui.StyleMenu(actorMenu);
             foreach (var dial in dials) dial.ApplyAppearance();
             Invalidate();
         }
@@ -206,7 +213,18 @@ namespace QuotaDesk
             }
             foreach (var old in previous) old.Dispose();
             previous = null;
-            foreach (var dial in dials) Controls.Add(dial);
+            var occurrences = new Dictionary<Tuple<string,string>,int>();
+            foreach (var dial in dials)
+            {
+                if (dial.Unit != null)
+                {
+                    var key = Tuple.Create(dial.WindowName, dial.Unit);
+                    int occurrence; occurrences.TryGetValue(key, out occurrence); occurrences[key] = occurrence + 1;
+                    dial.Ring.Target = new QuotaTarget(Name, dial.WindowName, dial.Unit, occurrence);
+                    dial.Ring.ContextMenuStrip = actorMenu;
+                }
+                Controls.Add(dial);
+            }
             ResumeLayout(false);
             if (ContentChanged != null) ContentChanged();
             if (animate) motion.Start();
@@ -293,6 +311,6 @@ namespace QuotaDesk
         }
 
         protected override void Dispose(bool disposing)
-        { if (disposing) { motion.Stop(); motion.Dispose(); tips.Dispose(); menu.Dispose(); } base.Dispose(disposing); }
+        { if (disposing) { motion.Stop(); motion.Dispose(); tips.Dispose(); menu.Dispose(); actorMenu.Dispose(); } base.Dispose(disposing); }
     }
 }
