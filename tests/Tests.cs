@@ -66,7 +66,7 @@ namespace QuotaDesk
             Directory.CreateDirectory(temp);
             try
             {
-                Core(temp); MoonshotBalances(); CodexEvents(temp); CodexAccountProtocol(temp); AntigravityEvents(temp); PresentationRules();
+                Core(temp); MoonshotBalances(); CodexEvents(temp); CodexAccountProtocol(temp); AntigravityEvents(temp); PresentationRules(); TheatreRules(temp);
                 if (args.Contains("--ui") || args.Contains("--preview"))
                 {
                     Application.EnableVisualStyles(); Application.SetCompatibleTextRenderingDefault(false);
@@ -81,7 +81,7 @@ namespace QuotaDesk
                             try
                             {
                                 if (args.Contains("--preview")) Preview(temp, args);
-                                else { Launching(); Desktop(temp); CodexDesktop(temp); CodexAccountDesktop(temp); AntigravityDesktop(temp); DisplayAndMoonshot(temp); PresentationDesktop(temp); PlacementDesktop(temp); OverviewSizes(temp); }
+                                else { Launching(); Desktop(temp); CodexDesktop(temp); CodexAccountDesktop(temp); AntigravityDesktop(temp); DisplayAndMoonshot(temp); PresentationDesktop(temp); TheatreDesktop(temp); PlacementDesktop(temp); OverviewSizes(temp); }
                             }
                             catch (Exception ex) { failure = ex; }
                             finally { loop.ExitThread(); }
@@ -361,7 +361,7 @@ namespace QuotaDesk
                     QuotaRow.FromInput("5 小時", "72", "%", t), QuotaRow.FromInput("每週", "0", "%", t) } };
                 if (crowded)
                 {
-                    state.Display = DisplayOptions.Defaults(true); state.Display.Hidden.Clear(); state.Display.ShowDeepSeekUsd = true;
+                    state.Display = DisplayOptions.Defaults(true); state.Display.Hidden.Clear(); state.Display.ShowDeepSeekUsd = true; state.Display.Theatre = TheatreMode.Still;
                     state.Manual["Gemini"] = new ManualSnapshot { RecordedUtc = t, Rows = Enumerable.Range(1, 6)
                         .Select(i => QuotaRow.FromInput("Gemini " + i, i.ToString(), "%", t)).ToList() };
                     var ag = new List<QuotaRow>();

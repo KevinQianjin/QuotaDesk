@@ -8,6 +8,8 @@ using System.Windows.Forms;
 
 namespace QuotaDesk
 {
+    internal enum RingEffect { Value, Low, Due, Refilled }
+
     internal sealed class QuotaRing : Control
     {
         private static readonly Dictionary<string, Bitmap> marks = new Dictionary<string, Bitmap>();
@@ -15,6 +17,8 @@ namespace QuotaDesk
         private readonly decimal? percentage;
         private readonly bool split, empty;
         public bool Low { get; set; }
+        internal bool Waiting, Soon;
+        internal RingEffect Effect;
         internal decimal? ShownPercentage { get; private set; }
         internal decimal? Percentage { get { return percentage; } }
         private decimal? start;
@@ -29,6 +33,7 @@ namespace QuotaDesk
         }
 
         internal void StartFrom(QuotaRing previous) { start = previous.ShownPercentage; }
+        internal void StartClockTurn() { start = percentage; Effect = RingEffect.Due; }
         internal void SetProgress(float progress)
         {
             ShownPercentage = start.HasValue && percentage.HasValue ?
@@ -54,22 +59,35 @@ namespace QuotaDesk
             float stroke = diameter * .066f;
             var circle = new RectangleF((Width - diameter + stroke) / 2, (Height - diameter + stroke) / 2,
                 diameter - stroke, diameter - stroke);
-            Color accent = Low ? Ui.Warning : Ui.Accent(service);
+            Color accent = Waiting ? Ui.Muted : Low && !split ? Ui.Warning : Ui.Accent(service);
             Color unused = split && percentage.HasValue ? Ui.ColorPair(0xACCEE9, 0x43556F) : Ui.ColorPair(0xE2E9F1, 0x37445A);
             var core = circle; core.Inflate(-stroke * .85f, -stroke * .85f);
             using (var fill = new SolidBrush(Ui.ColorPair(0xF7F9FC, 0x222F43))) g.FillEllipse(fill, core);
-            if (highlight > 0) using (var glow = new SolidBrush(Color.FromArgb((int)(54 * highlight), accent))) g.FillEllipse(glow, core);
+            if (highlight > 0 && Effect == RingEffect.Value)
+                using (var glow = new SolidBrush(Color.FromArgb((int)(54 * highlight), accent))) g.FillEllipse(glow, core);
+            if (highlight > 0 && Effect == RingEffect.Low)
+            {
+                float pulse = (float)Math.Sin(Math.PI * highlight);
+                using (var glow = new Pen(Color.FromArgb((int)(170 * pulse), Ui.Warning), Math.Max(1, stroke * .5f)))
+                    g.DrawEllipse(glow, core);
+            }
             using (var track = new Pen(unused, empty ? stroke * .50f : stroke))
             {
                 if (empty) { track.DashPattern = new[] { 1.0f, 1.05f }; track.DashCap = DashCap.Round; }
                 g.DrawEllipse(track, circle);
+            }
+            if (Low && (split || !percentage.HasValue))
+            {
+                var rim = circle; rim.Inflate(-stroke * .72f, -stroke * .72f);
+                using (var warning = new Pen(Ui.Warning, Math.Max(1,stroke*.28f))) g.DrawEllipse(warning,rim);
             }
             if (ShownPercentage.HasValue && ShownPercentage.Value > 0)
             {
                 Color light = service == Services.Antigravity ? Color.FromArgb(82, 201, 172) :
                     service == Services.Gemini ? Color.FromArgb(131, 109, 237) :
                     service == Services.DeepSeek || service == Services.Kimi ? Color.FromArgb(92, 144, 250) : Color.FromArgb(153, 145, 249);
-                if (Low) light = Ui.ColorPair(0xE6A350, 0xFFD098);
+                if (Low && !split) light = Ui.ColorPair(0xE6A350, 0xFFD098);
+                if (Waiting) light = accent = Ui.Blend(unused, Ui.Muted, .40f);
                 using (var gradient = new LinearGradientBrush(circle, light, accent, 56))
                 using (var pen = new Pen(gradient, stroke))
                 {
@@ -78,11 +96,34 @@ namespace QuotaDesk
                     else g.DrawArc(pen, circle, -90, (float)(ShownPercentage.Value * 3.6m));
                 }
             }
+            if (Effect == RingEffect.Refilled && highlight > 0 && ShownPercentage.HasValue)
+            {
+                double angle = ((double)ShownPercentage.Value * 3.6 - 90) * Math.PI / 180;
+                float x = Width / 2f + (float)Math.Cos(angle) * circle.Width / 2f;
+                float y = Height / 2f + (float)Math.Sin(angle) * circle.Height / 2f;
+                float r = stroke * (.25f + .3f * highlight);
+                using (var tip = new SolidBrush(Color.FromArgb((int)(240 * highlight), Color.White)))
+                    g.FillEllipse(tip, x-r, y-r, 2*r, 2*r);
+            }
             var mark = Mark(service);
             float max = diameter * (service == Services.Codex ? .50f : .425f);
             float size = Math.Min(max / mark.Width, max / mark.Height);
             float w = mark.Width * size, h = mark.Height * size;
             g.DrawImage(mark, new RectangleF((Width-w)/2, (Height-h)/2, w, h));
+            if (Waiting || Soon)
+            {
+                float radius = Math.Max(2, diameter * .095f);
+                float x = Width / 2f + diameter * .32f, y = Height / 2f - diameter * .32f;
+                double angle = -Math.PI / 2 + (Waiting && Effect == RingEffect.Due ? 2 * Math.PI * (1 - highlight) : 0);
+                using (var face = new SolidBrush(Ui.Card))
+                using (var hand = new Pen(Waiting ? Ui.Muted : Ui.Accent(service), Math.Max(1, radius * .18f)))
+                {
+                    g.FillEllipse(face, x-radius, y-radius, 2*radius, 2*radius);
+                    g.DrawEllipse(hand, x-radius, y-radius, 2*radius, 2*radius);
+                    g.DrawLine(hand, x, y, x + (float)Math.Cos(angle)*radius*.68f, y + (float)Math.Sin(angle)*radius*.68f);
+                    g.DrawLine(hand, x, y, x + radius*.42f, y + radius*.22f);
+                }
+            }
         }
     }
 
@@ -103,10 +144,18 @@ namespace QuotaDesk
         internal string ValueText { get { return number.Text; } }
         private bool transitioning;
 
-        internal bool StartChange(QuotaDial previous)
+        internal bool StartChange(QuotaDial previous, DateTime? reported, DateTime now)
         {
-            var before = previous.Amount;
-            if (!remaining.HasValue || !before.HasValue || (remaining == before && ring.Percentage == previous.ring.Percentage)) return false;
+            if (Disabled || !remaining.HasValue || !previous.Amount.HasValue) return false;
+            if (ring.Waiting)
+            {
+                if (previous.ring.Waiting) return false;
+                ring.Effect = RingEffect.Due;
+            }
+            else if (TheatreCue.NextCycle(previous.ResetUtc, ResetUtc, reported, now)) ring.Effect = RingEffect.Refilled;
+            else if (IsLow && !previous.IsLow) ring.Effect = RingEffect.Low;
+            else if (remaining == previous.Amount && ring.Percentage == previous.ring.Percentage) return false;
+            else ring.Effect = RingEffect.Value;
             transitioning = true; ring.StartFrom(previous.ring); return true;
         }
 
@@ -135,25 +184,32 @@ namespace QuotaDesk
         {
             BackColor = ring.BackColor = Ui.Card;
             nameLabel.ForeColor = Ui.Ink; detailLabel.ForeColor = Ui.Muted;
-            number.ForeColor = IsLow ? Ui.Warning : empty ? Ui.Muted : Ui.Ink;
+            number.ForeColor = IsLow ? Ui.Warning : empty || ring.Waiting ? Ui.Muted : Ui.Ink;
             ring.Invalidate();
         }
 
-        internal void UpdateClock(DisplayOptions options, DateTime now)
+        private bool clockInitialized;
+        internal bool UpdateClock(DisplayOptions options, DateTime now, bool animate = false)
         {
-            bool elapsed = ResetUtc.HasValue && ResetUtc.Value <= now;
+            bool elapsed = !Disabled && ResetUtc.HasValue && ResetUtc.Value <= now;
+            bool soon = !Disabled && !elapsed && ResetUtc.HasValue && ResetUtc.Value - now <= TimeSpan.FromMinutes(10);
+            bool turn = clockInitialized && animate && !ring.Waiting && elapsed;
+            clockInitialized = true;
             bool low = !elapsed && !Disabled && options.IsLow(unit, remaining);
-            if (low != IsLow)
+            if (low != IsLow || elapsed != ring.Waiting || soon != ring.Soon)
             {
-                IsLow = low; nameLabel.Text = low ? caption + " · 偏低" : caption;
-                ring.Low = low && unit == "%"; ApplyAppearance();
+                IsLow = low; nameLabel.Text = low ? caption + " · ↓ 偏低" : caption;
+                ring.Low = low; ring.Waiting = elapsed; ring.Soon = soon; ApplyAppearance();
             }
-            if (ResetUtc.HasValue)
+            if (Disabled && ResetUtc.HasValue) detailLabel.Text = "重設 " + LocalTime.Display(ResetUtc.Value);
+            else if (ResetUtc.HasValue)
             {
-                string when = elapsed ? "已到重設時間，待更新" : LocalTime.Remaining(ResetUtc.Value, now)
+                string when = elapsed ? "已到重設時間，待回報" : LocalTime.Remaining(ResetUtc.Value, now)
                     .Replace("分鐘", "分").Replace(" ", "") + "後重設";
                 detailLabel.Text = when + " · " + ResetUtc.Value.ToLocalTime().ToString("MM/dd HH:mm", CultureInfo.InvariantCulture);
             }
+            if (turn) { transitioning = true; ring.StartClockTurn(); }
+            return turn;
         }
 
         private int CaptionHeight(OverviewLabel label, Font font, float scale)

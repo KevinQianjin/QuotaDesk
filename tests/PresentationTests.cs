@@ -83,8 +83,8 @@ namespace QuotaDesk
                     ((ComboBox)d.Controls.Find("FloatPlacement",true)[0]).SelectedIndex = 1;
                     ((CheckBox)d.Controls.Find("Motion",true)[0]).Checked = false;
                     var nums = Descendants(d).OfType<NumericUpDown>().ToList();
-                    nums.Single(n => n.AccessibleName.Contains("CNY")).Value = 1;
-                    nums.Single(n => n.AccessibleName.Contains("USD")).Value = .01m;
+                    nums.Single(n => n.AccessibleName.Contains("CNY") && n.AccessibleName.EndsWith("偏低")).Value = 1;
+                    nums.Single(n => n.AccessibleName.Contains("USD") && n.AccessibleName.EndsWith("偏低")).Value = .01m;
                     Descendants(d).OfType<TabControl>().Single().SelectedIndex = 2;
                     ((ComboBox)d.Controls.Find("FloatTheme",true)[0]).SelectedIndex = 1;
                     ((TrackBar)d.Controls.Find("FloatTransparency",true)[0]).Value = 37;
@@ -114,7 +114,7 @@ namespace QuotaDesk
                     "showing USD uses raw available balance and preserves motion, floating and thresholds");
                 var before = File.ReadAllText(path);
                 overview.UpdateClock(t.AddMinutes(31));
-                Check(summary.Text.Contains("1 項額度偏低") && summary.Text.Contains("每週") && HasText(form,"已到重設時間，待更新") &&
+                Check(summary.Text.Contains("1 項額度偏低") && summary.Text.Contains("每週") && HasText(form,"已到重設時間，待回報") &&
                     codexGlyph.Reading.Percent == 62m && File.ReadAllText(path) == before && wire.Calls == calls, "expiry selects active window without replacing the source or querying the API");
                 overview.UpdateClock(t.AddDays(4));
                 Check(codexGlyph.Reading.Percent == null && codexGlyph.Reading.State == GlanceState.Waiting,

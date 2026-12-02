@@ -28,7 +28,9 @@ namespace QuotaDesk
             var layoutTab = new TabPage("卡片與排序") { BackColor = Ui.Card, Padding = new Padding(12, 7, 12, 7) };
             var themeTab = new TabPage("外觀與提示") { BackColor = Ui.Card, Padding = new Padding(16, 7, 16, 7) };
             var floatTab = new TabPage("懸浮窗") { BackColor = Ui.Card, Padding = new Padding(16, 9, 16, 7) };
-            tabs.TabPages.Add(layoutTab); tabs.TabPages.Add(themeTab); tabs.TabPages.Add(floatTab); outer.Controls.Add(tabs, 0, 0);
+            var theatreTab = new TabPage("額度小劇場") { BackColor = Ui.Card, Padding = new Padding(16, 8, 16, 7) };
+            var theatre = new TheatreSettings(current); theatreTab.Controls.Add(theatre);
+            tabs.TabPages.AddRange(new[] {layoutTab, themeTab, floatTab, theatreTab}); outer.Controls.Add(tabs, 0, 0);
             var grid = Ui.Table(1, 5); Ui.Col(grid, -100);
             foreach (int h in new[] { 32, 29, -1, 39, 29 }) Ui.Row(grid, h);
             layoutTab.Controls.Add(grid);
@@ -79,25 +81,27 @@ namespace QuotaDesk
             usd = new CheckBox { Name = "ShowUsd", Text = "顯示 DeepSeek 的美元餘額（USD）", Checked = current.ShowDeepSeekUsd,
                 Dock = DockStyle.Fill, AutoSize = false, UseMnemonic = false, Margin = Padding.Empty };
             grid.Controls.Add(usd, 0, 4);
-            var appearance = Ui.Table(2, 9); Ui.Col(appearance, -57); Ui.Col(appearance, -43);
-            foreach (int h in new[] { 34, 34, 35, 38, 29, 34, 34, 34, -1 }) Ui.Row(appearance, h);
+            var appearance = Ui.Table(3, 10); Ui.Col(appearance, -46); Ui.Col(appearance, -27); Ui.Col(appearance, -27);
+            foreach (int h in new[] { 30, 33, 32, 32, 26, 24, 33, 33, 33, -1 }) Ui.Row(appearance, h);
             themeTab.Controls.Add(appearance);
             var heading = Ui.Label("外觀", Ui.Heading, Ui.Ink);
-            appearance.Controls.Add(heading, 0, 0); appearance.SetColumnSpan(heading, 2);
+            appearance.Controls.Add(heading, 0, 0); appearance.SetColumnSpan(heading, 3);
             appearance.Controls.Add(Ui.Label("色彩主題", Ui.Body, Ui.Ink), 0, 1);
             var theme = new ComboBox { Name = "Theme", AccessibleName = "色彩主題", DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Top };
             theme.Items.AddRange(new[] { "跟隨 Windows", "淺色", "深色" });
             theme.SelectedIndex = current.Theme == "dark" ? 2 : current.Theme == "light" ? 1 : 0;
-            appearance.Controls.Add(theme, 1, 1);
+            appearance.Controls.Add(theme, 1, 1); appearance.SetColumnSpan(theme, 2);
             var motion = new CheckBox { Name = "Motion", Text = "額度變動動畫", Checked = current.MotionEnabled, Dock = DockStyle.Fill };
             appearance.Controls.Add(motion, 0, 2);
-            var lowTitle = Ui.Label("低額度提示", Ui.Heading, Ui.Ink);
-            appearance.Controls.Add(lowTitle, 0, 3); appearance.SetColumnSpan(lowTitle, 2);
-            var hint = Ui.Label("剩餘額度達到或低於門檻時，卡片會標示「偏低」。填 0 可關閉該項提示。", Ui.Small, Ui.Muted);
-            appearance.Controls.Add(hint, 0, 4); appearance.SetColumnSpan(hint, 2);
-            var percent = Threshold(appearance, 5, "剩餘百分比（%）", 0, 100, current.PercentThreshold);
-            var cny = Threshold(appearance, 6, "人民幣可用餘額（CNY）", 2, DisplayOptions.MaxMoneyThreshold, current.LowCny);
-            var dollars = Threshold(appearance, 7, "美元可用餘額（USD）", 2, DisplayOptions.MaxMoneyThreshold, current.LowUsd);
+            var thresholdTitle = Ui.Label("額度門檻", Ui.Heading, Ui.Ink);
+            appearance.Controls.Add(thresholdTitle, 0, 3); appearance.SetColumnSpan(thresholdTitle, 3);
+            var hint = Ui.Label("填 0 可關閉該門檻。小劇場依可用餘額判斷金額。", Ui.Small, Ui.Muted);
+            appearance.Controls.Add(hint, 0, 4); appearance.SetColumnSpan(hint, 3);
+            appearance.Controls.Add(Ui.Label("偏低（含以下）", Ui.Small, Ui.Muted), 1, 5);
+            appearance.Controls.Add(Ui.Label("充裕（含以上）", Ui.Small, Ui.Muted), 2, 5);
+            var percent = Threshold(appearance, 6, "剩餘百分比（%）", 0, 100, current.PercentThreshold, current.HighPercentThreshold);
+            var cny = Threshold(appearance, 7, "人民幣可用餘額（CNY）", 2, DisplayOptions.MaxMoneyThreshold, current.LowCny, current.HighCny);
+            var dollars = Threshold(appearance, 8, "美元可用餘額（USD）", 2, DisplayOptions.MaxMoneyThreshold, current.LowUsd, current.HighUsd);
 
             var placement = new FloatingSettings(current);
             floatTab.Controls.Add(placement);
@@ -108,9 +112,10 @@ namespace QuotaDesk
                 next.Order = items.Select(i => (string)i.Tag).ToList();
                 next.Hidden = items.Where(i => !i.Checked).Select(i => (string)i.Tag).ToList();
                 next.ShowDeepSeekUsd = usd.Checked;
-                next.LowPercent = (int)percent.Value; next.LowCny = cny.Value; next.LowUsd = dollars.Value;
+                next.LowPercent = (int)percent.Item1.Value; next.LowCny = cny.Item1.Value; next.LowUsd = dollars.Item1.Value;
+                next.HighPercent = (int)percent.Item2.Value; next.HighCny = cny.Item2.Value; next.HighUsd = dollars.Item2.Value;
                 next.Theme = theme.SelectedIndex == 2 ? "dark" : theme.SelectedIndex == 1 ? "light" : null;
-                next.Motion = motion.Checked; placement.ReadInto(next);
+                next.Motion = motion.Checked; placement.ReadInto(next); theatre.ReadInto(next);
                 return next;
             };
             placement.PreviewChanged += () => { if (FloatingPreviewChanged != null) FloatingPreviewChanged(read()); };
@@ -122,6 +127,13 @@ namespace QuotaDesk
             var buttons = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.RightToLeft, WrapContents = false, Margin = new Padding(0, 8, 0, 0) };
             var save = Ui.Button("套用", true, (s,e) =>
             {
+                foreach (var pair in new[] { percent, cny, dollars })
+                {
+                    if (pair.Item2.Value == 0 || pair.Item2.Value > pair.Item1.Value) continue;
+                    tabs.SelectedTab = themeTab; pair.Item2.Focus();
+                    MessageBox.Show(this, pair.Item2.AccessibleName + "須高於偏低門檻，填 0 可關閉。", "額度門檻");
+                    return;
+                }
                 Selection = read();
                 DialogResult = DialogResult.OK;
             });
@@ -132,12 +144,15 @@ namespace QuotaDesk
             Shown += (s,e) => { list.Items[0].Selected = true; list.Items[0].Focused = true; if (showFloating) placement.FocusPosition(); else list.Focus(); UpdateButtons(); };
         }
 
-        private static NumericUpDown Threshold(TableLayoutPanel grid, int row, string label, int digits, decimal max, decimal value)
+        private static Tuple<NumericUpDown,NumericUpDown> Threshold(TableLayoutPanel grid, int row, string label,
+            int digits, decimal max, decimal low, decimal high)
         {
             grid.Controls.Add(Ui.Label(label, Ui.Body, Ui.Ink), 0, row);
-            var number = new NumericUpDown { AccessibleName = label, DecimalPlaces = digits, Maximum = max,
-                Value = value, TextAlign = HorizontalAlignment.Right, Dock = DockStyle.Top };
-            grid.Controls.Add(number, 1, row); return number;
+            var lower = new NumericUpDown { AccessibleName = label + "偏低", DecimalPlaces = digits, Maximum = max,
+                Value = low, TextAlign = HorizontalAlignment.Right, Dock = DockStyle.Top };
+            var upper = new NumericUpDown { AccessibleName = label + "充裕", DecimalPlaces = digits, Maximum = max,
+                Value = high, TextAlign = HorizontalAlignment.Right, Dock = DockStyle.Top };
+            grid.Controls.Add(lower, 1, row); grid.Controls.Add(upper, 2, row); return Tuple.Create(lower,upper);
         }
 
         private void UpdateButtons()

@@ -105,6 +105,12 @@ namespace QuotaDesk
         [DataMember(EmitDefaultValue = false)] public int? FloatX;
         [DataMember(EmitDefaultValue = false)] public int? FloatY;
         [DataMember(EmitDefaultValue = false)] public bool? Motion;
+        [DataMember(EmitDefaultValue = false)] public TheatreMode Theatre;
+        [DataMember(EmitDefaultValue = false)] public Scholar Character;
+        [DataMember(EmitDefaultValue = false)] public Dictionary<string, Scholar> Characters;
+        [DataMember(EmitDefaultValue = false)] public int? HighPercent;
+        [DataMember(EmitDefaultValue = false)] public decimal HighCny;
+        [DataMember(EmitDefaultValue = false)] public decimal HighUsd;
         internal const decimal MaxMoneyThreshold = 999999999.99m;
         internal const string ClockPlacement = "clock", DockPlacement = "dock";
         internal bool AtClock { get { return Floating && FloatPlacement == ClockPlacement; } }
@@ -113,6 +119,12 @@ namespace QuotaDesk
             get { return Order.Where(id => ClockServices == null ? !Hidden.Contains(id) : ClockServices.Contains(id)); }
         }
         public int PercentThreshold { get { return LowPercent ?? 20; } }
+        public int HighPercentThreshold { get { return HighPercent ?? (PercentThreshold == 100 ? 0 : Math.Max(70, PercentThreshold + 1)); } }
+        public Scholar CharacterFor(string service)
+        {
+            Scholar selected;
+            return service != null && Characters != null && Characters.TryGetValue(service, out selected) ? selected : Character;
+        }
         public bool MotionEnabled { get { return Motion ?? true; } }
         public int Transparency { get { return Math.Max(0, Math.Min(100, FloatTransparency ?? 12)); } }
 
@@ -120,6 +132,8 @@ namespace QuotaDesk
         {
             return new DisplayOptions { Order = new List<string>(Order), Hidden = new List<string>(Hidden), ShowDeepSeekUsd = ShowDeepSeekUsd,
                 LowPercent = LowPercent, LowCny = LowCny, LowUsd = LowUsd, Theme = Theme,
+                HighPercent = HighPercent, HighCny = HighCny, HighUsd = HighUsd, Theatre = Theatre, Character = Character,
+                Characters = Characters == null ? null : new Dictionary<string, Scholar>(Characters),
                 Floating = Floating, FloatPlacement = FloatPlacement, ClockServices = ClockServices == null ? null : new List<string>(ClockServices),
                 FloatTheme = FloatTheme, FloatTransparency = FloatTransparency, FloatX = FloatX, FloatY = FloatY, Motion = Motion };
         }
@@ -153,6 +167,14 @@ namespace QuotaDesk
             if (LowPercent < 0 || LowPercent > 100) LowPercent = null;
             if (LowCny < 0 || LowCny > MaxMoneyThreshold) LowCny = 0;
             if (LowUsd < 0 || LowUsd > MaxMoneyThreshold) LowUsd = 0;
+            if (HighPercent < 0 || HighPercent > 100 || (HighPercent > 0 && HighPercent <= PercentThreshold)) HighPercent = null;
+            if (HighCny <= LowCny || HighCny > MaxMoneyThreshold) HighCny = 0;
+            if (HighUsd <= LowUsd || HighUsd > MaxMoneyThreshold) HighUsd = 0;
+            if (!Enum.IsDefined(typeof(TheatreMode), Theatre)) Theatre = TheatreMode.Off;
+            if (!Enum.IsDefined(typeof(Scholar), Character)) Character = Scholar.Einstein;
+            if (Characters != null)
+                Characters = Characters.Where(p => known.Contains(p.Key) && Enum.IsDefined(typeof(Scholar), p.Value))
+                    .ToDictionary(p => p.Key, p => p.Value);
             if (Theme != "light" && Theme != "dark") Theme = null;
             if (FloatTheme != "light" && FloatTheme != "dark") FloatTheme = null;
             if (FloatPlacement != ClockPlacement && FloatPlacement != DockPlacement) FloatPlacement = null;

@@ -123,6 +123,7 @@ namespace QuotaDesk
             overview.StatusChanged += (now) =>
             {
                 if (closing || resourcesDisposed) return;
+                if (clockTimer.Interval != overview.NextClockMs) clockTimer.Interval = overview.NextClockMs;
                 var options = previewDisplay ?? CurrentDisplay();
                 if (clockIcons != null && options.AtClock) PresentClockIcons(options, now);
                 if (floating != null && floating.Visible) floating.Present(overview.Glance(now), motionAllowed);
@@ -133,14 +134,16 @@ namespace QuotaDesk
             codexChanges.Tick += async (s, e) => { codexChanges.Stop(); await SyncCodex(false); };
             antigravityTimer.Tick += (s, e) => SyncAntigravity(false);
             timer.Tick += async (s, e) => await Task.WhenAll(RefreshBalance(deep), RefreshBalance(kimi));
-            clockTimer.Tick += (s, e) => { if (Enabled) UpdatePresentation(); };
+            clockTimer.Tick += (s, e) => { if (Enabled) UpdatePresentation(); else clockTimer.Interval = 30000; };
             Activated += (s, e) => { if (Enabled) UpdatePresentation(); };
             VisibleChanged += (s, e) =>
             {
                 if (closing || resourcesDisposed) return;
+                overview.ResetTheatre();
                 UpdateClockTimer();
                 if (Visible) UpdatePresentation();
             };
+            Resize += (s, e) => { if (!resourcesDisposed && WindowState == FormWindowState.Minimized) overview.ResetTheatre(); };
         }
 
         public void Reveal()
@@ -296,6 +299,7 @@ namespace QuotaDesk
         private void SaveDisplay(DisplayOptions options)
         {
             if (!PersistDisplay(options)) return;
+            overview.ResetTheatre();
             overview.SetOrder(options); RenderBalance(deep); UpdatePresentation(); SyncFloating();
         }
 

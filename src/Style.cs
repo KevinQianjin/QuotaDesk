@@ -242,12 +242,12 @@ namespace QuotaDesk
         private readonly Timer timer = new Timer { Interval = 24 };
         private readonly Stopwatch elapsed = new Stopwatch();
         private readonly Action<float> draw;
-        public ValueMotion(Action<float> draw)
+        public ValueMotion(Action<float> draw, int durationMs = 340)
         {
             this.draw = draw;
             timer.Tick += (s, e) =>
             {
-                float t = Math.Min(1f, elapsed.ElapsedMilliseconds / 340f);
+                float t = Math.Min(1f, (float)elapsed.ElapsedMilliseconds / durationMs);
                 if (t >= 1f) Stop();
                 else draw(1f - (1f - t) * (1f - t) * (1f - t));
             };

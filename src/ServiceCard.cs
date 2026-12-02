@@ -22,6 +22,8 @@ namespace QuotaDesk
         private List<QuotaDial> dials = new List<QuotaDial>(), previous;
         private readonly ValueMotion motion;
         private bool animations;
+        private DisplayOptions appearance;
+        internal DateTime? ReportTime { get { return sourceTime; } }
         public event Action ContentChanged;
         public int Count { get { return dials.Count; } }
         internal IEnumerable<QuotaDial> Dials { get { return dials; } }
@@ -29,7 +31,7 @@ namespace QuotaDesk
         public ServiceCard(string service, string caption, Action act, Action syncAction = null)
         {
             this.service = service; Name = service; BackColor = Ui.Card; DoubleBuffered = true;
-            motion = new ValueMotion(progress => { foreach (var dial in dials) dial.Advance(progress); });
+            motion = new ValueMotion(progress => { foreach (var dial in dials) dial.Advance(progress); }, 600);
             title = new OverviewLabel(caption, Ui.Title, Ui.Ink);
             if (syncAction != null) { sync = SmallButton(SyncLabel, (s,e) => syncAction()); commands.Add(sync); }
             bool isApi = service == Services.DeepSeek || service == Services.Kimi;
@@ -175,8 +177,11 @@ namespace QuotaDesk
 
         internal void UpdateClock(DisplayOptions options, DateTime now)
         {
+            appearance = options;
             stamp.Text = sourceTime.HasValue ? sourceNote + "  ·  " + LocalTime.Age(sourceTime.Value, now) + "  ·  " + LocalTime.Display(sourceTime.Value) : sourceNote;
-            foreach (var dial in dials) dial.UpdateClock(options, now);
+            bool changed = false;
+            foreach (var dial in dials) changed |= dial.UpdateClock(options, now, animations && Enabled && Visible && IsHandleCreated);
+            if (changed) motion.Start();
         }
 
         private void Finish(string note, string problem, DateTime? time)
@@ -186,6 +191,8 @@ namespace QuotaDesk
             error.Text = problem ?? ""; tips.SetToolTip(error, error.Text);
             tips.SetToolTip(stamp, Services.RefreshCondition(Name));
             bool animate = false;
+            var now = DateTime.UtcNow;
+            if (appearance != null) foreach (var dial in dials) dial.UpdateClock(appearance, now);
             if (animations && Visible && IsHandleCreated && previous.Count > 0)
             {
                 var matches = previous.GroupBy(d => Tuple.Create(d.Caption, d.Unit))
@@ -194,7 +201,7 @@ namespace QuotaDesk
                 {
                     Queue<QuotaDial> group;
                     if (matches.TryGetValue(Tuple.Create(dial.Caption, dial.Unit), out group) && group.Count > 0)
-                        animate |= dial.StartChange(group.Dequeue());
+                        animate |= dial.StartChange(group.Dequeue(), time, now);
                 }
             }
             foreach (var old in previous) old.Dispose();

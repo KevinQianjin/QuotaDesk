@@ -28,6 +28,9 @@ namespace QuotaDesk
         private readonly OverviewLabel empty = new OverviewLabel("目前沒有顯示卡片。可在「顯示設定」選擇服務。", Ui.Body, Ui.Muted, true, true);
         private readonly Button refresh, settings;
         private readonly PictureBox icon;
+        private readonly ScholarStage stage = new ScholarStage(false) { Visible = false };
+        private readonly TheatreDirector director = new TheatreDirector();
+        internal int NextClockMs { get; private set; }
         private string[] visibleIds;
         private DisplayOptions display;
         private bool ready, arranging;
@@ -46,7 +49,7 @@ namespace QuotaDesk
             icon = new PictureBox { Image = appIcon.ToBitmap(), SizeMode = PictureBoxSizeMode.Zoom, TabStop = false, BackColor = Ui.HeaderFill };
             title.BackColor = summary.BackColor = Ui.HeaderFill;
             ((SoftButton)refresh).SetColors(ButtonTone.HeaderAction); ((SoftButton)settings).SetColors(ButtonTone.HeaderSetting);
-            masthead.Controls.AddRange(new Control[] { icon, title, summary, settings, refresh });
+            masthead.Controls.AddRange(new Control[] { icon, title, summary, stage, settings, refresh });
             Controls.AddRange(new Control[] { masthead, footer, empty, hidden });
             foreach (var card in cards.Values) { hidden.Controls.Add(card); card.ContentChanged += Reflow; }
             ready = true;
@@ -101,6 +104,36 @@ namespace QuotaDesk
         }
 
         internal void SetMotion(bool animate) { foreach (var card in cards.Values) card.SetMotion(animate); }
+        internal void ResetTheatre() { director.Clear(); stage.Settle(); }
+
+        private void UpdateTheatre(DateTime now)
+        {
+            bool enabled = display.Theatre != TheatreMode.Off && visibleIds.Length > 0;
+            stage.Visible = enabled;
+            if (!enabled) { ResetTheatre(); return; }
+            var readings = new List<TheatreCue>();
+            foreach (string id in visibleIds)
+            {
+                var card = cards[id];
+                var occurrences = new Dictionary<Tuple<string,string>,int>();
+                foreach (var dial in card.Dials)
+                {
+                    if (dial.Unit == null || dial.Disabled) continue;
+                    var key = Tuple.Create(dial.Caption, dial.Unit);
+                    int occurrence; occurrences.TryGetValue(key, out occurrence); occurrences[key] = occurrence + 1;
+                    var mood = TheatreCue.Classify(display, dial.Unit, dial.Amount, dial.ResetUtc <= now, false);
+                    readings.Add(new TheatreCue(id, dial.Caption, dial.Unit, occurrence, mood, dial.ResetUtc, card.ReportTime));
+                }
+            }
+            var form = FindForm();
+            bool motion = display.Theatre == TheatreMode.Animated && Visible && Enabled && IsHandleCreated &&
+                (form == null || form.WindowState != FormWindowState.Minimized) && Ui.AllowsMotion();
+            bool play = director.Observe(readings, now, motion);
+            var selected = director.Selected;
+            stage.Present(display.CharacterFor(selected == null ? null : selected.Service),
+                selected == null ? QuotaMood.Unknown : selected.Mood,
+                selected == null ? "" : Services.Caption(selected.Service) + " · " + selected.Window, motion, play);
+        }
 
         private static int SplitWidth(int available, int first, int second)
         {
@@ -120,7 +153,18 @@ namespace QuotaDesk
             QuotaDial soonest = null;
             string service = null;
             // A clock icon can show a service whose dashboard card is hidden.
-            foreach (var card in cards.Values) card.UpdateClock(display, now);
+            NextClockMs = 30000;
+            foreach (var card in cards.Values)
+            {
+                card.UpdateClock(display, now);
+                foreach (var dial in card.Dials)
+                {
+                    if (dial.Disabled || !dial.ResetUtc.HasValue || dial.ResetUtc <= now) continue;
+                    var delay = (dial.ResetUtc.Value - now).TotalMilliseconds;
+                    if (delay > 600000) delay -= 600000;
+                    if (delay < NextClockMs) NextClockMs = Math.Max(50, (int)Math.Ceiling(delay));
+                }
+            }
             foreach (var id in visibleIds)
             {
                 var card = cards[id];
@@ -136,6 +180,7 @@ namespace QuotaDesk
             if (low > 0) parts.Add(low + " 項額度偏低");
             if (soonest != null) parts.Add("下次重設　" + service + " / " + soonest.Caption + "　" + LocalTime.Remaining(soonest.ResetUtc.Value, now) + "後");
             summary.Text = string.Join("　·　", parts); summary.Visible = parts.Count > 0;
+            UpdateTheatre(now);
             if (IsHandleCreated && Visible) using (var g = CreateGraphics()) Arrange(g.DpiX);
             if (StatusChanged != null) StatusChanged(now);
         }
@@ -143,6 +188,7 @@ namespace QuotaDesk
         internal void ApplyAppearance()
         {
             BackColor = Ui.Page; masthead.BackColor = icon.BackColor = title.BackColor = summary.BackColor = Ui.HeaderFill;
+            stage.BackColor = Ui.HeaderFill;
             empty.ForeColor = Ui.Muted;
             ((SoftButton)refresh).SetColors(ButtonTone.HeaderAction); ((SoftButton)settings).SetColors(ButtonTone.HeaderSetting);
             foreach (var card in cards.Values) card.ApplyAppearance();
@@ -175,6 +221,12 @@ namespace QuotaDesk
                 icon.SetBounds(px, (mastHeight - logo) / 2, logo, logo);
                 int titleX = px + logo + gap, buttonX = width - px - 2 * bw - gap;
                 int titleWidth = buttonX - gap - titleX, titleH = summary.Text.Length == 0 ? mastHeight : (int)Math.Ceiling(33 * s);
+                if (display != null && display.Theatre != TheatreMode.Off && count > 0)
+                {
+                    int sw = Math.Min((int)(213 * s), titleWidth * 45 / 100);
+                    stage.SetBounds(buttonX-gap-sw, (int)(3*s), sw, mastHeight-2*(int)(3*s));
+                    titleWidth -= sw + gap;
+                }
                 int titleY = summary.Text.Length == 0 ? 0 : (int)Math.Ceiling(3 * s);
                 title.Place(fonts, new Rectangle(titleX, titleY, titleWidth, titleH), 24 * s);
                 summary.Place(fonts, new Rectangle(titleX, titleY + titleH, titleWidth, Math.Max(0, mastHeight - 2 * titleY - titleH)), 12 * s);
