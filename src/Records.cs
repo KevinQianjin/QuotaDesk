@@ -97,6 +97,7 @@ namespace QuotaDesk
         [DataMember(EmitDefaultValue = false)] public decimal LowCny;
         [DataMember(EmitDefaultValue = false)] public decimal LowUsd;
         [DataMember(EmitDefaultValue = false)] public string Theme;
+        [DataMember(EmitDefaultValue = false)] public string Typeface;
         [DataMember(EmitDefaultValue = false)] public bool Floating;
         [DataMember(EmitDefaultValue = false)] public string FloatPlacement;
         [DataMember(EmitDefaultValue = false)] public List<string> ClockServices;
@@ -203,7 +204,7 @@ namespace QuotaDesk
         public DisplayOptions Copy()
         {
             return new DisplayOptions { Order = new List<string>(Order), Hidden = new List<string>(Hidden), ShowDeepSeekUsd = ShowDeepSeekUsd,
-                LowPercent = LowPercent, LowCny = LowCny, LowUsd = LowUsd, Theme = Theme,
+                LowPercent = LowPercent, LowCny = LowCny, LowUsd = LowUsd, Theme = Theme, Typeface = Typeface,
                 HighPercent = HighPercent, HighCny = HighCny, HighUsd = HighUsd, Theatre = Theatre, Character = Character,
                 Ask = Ask,
                 Diagnostics = Diagnostics,
@@ -262,6 +263,7 @@ namespace QuotaDesk
             if (QuotaCharacters != null)
                 QuotaCharacters = QuotaCharacters.Where(p => p.Key.Valid && Enum.IsDefined(typeof(Scholar), p.Value))
                     .ToDictionary(p => p.Key, p => p.Value);
+            Typeface = InterfaceTypeface.Find(Typeface).Key;
             if (Theme != "light" && Theme != "dark") Theme = null;
             if (FloatTheme != "light" && FloatTheme != "dark") FloatTheme = null;
             if (FloatPlacement != ClockPlacement && FloatPlacement != DockPlacement) FloatPlacement = null;

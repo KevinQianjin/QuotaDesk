@@ -80,7 +80,7 @@ namespace QuotaDesk
         private static ComboBox Choice(TableLayoutPanel grid, int row, string label, string name, string[] choices)
         {
             grid.Controls.Add(Ui.Label(label, Ui.Body, Ui.Ink), 0, row);
-            var box = new ComboBox { Name = name, AccessibleName = label, Dock = DockStyle.Top, DropDownStyle = ComboBoxStyle.DropDownList };
+            var box = new SettingsChoice { Name = name, AccessibleName = label, Dock = DockStyle.Top, DropDownStyle = ComboBoxStyle.DropDownList };
             box.Items.AddRange(choices); grid.Controls.Add(box, 0, row + 1); return box;
         }
         private QuotaTarget Target

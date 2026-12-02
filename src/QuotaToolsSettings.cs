@@ -43,7 +43,7 @@ namespace QuotaDesk
 
         private static ComboBox Actor(TableLayoutPanel grid, int col, string label, Scholar selected)
         {
-            var box = new ComboBox
+            var box = new SettingsChoice
             {
                 AccessibleName = label,
                 Name = col == 0 ? "DuetFirst" : "DuetSecond",
@@ -58,7 +58,7 @@ namespace QuotaDesk
 
         private static CheckBox Switch(TableLayoutPanel grid, int row, string name, string label, bool value, string detail)
         {
-            var check = new CheckBox
+            var check = new SettingsSwitch
             {
                 Name = name,
                 Text = label,

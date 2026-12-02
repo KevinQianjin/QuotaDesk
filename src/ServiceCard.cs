@@ -9,8 +9,8 @@ namespace QuotaDesk
     internal sealed class ServiceCard : Panel
     {
         private readonly string service;
-        private readonly OverviewLabel title, stamp = new OverviewLabel("", Ui.Small, Ui.Muted, false, true),
-            error = new OverviewLabel("", Ui.Small, Ui.Error, true, true);
+        private readonly OverviewLabel title, stamp = new OverviewLabel("", TextRole.Small, Ui.Muted, false, true),
+            error = new OverviewLabel("", TextRole.Small, Ui.Error, true, true);
         private readonly ToolTip tips = new ToolTip();
         private readonly Button action, sync;
         private readonly List<Button> commands = new List<Button>();
@@ -55,7 +55,7 @@ namespace QuotaDesk
         {
             this.service = service; Name = service; BackColor = Ui.Card; DoubleBuffered = true;
             motion = new ValueMotion(progress => { foreach (var dial in dials) dial.Advance(progress); }, 600);
-            title = new OverviewLabel(caption, Ui.Title, Ui.Ink);
+            title = new OverviewLabel(caption, TextRole.Title, Ui.Ink);
             if (syncAction != null) { sync = SmallButton(SyncLabel, (s,e) => syncAction()); commands.Add(sync); }
             bool isApi = service == Services.DeepSeek || service == Services.Kimi;
             action = SmallButton(isApi ? "連接金鑰" : "記錄額度", (s,e) => act());

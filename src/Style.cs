@@ -81,14 +81,14 @@ namespace QuotaDesk
             if (Dark == next) return false;
             Dark = next; return true;
         }
-        public static readonly Font Body = new Font("Microsoft JhengHei UI", 10f);
-        public static readonly Font Small = new Font(Body.FontFamily, 9f);
-        public static readonly Font Bold = new Font(Body.FontFamily, 10f, FontStyle.Bold);
-        public static readonly Font Heading = new Font(Body.FontFamily, 18f, FontStyle.Bold);
-        public static readonly Font Large = new Font(Body.FontFamily, 22f, FontStyle.Bold);
-        public static readonly Font Title = new Font(Body.FontFamily, 14f, FontStyle.Bold);
-        public static readonly Font Number = new Font("Inter", 21f, FontStyle.Bold);
-        public static readonly Font SmallerNumber = new Font("Inter", 14f, FontStyle.Bold);
+        public static Font Body { get { return InterfaceTypeface.Current.For(TextRole.Body); } }
+        public static Font Small { get { return InterfaceTypeface.Current.For(TextRole.Small); } }
+        public static Font Bold { get { return InterfaceTypeface.Current.For(TextRole.Bold); } }
+        public static Font Heading { get { return InterfaceTypeface.Current.For(TextRole.Heading); } }
+        public static Font Large { get { return InterfaceTypeface.Current.For(TextRole.Large); } }
+        public static Font Title { get { return InterfaceTypeface.Current.For(TextRole.Title); } }
+        public static Font Number { get { return InterfaceTypeface.Current.For(TextRole.Number); } }
+        public static Font SmallerNumber { get { return InterfaceTypeface.Current.For(TextRole.SmallerNumber); } }
 
         public static Color Accent(string service)
         { return Accent(service, Dark); }
@@ -203,6 +203,7 @@ namespace QuotaDesk
         { StyleMenu(menu, Dark); }
         internal static void StyleMenu(ContextMenuStrip menu, bool darkMode)
         {
+            menu.Font = Body;
             menu.BackColor = ColorPair(0xFFFFFF, 0x1C2535, darkMode); menu.ForeColor = ColorPair(0x19263D, 0xF1F4FC, darkMode);
             menu.Renderer = new ToolStripProfessionalRenderer(new MenuColors(darkMode));
         }
@@ -267,6 +268,7 @@ namespace QuotaDesk
     {
         private bool hover;
         private ButtonTone tone;
+        internal bool Pill { get; set; }
         internal void SetColors(ButtonTone value)
         {
             tone = value;
@@ -298,7 +300,7 @@ namespace QuotaDesk
             for (Control p = Parent; p != null; p = p.Parent)
                 if (p.BackColor.A == 255) { background = p.BackColor; break; }
             g.Clear(background);
-            using (var path = Ui.Rounded(new RectangleF(1, 1, Width - 2, Height - 2), Math.Min(9, Height / 3f)))
+            using (var path = Ui.Rounded(new RectangleF(1, 1, Width - 2, Height - 2), Pill ? (Height - 2) / 2f : Math.Min(9, Height / 3f)))
             using (var fill = new SolidBrush(Enabled ? (hover ? FlatAppearance.MouseOverBackColor : BackColor) : Ui.Pale))
             using (var pen = new Pen(FlatAppearance.BorderColor.IsEmpty ? Ui.Line : FlatAppearance.BorderColor))
             {
@@ -313,6 +315,7 @@ namespace QuotaDesk
     internal sealed class Surface : Panel
     {
         public bool Header;
+        internal int CornerRadius = 13;
         public Surface() { BackColor = Ui.Card; DoubleBuffered = true; Dock = DockStyle.Fill; Margin = Padding.Empty; }
         protected override void OnPaintBackground(PaintEventArgs e)
         {
@@ -320,7 +323,7 @@ namespace QuotaDesk
             if (ClientSize.Width < 5 || ClientSize.Height < 5) return;
             e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
             var rect = new RectangleF(0.8f, 0.8f, Width - 1.6f, Height - 3.0f);
-            float radius = Math.Min(18, 13 * e.Graphics.DpiX / 96f);
+            float radius = Math.Min(CornerRadius * 1.4f, CornerRadius * e.Graphics.DpiX / 96f);
             using (var shadow = Ui.Rounded(new RectangleF(rect.X, rect.Y + 1.5f, rect.Width, rect.Height), radius))
             using (var shade = new SolidBrush(Ui.ColorPair(0xDDE4EA, 0x0D111A))) e.Graphics.FillPath(shade, shadow);
             using (var path = Ui.Rounded(rect, radius))

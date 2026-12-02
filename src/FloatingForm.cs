@@ -180,7 +180,7 @@ namespace QuotaDesk
         {
             bool next = theme == null ? Ui.Dark : theme == "dark";
             Color background = Ui.ColorPair(0xFBFCFE, 0x1B2331, next);
-            if (next == dark && BackColor == background) return;
+            if (next == dark && BackColor == background && Ui.Body.Equals(menu.Font)) return;
             dark = next; BackColor = background;
             Ui.StyleMenu(menu, dark);
             foreach (var glyph in glyphs) glyph.SetTheme(dark, background);

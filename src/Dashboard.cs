@@ -51,7 +51,7 @@ namespace QuotaDesk
         private CancellationTokenSource scanCancel, accountCancel;
         private readonly ToolStripMenuItem accountAction;
         private string codexHint, accountHint;
-        private readonly OverviewLabel footer = new OverviewLabel("", Ui.Small, Ui.Muted, false, true);
+        private readonly OverviewLabel footer = new OverviewLabel("", TextRole.Small, Ui.Muted, false, true);
         private readonly Button refresh;
         private readonly NotifyIcon tray;
         private readonly Icon trayIcon;
@@ -81,6 +81,7 @@ namespace QuotaDesk
                 data = new Records(); writable = false;
                 footer.Text = "無法讀取本機記錄。請檢查資料檔後重新開啟程式，現有檔案會保留。";
             }
+            InterfaceTypeface.Use(CurrentDisplay().Typeface);
             Ui.UseTheme(CurrentDisplay().Theme);
             Ui.ConfigureForm(this, Program.WindowTitle, new Size(1056, 738), true);
             MinimumSize = new Size(560, 390); Icon = icon;
@@ -205,7 +206,9 @@ namespace QuotaDesk
             if (closing || IsDisposed) return;
             var options = CurrentDisplay();
             motionAllowed = options.MotionEnabled && Ui.AllowsMotion(); overview.SetMotion(motionAllowed);
-            if (Ui.UseTheme(options.Theme))
+            bool fontChanged = InterfaceTypeface.Use(options.Typeface);
+            if (fontChanged) Font = Ui.Body;
+            if (Ui.UseTheme(options.Theme) || fontChanged)
             {
                 BackColor = Ui.Page; ForeColor = Ui.Ink; footer.ForeColor = writable ? Ui.Muted : Ui.Error;
                 overview.ApplyAppearance(); Ui.StyleMenu(trayMenu); Ui.StyleTitleBar(this);

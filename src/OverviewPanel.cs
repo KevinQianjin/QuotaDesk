@@ -23,9 +23,9 @@ namespace QuotaDesk
         private readonly List<Band> bands = new List<Band>();
         private readonly Panel hidden = new Panel { Visible = false };
         private readonly Surface masthead = new Surface { Dock = DockStyle.None, Header = true, BackColor = Ui.HeaderFill };
-        private readonly OverviewLabel title = new OverviewLabel("剩餘額度", Ui.Large, Color.White), footer;
-        private readonly OverviewLabel summary = new OverviewLabel("", Ui.Small, Ui.HeaderSub) { Name = "OverviewSummary" };
-        private readonly OverviewLabel empty = new OverviewLabel("目前沒有顯示卡片。可在「顯示設定」選擇服務。", Ui.Body, Ui.Muted, true, true);
+        private readonly OverviewLabel title = new OverviewLabel("剩餘額度", TextRole.Large, Color.White), footer;
+        private readonly OverviewLabel summary = new OverviewLabel("", TextRole.Small, Ui.HeaderSub) { Name = "OverviewSummary" };
+        private readonly OverviewLabel empty = new OverviewLabel("目前沒有顯示卡片。可在「顯示設定」選擇服務。", TextRole.Body, Ui.Muted, true, true);
         private readonly Button refresh, settings;
         private readonly PictureBox icon;
         private Dictionary<QuotaTarget, TheatreCue> cues = new Dictionary<QuotaTarget, TheatreCue>();
@@ -91,7 +91,7 @@ namespace QuotaDesk
                             (ids[i+1] == Services.Gemini && ids[i] == Services.Antigravity);
                         if (google)
                         {
-                            band.Heading = new OverviewLabel("Google Gemini", Ui.Heading, Ui.Ink);
+                            band.Heading = new OverviewLabel("Google Gemini", TextRole.Heading, Ui.Ink);
                             band.Divider = new Panel { BackColor = Ui.Line }; band.Middle = new Panel { BackColor = Ui.Line };
                             band.First.Controls.AddRange(new Control[] { band.Right, band.Heading, band.Divider, band.Middle });
                         }

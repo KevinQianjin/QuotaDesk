@@ -53,7 +53,7 @@ namespace QuotaDesk
             var clock = Ui.Table(2, 5); Ui.Col(clock, -50); Ui.Col(clock, -50);
             foreach (int h in new[] { 42, 32, 32, 32, -1 }) Ui.Row(clock, h);
             body.Controls.Add(clock);
-            follow = new CheckBox { Name = "ClockFollow", Text = "跟隨總覽勾選的服務", Checked = current.ClockServices == null, Dock = DockStyle.Fill, Font = Ui.Bold };
+            follow = new SettingsSwitch { Name = "ClockFollow", Text = "跟隨總覽勾選的服務", Checked = current.ClockServices == null, Dock = DockStyle.Fill, Font = Ui.Bold };
             clock.Controls.Add(follow, 0, 0); clock.SetColumnSpan(follow, 2);
             foreach (string id in current.Order)
             {
@@ -84,7 +84,7 @@ namespace QuotaDesk
 
         private static ComboBox Choice(string name, string label, params string[] choices)
         {
-            var box = new ComboBox { Name = name, AccessibleName = label, DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Top };
+            var box = new SettingsChoice { Name = name, AccessibleName = label, DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Top };
             box.Items.AddRange(choices); return box;
         }
 

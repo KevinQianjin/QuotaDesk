@@ -326,14 +326,14 @@ namespace QuotaDesk
         {
             BackColor = Ui.Card; Margin = Padding.Empty; caption = name; this.empty = empty;
             ring = new QuotaRing(service, percentage, split, empty);
-            number = new OverviewLabel(value, Ui.Number, empty ? Ui.Muted : Ui.Ink, true);
+            number = new OverviewLabel(value, TextRole.Number, empty ? Ui.Muted : Ui.Ink, true);
             number.Click += (s, e) =>
             {
                 if (replay != null && ring.Target != null)
                     replay(ring.Target);
             };
-            nameLabel = new OverviewLabel(name, Ui.Bold, Ui.Ink, true, true);
-            detailLabel = new OverviewLabel(detail, Ui.Small, Ui.Muted, true, true);
+            nameLabel = new OverviewLabel(name, TextRole.Bold, Ui.Ink, true, true);
+            detailLabel = new OverviewLabel(detail, TextRole.Small, Ui.Muted, true, true);
             Controls.AddRange(new Control[] { ring, number, nameLabel, detailLabel });
             string accessible = service + " · " + name + "  " + value;
             ring.AccessibleDescription = accessible; tips.SetToolTip(nameLabel, name); tips.SetToolTip(number, value);

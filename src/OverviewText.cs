@@ -61,14 +61,14 @@ namespace QuotaDesk
 
     internal sealed class OverviewLabel : Label
     {
-        private readonly Font face;
+        private readonly TextRole role;
         private readonly bool centered, wrap;
         private OverviewFonts fonts;
         private float pixels;
 
-        public OverviewLabel(string text, Font face, Color color, bool centered = false, bool wrap = false)
+        public OverviewLabel(string text, TextRole role, Color color, bool centered = false, bool wrap = false)
         {
-            this.face = face; this.centered = centered; this.wrap = wrap;
+            this.role = role; this.centered = centered; this.wrap = wrap;
             AutoSize = false; AutoEllipsis = false; UseMnemonic = false; TabStop = false;
             Text = text; ForeColor = color; BackColor = Color.Transparent;
             TextAlign = centered ? ContentAlignment.MiddleCenter : ContentAlignment.MiddleLeft;
@@ -85,7 +85,7 @@ namespace QuotaDesk
 
         private void FitText()
         {
-            if (fonts != null) Font = fonts.Fit(Text, face, pixels, TextBox, wrap);
+            if (fonts != null) Font = fonts.Fit(Text, InterfaceTypeface.Current.For(role), pixels, TextBox, wrap);
         }
 
         protected override void OnTextChanged(EventArgs e) { base.OnTextChanged(e); FitText(); }
