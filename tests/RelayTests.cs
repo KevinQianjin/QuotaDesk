@@ -80,6 +80,7 @@ namespace QuotaDesk
             Check(RelayFiles.Packet(p,store).Contains("與工作起點相同"),"initial differences disclose no whole file");
             File.WriteAllText(Path.Combine(p.Root,"work.txt"),broken+"!");
             string difference=RelayFiles.Packet(p,store);
+            Check(!RelayFiles.Difference("old\nkeep private\nold tail","new\nkeep private\nnew tail").Contains("keep private"),"separate hunks exclude unchanged lines");
             Check(difference.Contains("+fix 14!") && !difference.Contains("line 1\n"),"only edited lines exported");
             File.WriteAllText(Path.Combine(p.Root,"work.txt"),broken);p.DiffOnly=false;
             var transport=new MeterTransport();

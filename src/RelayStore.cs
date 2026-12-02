@@ -95,6 +95,7 @@ namespace QuotaDesk
     {
         public List<RelayProject> Projects = new List<RelayProject>();
         public List<RelayBalance> Balances=new List<RelayBalance>();
+        public List<RelayBalance> BalanceChanges=new List<RelayBalance>();
         public int HistoryDays=30, HistoryMb=100, Port=19643;
     }
     internal sealed class RelayReceipt
@@ -103,6 +104,8 @@ namespace QuotaDesk
         public long Finished;
         public long Time, Input, Cached, CacheWrite, Output;
         public decimal Reserved, Cost;
+        public RelayRate Rate;
+        public int Attempt;
     }
     internal sealed class RelayRefused : Exception
     {
@@ -203,7 +206,7 @@ namespace QuotaDesk
                 decimal amount=rate.Reserve(bytes,max);
                 if (p.Budget<=0 || held+amount>p.Budget) throw new RelayRefused("目前預算不足以預留下一筆費用。",402);
                 var entry=new RelayReceipt { Id=Guid.NewGuid().ToString("N"), Project=p.Id, Job=p.Job, Time=DateTime.UtcNow.Ticks,
-                    Account=account, Source=source, Step=step, Service=rate.Service, Model=rate.Model, Currency=rate.Currency, Status="已送出", Reserved=amount };
+                    Account=account, Rate=rate, Attempt=lane.Count+1, Source=source, Step=step, Service=rate.Service, Model=rate.Model, Currency=rate.Currency, Status="已送出", Reserved=amount };
                 RelayJson.Save(EntryPath(entry),entry);
                 inFlight.Add(entry.Id);
                 return entry;
@@ -268,9 +271,12 @@ namespace QuotaDesk
                             }
                             note=string.Format("帳戶下降 {0:0.00} · 經手費用估算 {1:0.00} · 未歸因差額 {2:0.00}",drop,known,drop-known);
                             if(uncertain) note+="（有待核對請求）";
+                            if(drop!=0 || known!=0) Index.BalanceChanges.Add(new RelayBalance { Service=service,Currency=m.Currency,Account=sample.ConnectionId,Time=sample.CheckedUtc.Ticks,Balance=value,Note=note });
                         }
                     }
                     if(b==null){b=new RelayBalance();Index.Balances.Add(b);}
+                    Index.BalanceChanges.RemoveAll(x=>x.Time<DateTime.UtcNow.AddDays(-Index.HistoryDays).Ticks);
+                    if(Index.BalanceChanges.Count>500) Index.BalanceChanges.RemoveRange(0,Index.BalanceChanges.Count-500);
                     b.Service=service;b.Currency=m.Currency;b.Account=sample.ConnectionId;b.Time=sample.CheckedUtc.Ticks;b.Balance=value;b.Note=note;
                 }
                 Persist();

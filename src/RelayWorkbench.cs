@@ -132,7 +132,11 @@ namespace QuotaDesk
             if (context.Modified || string.IsNullOrEmpty(p.Thread)) p.Context=RelayFiles.Scrub(context.Text);
             if(oldProvider!=p.OriginalProvider || context.Modified || !p.Files.SequenceEqual(Current.Files,StringComparer.OrdinalIgnoreCase)) { p.SourceCheckpoint=null;p.SourceStopped=false; }
             if(p.OriginalProvider!=Services.Codex) p.Thread=null;
-            ReadRates(p);ReadStorage(p);RelayController.Snapshot(p,hub.Store);
+            ReadRates(p);
+            if(p.Auto && p.Paid && p.OriginalProvider!="手動") {p.Watch=true;watch.Checked=true;}
+            ReadStorage(p);var checkpointFiles=p.FileVersions;RelayController.Snapshot(p,hub.Store);
+            if(p.OriginalProvider==Services.Antigravity && p.SourceStopped && (checkpointFiles.Count!=p.FileVersions.Count ||
+                p.FileVersions.Any(f=>!checkpointFiles.ContainsKey(f.Key) || checkpointFiles[f.Key]!=f.Value))) {p.SourceStopped=false;p.SourceCheckpoint=null;}
             hub.Store.Put(p);hub.Configure();context.Modified=false;state.Text=hub.GatewayProblem??"已儲存這個專案的設定。";
         }
         private void BuildProject()

@@ -16,15 +16,27 @@ namespace QuotaDesk
         private const string ExampleThread="b4631d9b-eb6c-4b45-ab12-4236b293d48d";
         private static int ServeThreadFixture(string folder)
         {
+            var log=Path.Combine(folder,"protocol-check");
+            try
+            {
+                using(var input=new StreamReader(Console.OpenStandardInput(),new System.Text.UTF8Encoding(false),true))
+                using(var output=new StreamWriter(Console.OpenStandardOutput(),new System.Text.UTF8Encoding(false)) {AutoFlush=true})
+                    return ReplyToThreadFixture(folder,input,output,log);
+            }
+            catch(Exception ex){File.AppendAllText(log,ex.GetType().Name+" "+ex.Message);return 3;}
+        }
+        private static int ReplyToThreadFixture(string folder,TextReader input,TextWriter output,string log)
+        {
             string cwd=File.ReadAllText(Path.Combine(folder,"cwd"));
             string state=File.ReadAllText(Path.Combine(folder,"turn"));
             bool exhausted=state=="exhausted" || state=="old";
             var thread=new {id=ExampleThread,cwd=cwd,name="Example worktree",status=new {type="notLoaded"},
                 updatedAt=DateTimeOffset.UtcNow.AddMinutes(state=="old"?-15:0).ToUnixTimeSeconds()};
             string line;
-            while((line=Console.ReadLine())!=null)
+            while((line=input.ReadLine())!=null)
             {
-                object request=RelayJson.Decode<object>(line);
+                object request=RelayJson.Decode<object>(line.TrimStart('\uFEFF'));
+                File.AppendAllText(log,RelayJson.Str(request,"method")+" ");
                 string method=RelayJson.Str(request,"method");object result;
                 if(method=="initialized")continue;
                 if(method=="initialize")result=new { userAgent="fixture" };
@@ -33,7 +45,7 @@ namespace QuotaDesk
                 else if(method=="thread/turns/list")result=new {data=new[]{new {id="example-turn",status=state=="active"?"inProgress":exhausted?"failed":"completed",
                     error=exhausted?new {codexErrorInfo="usageLimitExceeded"}:null,items=new[]{new {type="agentMessage",text="12/14 passed. Repair the remaining two lines."}}}}};
                 else return 2;
-                Console.WriteLine(RelayJson.Encode(new {id=RelayJson.Count(request,"id"),result=result}));
+                output.WriteLine(RelayJson.Encode(new {id=RelayJson.Count(request,"id"),result=result}));
             }
             return 0;
         }
@@ -42,7 +54,13 @@ namespace QuotaDesk
             string folder=Directory.CreateDirectory(Path.Combine(dir,"cli")).FullName;
             string path=Path.Combine(folder,"codex.exe");File.Copy(Assembly.GetExecutingAssembly().Location,path,true);
             File.WriteAllText(Path.Combine(folder,"fixture-mode"),"work");
-            File.WriteAllText(Path.Combine(folder,"turn"),state);File.WriteAllText(Path.Combine(folder,"cwd"),root);return path;
+            File.WriteAllText(Path.Combine(folder,"turn"),state);File.WriteAllText(Path.Combine(folder,"cwd"),root);
+            if(Environment.OSVersion.Platform==PlatformID.Win32NT)return path;
+            string launcher=Path.Combine(folder,"codex-fixture");
+            string mono=Process.GetCurrentProcess().MainModule.FileName.Replace("'","'\\''");
+            File.WriteAllText(launcher,"#!/bin/sh\nexec '"+mono+"' \"$(dirname \"$0\")/codex.exe\" \"$@\"\n");
+            using(var chmod=Process.Start("chmod","+x \""+launcher+"\""))chmod.WaitForExit();
+            return launcher;
         }
         private static string Lines14(bool correct)
         {
@@ -74,6 +92,13 @@ namespace QuotaDesk
             string unrelated=Path.Combine(doc.Root,"notes.txt");File.WriteAllText(unrelated,new string('x',2500));
             var copy=RelayFiles.Copy(doc,pool,CancellationToken.None);
             Check(copy.Checks.Count==1 && !File.Exists(Path.Combine(copy.Folder,"notes.txt")),"document copy uses only selected files");
+            RelayFiles.Change(Path.Combine(copy.Folder,"work.txt"),"revision");
+            copy.After["work.txt"]=RelayFiles.Digest(Path.Combine(copy.Folder,"work.txt"));
+            copy.Transaction=Guid.NewGuid().ToString("N");copy.Applying=new List<string>{"work.txt"};
+            string original=Path.Combine(doc.Root,"work.txt"),displaced=original+".qd-"+copy.Transaction+".prev";
+            File.WriteAllText(displaced,"human change during swap");File.WriteAllText(original,"revision");
+            RelayFiles.Recover(doc,copy,Path.Combine(pool.JobDir(doc.Job),"draft.record"));
+            Check(File.ReadAllText(original)=="human change during swap","crash rollback preserves the exact file displaced by replacement");
             RelayFiles.RemoveOwned(copy);
             File.WriteAllText(Path.Combine(doc.Root,"work.txt"),"api_key = \"example-sensitive-value\"");
             Reject(()=>RelayFiles.Packet(doc,pool),"excludes plain text credentials");
@@ -96,7 +121,6 @@ namespace QuotaDesk
                 }
             }
             Ui.UseTheme("system");
-            if(Environment.OSVersion.Platform!=PlatformID.Win32NT)return;
             foreach(string service in new[]{Services.Kimi,Services.DeepSeek})
             {
                 string dir=Directory.CreateDirectory(Path.Combine(tmp,"auto-"+service)).FullName;
@@ -117,7 +141,7 @@ namespace QuotaDesk
                         while(controller.Busy(p.Id) && DateTime.UtcNow<limit)Settle(30);
                         Check(!controller.Busy(p.Id),"finished observing "+phase);
                         var stored=controller.Store.Get(p.Id);
-                        Check(stored.Thread==ExampleThread && stored.Context.Contains("12/14"),"official worktree imports known progress");
+                        Check(stored.Thread==ExampleThread && stored.Context.Contains("12/14"),"official worktree imports known progress · "+phase+" · "+stored.Progress+" · "+stored.Thread+" · "+stored.Context+" · "+(File.Exists(Path.Combine(dir,"cli","protocol-check"))?File.ReadAllText(Path.Combine(dir,"cli","protocol-check")):"fixture never read stdin"));
                         Check(meter.Calls==(phase=="exhausted"?1:0),"automatic handoff gates and restart dedup "+phase+" "+stored.Progress);
                         if(phase=="exhausted")Check(File.ReadAllText(file)==Lines14(true) && stored.Evidence.Contains("14/14"),service+" terminal to verified delivery");
                     }

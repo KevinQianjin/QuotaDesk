@@ -209,7 +209,7 @@ namespace QuotaDesk
                 return false;
             }
 
-            if (point.Time <= item.LastUtc || point.Reset <= point.Time)
+            if (point.Time <= item.LastUtc || point.Reset <= point.Time || observedAt.HasValue && (point.Time>observedAt || observedAt-point.Time>TimeSpan.FromMinutes(5) || point.Reset<=observedAt))
                 return false;
             if (item.LastUtc.HasValue)
             {
@@ -233,7 +233,7 @@ namespace QuotaDesk
                 notify = LastAlert != null;
             }
             if (notify && Active.SnoozeUntil > point.Time && !Active.Muted) { item.Deferred=true; item.DeferredRule=LastAlert; }
-            notify = notify && !Active.Muted && !(Active.SnoozeUntil > point.Time) && (!observedAt.HasValue || (observedAt-point.Time<=TimeSpan.FromMinutes(5) && !(point.Reset<=observedAt)));
+            notify = notify && !Active.Muted && !(Active.SnoozeUntil > point.Time);
             item.Warned |= notify || item.Deferred;
             item.WasLow = low;
             item.Latest = point.Amount;

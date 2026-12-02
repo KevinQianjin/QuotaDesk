@@ -104,7 +104,7 @@ namespace QuotaDesk
             p.Draft=path;
             try
             {
-                if(d.Applied) {Discard(p);Record(p,"已套用 · "+d.Summary);return;}
+                if(d.Applied) {RelayFiles.CleanSwaps(p,d);Discard(p);Record(p,"已套用 · "+d.Summary);return;}
                 if(d.Applying!=null) {RelayFiles.Recover(p,d,path);Record(p,"已還原中斷的套用，草稿可再檢查。");}
                 else if(store.Get(p.Id).Draft==null)Record(p,"已恢復上次保存的修訂草稿。");
             }

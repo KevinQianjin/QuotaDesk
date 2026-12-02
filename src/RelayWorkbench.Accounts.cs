@@ -108,7 +108,8 @@ namespace QuotaDesk
             g.Controls.Add(Line(Button("查看用量",Details),Button("核對或恢復重試",Resolve)),0,4);
             g.Controls.Add(Button("查看帳戶餘額與未歸因差額",()=>{
                 string[] notes;
-                lock(hub.Store.Gate) notes=hub.Store.Index.Balances.Select(b=>b.Service+" "+b.Currency+" · "+b.Note).ToArray();
+                lock(hub.Store.Gate) notes=hub.Store.Index.Balances.Select(b=>b.Service+" "+b.Currency+" · "+b.Note)
+                    .Concat(hub.Store.Index.BalanceChanges.AsEnumerable().Reverse().Select(b=>LocalTime.Display(new DateTime(b.Time,DateTimeKind.Utc))+" · "+b.Service+" "+b.Currency+" · "+b.Note)).ToArray();
                 ShowText("帳戶餘額核對",notes.Length==0?"等候官方餘額回報。":string.Join(Environment.NewLine,notes));
             }),0,5);
         }
@@ -137,7 +138,8 @@ namespace QuotaDesk
             var r=PickReceipt();
             ShowText("請求用量",r.Service+" · "+r.Model+"\n"+r.Source+" · "+r.Step+"\n"+r.Status+"\n\n輸入 "+r.Input+" · 快取命中 "+r.Cached+
                 " · 快取寫入 "+r.CacheWrite+" · 輸出 "+r.Output+"\n估算 "+r.Cost.ToString("0.00")+" "+r.Currency+
-                "\n預留 "+r.Reserved.ToString("0.00")+" "+r.Currency+"\n平台回應編號 "+r.RemoteId);
+                "\n預留 "+r.Reserved.ToString("0.00")+" "+r.Currency+"\n本步驟嘗試 "+r.Attempt+" 次\n平台回應編號 "+r.RemoteId+
+                (r.Rate==null?"":"\n每百萬 token 單價 · 輸入 "+r.Rate.Input+" ／ 命中 "+r.Rate.Cached+" ／ 輸出 "+r.Rate.Output+" ／ 寫入加價 "+r.Rate.CacheWrite));
         }
         private void Resolve()
         {

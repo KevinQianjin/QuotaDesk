@@ -68,6 +68,16 @@ namespace QuotaDesk
             Directory.CreateDirectory(temp);
             try
             {
+                if(args.Length==2 && args[0]=="--official-history")
+                {
+                    using(var rpc=new RelayCodex(args[1],temp,CancellationToken.None))
+                        Check(rpc.Find(temp).Count==0,"official CLI lists empty isolated project");
+                    Console.WriteLine("Verified official Codex CLI initialize and thread/list on Windows.");return 0;
+                }
+                if(args.Contains("--work-protocol"))
+                {
+                    Application.EnableVisualStyles();RelayDesktopChecks(temp);Console.WriteLine("PASS "+checks+" work protocol checks");return 0;
+                }
                 Core(temp); MoonshotBalances(); CodexEvents(temp); CodexAccountProtocol(temp); AntigravityEvents(temp); PresentationRules(); TheatreRules(temp); QuotaToolsRules(temp);
                 TypefaceRules(temp); RelayRules(temp);
                 if (args.Contains("--ui") || args.Contains("--preview"))

@@ -17,6 +17,7 @@ namespace QuotaDesk
     {
         public string Project, Job, Folder, Summary, Verification;
         public bool Verified, Applied;
+        public string Transaction;
         public Dictionary<string,string> Before=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
         public Dictionary<string,string> After=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
         public Dictionary<string,string> Checks=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
@@ -183,11 +184,54 @@ namespace QuotaDesk
         {
             if (before==after) return "（與工作起點相同）";
             var left=before.Replace("\r\n","\n").Split('\n'); var right=after.Replace("\r\n","\n").Split('\n');
-            int head=0,tail=0,limit=Math.Min(left.Length,right.Length);
-            while (head<limit && left[head]==right[head]) head++;
-            while (tail<limit-head && left[left.Length-tail-1]==right[right.Length-tail-1]) tail++;
-            return "@@ 第 "+(head+1)+" 行 @@\n"+string.Join("\n",left.Skip(head).Take(left.Length-head-tail).Select(s=>"-"+s)
-                .Concat(right.Skip(head).Take(right.Length-head-tail).Select(s=>"+"+s)));
+            var output=new StringBuilder();
+            DiffRange(left,0,left.Length,right,0,right.Length,output,0);
+            return output.Length==0?"（文字內容相同）":output.ToString();
+        }
+        private static void DiffRange(string[] left,int lo,int hi,string[] right,int start,int end,StringBuilder output,int depth)
+        {
+            while(lo<hi && start<end && left[lo]==right[start]) {lo++;start++;}
+            while(lo<hi && start<end && left[hi-1]==right[end-1]) {hi--;end--;}
+            int n=hi-lo,m=end-start;
+            if(n==0 && m==0)return;
+            if((n+1L)*(m+1L)>500000 && n>0 && m>0)
+            {
+                var positions=new Dictionary<string,int>(StringComparer.Ordinal);
+                for(int j=start;j<end;j++)positions[right[j]]=positions.ContainsKey(right[j])?-1:j;
+                int anchor=-1,distance=int.MaxValue;
+                for(int i=lo;i<hi;i++)
+                {
+                    int index,delta=Math.Abs(i-(lo+n/2));
+                    if(positions.TryGetValue(left[i],out index) && index>=0 && delta<distance){anchor=i;distance=delta;}
+                }
+                if(anchor>=0 && depth<32)
+                {
+                    int peer=positions[left[anchor]];
+                    DiffRange(left,lo,anchor,right,start,peer,output,depth+1);
+                    DiffRange(left,anchor+1,hi,right,peer+1,end,output,depth+1);
+                    return;
+                }
+                if(left.Skip(lo).Take(n).Any(positions.ContainsKey))
+                    throw new IOException("有大量無法明確對應的重複行，請縮小檔案或用選取的摘錄交接。");
+            }
+            else if(n>0 && m>0)
+            {
+                var length=new ushort[n+1,m+1];
+                for(int i=n-1;i>=0;i--)for(int j=m-1;j>=0;j--)
+                    length[i,j]=left[lo+i]==right[start+j]?(ushort)(length[i+1,j+1]+1):Math.Max(length[i+1,j],length[i,j+1]);
+                bool block=false;
+                for(int i=0,j=0;i<n || j<m;)
+                {
+                    if(i<n && j<m && left[lo+i]==right[start+j]) {i++;j++;block=false;continue;}
+                    if(!block){output.AppendLine("@@ 原第 "+(lo+i+1)+" 行 ／ 新第 "+(start+j+1)+" 行 @@");block=true;}
+                    if(j==m || i<n && length[i+1,j]>=length[i,j+1])output.Append('-').AppendLine(left[lo+i++]);
+                    else output.Append('+').AppendLine(right[start+j++]);
+                }
+                return;
+            }
+            output.AppendLine("@@ 原第 "+(lo+1)+" 行 ／ 新第 "+(start+1)+" 行 @@");
+            for(int i=lo;i<hi;i++)output.Append('-').AppendLine(left[i]);
+            for(int j=start;j<end;j++)output.Append('+').AppendLine(right[j]);
         }
         internal static RelayDraft Copy(RelayProject p,RelayStore store,CancellationToken cancel)
         {
@@ -265,40 +309,58 @@ namespace QuotaDesk
             foreach (var f in d.After)
                 if (!p.Files.Contains(f.Key,StringComparer.OrdinalIgnoreCase) || Digest(At(p.Root,f.Key))!=d.Before[f.Key] ||
                     Digest(At(d.Folder,f.Key))!=f.Value) throw new IOException(f.Key+" 版本與交接時不同。");
-            string backup=Path.Combine(Path.GetDirectoryName(manifest),"rollback"); Directory.CreateDirectory(backup);
-            foreach (var f in d.After.Keys)
-            {
-                string dest=At(backup,f); Directory.CreateDirectory(Path.GetDirectoryName(dest));
-                if (File.Exists(At(p.Root,f))) File.Copy(At(p.Root,f),dest,true);
-            }
+            d.Transaction=Guid.NewGuid().ToString("N");
             d.Applying=new List<string>(); RelayJson.Save(manifest,d);
             try
             {
                 foreach (var f in d.After.Keys)
                 {
                     string target=At(p.Root,f);
-                    if (Digest(target)!=d.Before[f]) throw new IOException(f+" 已被另外修改。");
+                    string prefix=SwapPrefix(target,d.Transaction);
+                    if (Digest(target)!=d.Before[f] || File.Exists(prefix+".prev") || File.Exists(prefix+".new"))
+                        throw new IOException(f+" 已被另外修改。");
                     d.Applying.Add(f); RelayJson.Save(manifest,d);
-                    LocalFiles.Write(target,stream=>{ using(var input=File.OpenRead(At(d.Folder,f))) input.CopyTo(stream); });
+                    Directory.CreateDirectory(Path.GetDirectoryName(target));
+                    File.Copy(At(d.Folder,f),prefix+".new");
+                    if(d.Before[f]=="-") File.Move(prefix+".new",target);
+                    else
+                    {
+                        File.Replace(prefix+".new",target,prefix+".prev");
+                        if(Digest(prefix+".prev")!=d.Before[f]) throw new IOException(f+" 套用時被編輯，已保留此次修改。");
+                    }
                 }
             }
             catch { Recover(p,d,manifest); throw; }
             d.Applying=null; d.Applied=true; RelayJson.Save(manifest,d);
-            RemoveDirectory(backup);
+            CleanSwaps(p,d);
+        }
+        private static string SwapPrefix(string path,string token)
+        {
+            Guid id;
+            if(!Guid.TryParseExact(token,"N",out id))throw new IOException("工作修訂識別不符。");
+            return path+".qd-"+id.ToString("N");
+        }
+        internal static void CleanSwaps(RelayProject p,RelayDraft d)
+        {
+            if(d.Transaction==null) return;
+            foreach(var f in d.After.Keys)
+            {
+                string prefix=SwapPrefix(At(p.Root,f),d.Transaction);
+                if(File.Exists(prefix+".new"))File.Delete(prefix+".new");
+                if(File.Exists(prefix+".prev") && Digest(prefix+".prev")==d.Before[f])File.Delete(prefix+".prev");
+            }
         }
         internal static void Recover(RelayProject p,RelayDraft d,string manifest)
         {
             if (d.Applying==null) return;
-            string backup=Path.Combine(Path.GetDirectoryName(manifest),"rollback");
             foreach (var f in d.Applying.AsEnumerable().Reverse())
             {
-                string dest=At(p.Root,f), digest=Digest(dest);
-                if (digest==d.Before[f]) continue;
-                if (digest!=d.After[f]) throw new IOException("套用中斷後原檔另有變動，請保留草稿及備份並核對 "+f);
-                string original=At(backup,f);
-                if (d.Before[f]=="-") File.Delete(dest);
-                else LocalFiles.Write(dest,s=>{ using(var fs=File.OpenRead(original)) fs.CopyTo(s); });
+                string dest=At(p.Root,f), prefix=SwapPrefix(dest,d.Transaction);
+                if (Digest(dest)!=d.After[f]) continue;
+                if (File.Exists(prefix+".prev")) File.Replace(prefix+".prev",dest,null);
+                else if (d.Before[f]=="-") File.Delete(dest);
             }
+            CleanSwaps(p,d);
             d.Applying=null; RelayJson.Save(manifest,d);
         }
     }

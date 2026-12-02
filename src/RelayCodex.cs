@@ -52,7 +52,7 @@ namespace QuotaDesk
             {
                 deadline.Token.ThrowIfCancellationRequested();
                 string line=process.StandardOutput.ReadLine();
-                if (line==null || line.Length>RelayJson.MaxBytes) throw new IOException("Codex CLI 未提供可讀回報。");
+                if (line==null || line.Length>RelayJson.MaxBytes) throw new IOException("Codex CLI 未完成 "+method+"，請重新連接或匯入 Markdown。");
                 var obj=RelayJson.Decode<object>(line);
                 if (RelayJson.Count(obj,"id")!=id) continue;
                 if (RelayJson.Get(obj,"error")!=null) throw new InvalidDataException("此版本的 Codex 未能讀取 "+method+"。");

@@ -138,7 +138,8 @@ namespace QuotaDesk
             foreach(var p in Store.Projects().Where(v=>v.Watch && !v.Closed))
             {
                 if(Busy(p.Id)) continue;
-                string stamp=(p.OriginalProvider==Services.Codex?gen:0)+"|"+string.Join("|",p.Files.Select(f=>{
+                DateTime? currentQuota=depleted(p.OriginalProvider);
+                string stamp=(p.OriginalProvider==Services.Codex?gen:0)+"|"+currentQuota.GetValueOrDefault().Ticks+"|"+string.Join("|",p.Files.Select(f=>{
                     try { var info=new FileInfo(RelayFiles.At(p.Root,f));return info.Exists?info.LastWriteTimeUtc.Ticks+"/"+info.Length:"-"; }
                     catch(Exception) {return "?";}
                 }));
