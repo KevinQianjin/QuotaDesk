@@ -24,21 +24,21 @@ namespace QuotaDesk
         private readonly StreamWriter writer;
         private readonly CancellationTokenRegistration registration;
         private int sequence;
-        internal RelayCodex(string executable,string profile,CancellationToken cancel)
+        internal RelayCodex(string executable,string profile,CancellationToken cancel,Action<string> diagnostic=null)
         {
             if (string.IsNullOrEmpty(executable)) throw new IOException("未找到官方 codex.exe，可匯入 Markdown。");
             var start=new ProcessStartInfo(executable,"app-server") { UseShellExecute=false, CreateNoWindow=true,
                 RedirectStandardInput=true, RedirectStandardOutput=true, RedirectStandardError=true, StandardOutputEncoding=Encoding.UTF8 };
             if (!string.IsNullOrWhiteSpace(profile)) start.EnvironmentVariables["CODEX_HOME"]=profile;
             process=Process.Start(start);
-            deadline=CancellationTokenSource.CreateLinkedTokenSource(cancel); deadline.CancelAfter(15000);
+            deadline=CancellationTokenSource.CreateLinkedTokenSource(cancel); deadline.CancelAfter(45000);
             registration=deadline.Token.Register(()=>{
                 try { if (!process.HasExited) process.Kill(); } catch (InvalidOperationException) { } catch (System.ComponentModel.Win32Exception) { }
             });
             try
             {
-                process.ErrorDataReceived+=(s,e)=>{}; process.BeginErrorReadLine();
-                writer=new StreamWriter(process.StandardInput.BaseStream,new UTF8Encoding(false),1024,true) { AutoFlush=true,NewLine="\n" };
+                process.ErrorDataReceived+=(s,e)=>{if(diagnostic!=null && e.Data!=null)diagnostic(e.Data);}; process.BeginErrorReadLine();
+                writer=CodexAccountUsage.ProtocolWriter(process);
                 Call("initialize",new { clientInfo=new { name="quotadesk",title="QuotaDesk",version=Program.Build.ToString(3) },capabilities=new {} });
                 writer.WriteLine("{\"method\":\"initialized\"}");
             }
@@ -124,7 +124,7 @@ namespace QuotaDesk
         }
         public void Dispose()
         {
-            try { if (writer!=null) writer.Dispose(); process.StandardInput.Close(); if (!process.WaitForExit(250)) process.Kill(); }
+            try { if (writer!=null) writer.Dispose(); process.StandardInput.Close(); if (!process.WaitForExit(1500)) {process.Kill();process.WaitForExit(1000);} }
             catch (InvalidOperationException) {} catch (IOException) {} catch (System.ComponentModel.Win32Exception) {}
             finally { registration.Dispose(); deadline.Dispose(); process.Dispose(); }
         }

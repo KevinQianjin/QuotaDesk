@@ -70,9 +70,9 @@ namespace QuotaDesk
             {
                 if(args.Length==2 && args[0]=="--official-history")
                 {
-                    using(var rpc=new RelayCodex(args[1],temp,CancellationToken.None))
+                    using(var rpc=new RelayCodex(args[1],temp,CancellationToken.None,line=>Console.Error.WriteLine(RelayJson.Short(line,800))))
                         Check(rpc.Find(temp).Count==0,"official CLI lists empty isolated project");
-                    Console.WriteLine("Verified official Codex CLI initialize and thread/list on Windows.");return 0;
+                    Console.WriteLine("Verified official Codex CLI initialize and thread/list.");return 0;
                 }
                 if(args.Contains("--work-protocol"))
                 {
@@ -106,7 +106,11 @@ namespace QuotaDesk
                 Console.WriteLine("PASS " + checks + " checks"); return 0;
             }
             catch (Exception ex) { Console.Error.WriteLine(ex); return 1; }
-            finally { Directory.Delete(temp, true); }
+            finally
+            {
+                try { Directory.Delete(temp,true); }
+                catch(IOException) { if(!args.Contains("--official-history")) throw; }
+            }
         }
 
         private static void Core(string dir)

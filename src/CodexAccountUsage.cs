@@ -106,6 +106,16 @@ namespace QuotaDesk
             return Task.Run(() => Run(executable, profile, cancel), cancel);
         }
 
+        internal static StreamWriter ProtocolWriter(Process process)
+        {
+            // Framework flushes its own encoding preamble when it constructs the stdin pipe.
+            // End that line before the first UTF-8 JSON object on UTF-8 Windows consoles.
+            var input=process.StandardInput;
+            var pipe=new StreamWriter(input.BaseStream,new UTF8Encoding(false),1024,true) { AutoFlush=true,NewLine="\n" };
+            if(input.Encoding.GetPreamble().Length>0) pipe.WriteLine();
+            return pipe;
+        }
+
         private static ManualSnapshot Run(string executable, string profile, CancellationToken cancel)
         {
             if (!IsCli(executable)) throw new CodexAccountException("請選擇官方 Codex CLI 的 codex.exe。");
@@ -125,7 +135,7 @@ namespace QuotaDesk
                     {
                         process.ErrorDataReceived += (s,e) => { }; // Drain stderr without storing account details.
                         process.BeginErrorReadLine();
-                        using (var writer = new StreamWriter(process.StandardInput.BaseStream, new UTF8Encoding(false), 1024, true) { AutoFlush = true, NewLine = "\n" })
+                        using (var writer = ProtocolWriter(process))
                             return Exchange(process.StandardOutput, writer);
                     }
                     finally

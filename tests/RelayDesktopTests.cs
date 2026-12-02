@@ -35,7 +35,8 @@ namespace QuotaDesk
             string line;
             while((line=input.ReadLine())!=null)
             {
-                object request=RelayJson.Decode<object>(line.TrimStart('\uFEFF'));
+                line=line.TrimStart('\uFEFF');if(line.Length==0)continue;
+                object request=RelayJson.Decode<object>(line);
                 File.AppendAllText(log,RelayJson.Str(request,"method")+" ");
                 string method=RelayJson.Str(request,"method");object result;
                 if(method=="initialized")continue;
