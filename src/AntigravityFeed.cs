@@ -158,8 +158,10 @@ namespace QuotaDesk
         // Read and write only a short-lived nonce. A test never changes either a live report or its timestamp.
         private static string Probe(string folder, string id, byte[] payload)
         {
-            if (payload.Length != ProbePrefix.Length + 32) return null;
-            string input = Encoding.ASCII.GetString(payload);
+            // A redirected .NET Framework console pipe can prepend the UTF-8 signature.
+            int offset = payload.Length >= 3 && payload[0] == 0xef && payload[1] == 0xbb && payload[2] == 0xbf ? 3 : 0;
+            if (payload.Length - offset != ProbePrefix.Length + 32) return null;
+            string input = Encoding.ASCII.GetString(payload, offset, payload.Length - offset);
             Guid nonce;
             if (!input.StartsWith(ProbePrefix, StringComparison.Ordinal) ||
                 !Guid.TryParseExact(input.Substring(ProbePrefix.Length), "N", out nonce)) return null;

@@ -170,8 +170,11 @@ namespace QuotaDesk
             using (LocalFiles.Lock(Folder))
             {
                 var connection = Current(); var settings = new Settings(SettingsPath);
-                if (connection == null || !settings.Enabled || settings.CommandText != LegacyCommand(connection.Id)) return;
+                if (!settings.Enabled || !Owned(settings, connection)) return;
+                bool legacy = settings.CommandText == LegacyCommand(connection.Id);
+                if (!legacy && !File.Exists(Path.Combine(Folder, HelperName))) return;
                 InstallHelper();
+                if (!legacy) return;
                 // Keep the connection, saved quota, original status line backup and user's display options.
                 settings.Status["command"].InnerText = Command(connection.Id); settings.Save();
             }

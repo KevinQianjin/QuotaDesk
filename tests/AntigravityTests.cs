@@ -105,8 +105,18 @@ namespace QuotaDesk
                 previous.SequenceEqual(LocalFiles.Read(cache)), "migration updates just the enabled legacy callback and retains its original binding, options and balance");
             var migratedBytes = LocalFiles.Read(setup.SettingsPath); setup.UpgradeLegacy();
             Check(migratedBytes.SequenceEqual(LocalFiles.Read(setup.SettingsPath)), "migration is idempotent");
+            string installedHelper = Path.Combine(setup.Folder, AntigravitySetup.HelperName);
+            var workingHelper = LocalFiles.Read(installedHelper);
+            File.WriteAllText(installedHelper, "earlier installed version");
+            setup.UpgradeLegacy();
+            Check(workingHelper.SequenceEqual(LocalFiles.Read(installedHelper)) && migratedBytes.SequenceEqual(LocalFiles.Read(setup.SettingsPath)),
+                "an existing opted-in receiver upgrades without rewriting CLI preferences");
             string nonce = Guid.NewGuid().ToString("N");
             InvokeHelper(setup, before.Id, AntigravityFeed.ProbePrefix + nonce, nonce);
+            var signedInput = Encoding.UTF8.GetPreamble().Concat(Encoding.UTF8.GetBytes(AntigravityFeed.ProbePrefix + nonce)).ToArray();
+            using (var input = new MemoryStream(signedInput))
+                Check(AntigravityFeed.Receive(setup.Folder, before.Id, input, DateTime.UtcNow) == nonce,
+                    "Windows UTF-8 console signature is accepted during receiver diagnosis");
             Check(previous.SequenceEqual(LocalFiles.Read(cache)) && !Directory.GetFiles(setup.Folder, "check-*.tmp").Any(), "migrated helper round-trips a probe without changing last real balance");
             setup.Disable();
             Check(LocalFiles.Object(LocalFiles.Read(setup.SettingsPath))["statusLine"]["command"].InnerText == "my old display", "opt-out after migration restores the original custom command");
