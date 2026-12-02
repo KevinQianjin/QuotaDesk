@@ -15,7 +15,8 @@ namespace QuotaDesk
         private readonly ListView list;
         private readonly CheckBox usd;
         private readonly SettingsShell shell;
-        private readonly ImageList logos = new ImageList { ColorDepth = ColorDepth.Depth32Bit };
+        private ImageList logos;
+        private HashSet<string> initialChecked;
         private readonly Button up, down;
         private ListViewItem pressed;
         private Point dragStart;
@@ -54,7 +55,8 @@ namespace QuotaDesk
             list = new ListView { View = View.Details, FullRowSelect = true, CheckBoxes = true, MultiSelect = false,
                 HideSelection = false, Dock = DockStyle.Fill, HeaderStyle = ColumnHeaderStyle.Nonclickable,
                 AccessibleName = "卡片順序與顯示", BorderStyle = BorderStyle.None, Margin = Padding.Empty };
-            list.SmallImageList = logos;
+            initialChecked = new HashSet<string>(current.Order.Except(current.Hidden));
+            SetLogoSize(23);
             list.Columns.Add("顯示卡片"); list.Columns.Add("啟用後的更新頻率");
             foreach (string id in current.Order)
             {
@@ -216,19 +218,19 @@ namespace QuotaDesk
             SuspendLayout();
             try
             {
+                var checkedCards = initialChecked ?? new HashSet<string>(list.Items.Cast<ListViewItem>()
+                    .Where(item => item.Checked).Select(item => item.Name));
                 if (LayoutMetrics.Fit(ClientSize, deviceScale))
                 {
                     int side = Math.Max(1, (int)Math.Round(23 * LayoutMetrics.Scale));
-                    if (logos.Images.Count == 0 || logos.ImageSize.Width != side)
+                    SetLogoSize(side);
+                    // Windows may rebuild the native state image list during a font or icon resize.
+                    foreach (ListViewItem item in list.Items)
                     {
-                        logos.Images.Clear();
-                        logos.ImageSize = new Size(side, side);
-                        foreach (ListViewItem item in list.Items)
-                        {
-                            string id = (string)item.Tag;
-                            logos.Images.Add(id, QuotaRing.Mark(id == Services.Other ? Services.Antigravity : id));
-                        }
+                        bool selected = checkedCards.Contains(item.Name);
+                        if (item.Checked != selected) item.Checked = selected;
                     }
+                    initialChecked = null;
                 }
             }
             finally
@@ -237,6 +239,19 @@ namespace QuotaDesk
                 shell.PerformLayout();
                 fitting = false;
             }
+        }
+
+        private void SetLogoSize(int side)
+        {
+            if (logos != null && logos.ImageSize.Width == side) return;
+            // Build the replacement before assigning it to the live Windows list.
+            var next = new ImageList { ColorDepth = ColorDepth.Depth32Bit, ImageSize = new Size(side, side) };
+            foreach (string id in Services.DefaultOrder)
+                next.Images.Add(id, QuotaRing.Mark(id == Services.Other ? Services.Antigravity : id));
+            var previous = logos;
+            logos = next;
+            list.SmallImageList = next;
+            if (previous != null) previous.Dispose();
         }
 
         protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
@@ -253,7 +268,7 @@ namespace QuotaDesk
             base.Dispose(disposing);
             if (disposing)
             {
-                logos.Dispose();
+                if (logos != null) logos.Dispose();
                 if (LayoutMetrics != null) LayoutMetrics.Dispose();
             }
         }

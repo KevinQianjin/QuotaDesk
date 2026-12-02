@@ -30,6 +30,12 @@ namespace QuotaDesk
             using (var dialog = new DisplayForm(DisplayOptions.Defaults(false)))
             {
                 dialog.Show();
+                var cards = DisplayList(dialog);
+                Check(cards.Items[Services.Codex].Checked && !cards.Items[Services.Gemini].Checked,
+                    "initial scaling preserves both checked and hidden cards");
+                cards.Items[Services.Codex].Checked = false;
+                cards.Items[Services.Gemini].Checked = true;
+                var draftCards = cards.CheckedItems.Cast<ListViewItem>().Select(item => item.Name).ToArray();
                 var tabs = Descendants(dialog).OfType<TabControl>().Single();
                 var look = (Button)dialog.Controls.Find("AppearanceLook", true).Single();
                 var limits = (Button)dialog.Controls.Find("AppearanceLimits", true).Single();
@@ -42,6 +48,8 @@ namespace QuotaDesk
                         tabs.SelectedIndex = 1;
                         Application.DoEvents();
                         if (look.Visible) look.PerformClick();
+                        Check(cards.CheckedItems.Cast<ListViewItem>().Select(item => item.Name).SequenceEqual(draftCards),
+                            "resizing preserves unsaved card visibility choices");
                         Check(work.Contains(dialog.Bounds), "settings stay inside the available monitor at " + dpi + " / " + size);
                         var sample = dialog.Controls.Find("TypefacePreview", true).Single();
                         var theme = (ComboBox)dialog.Controls.Find("Theme", true).Single();
