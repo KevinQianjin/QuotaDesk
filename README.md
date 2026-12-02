@@ -1,12 +1,12 @@
-# 剩餘額度 · QuotaDesk 2.9.0
+# 剩餘額度 · QuotaDesk 2.10.0
 
 在同一個視窗查看 Codex、DeepSeek、Antigravity 的 Gemini 與 Kimi 額度，也可以把選定服務的圖示放在工作列時鐘旁。介面採繁體中文，適用於具備 .NET Framework 4.7.2 或更新版本的 Windows 10、11。
 
-[下載 Windows 完整包（ZIP）](https://github.com/KevinQianjin/QuotaDesk/releases/download/v2.9.0/QuotaDesk-Windows-2.9.0.zip) · [只下載執行檔（EXE）](https://github.com/KevinQianjin/QuotaDesk/releases/download/v2.9.0/QuotaDesk-2.9.0.exe) · [版本說明](https://github.com/KevinQianjin/QuotaDesk/releases/tag/v2.9.0)
+[下載 Windows 完整包（ZIP）](https://github.com/KevinQianjin/QuotaDesk/releases/download/v2.10.0/QuotaDesk-Windows-2.10.0.zip) · [只下載執行檔（EXE）](https://github.com/KevinQianjin/QuotaDesk/releases/download/v2.10.0/QuotaDesk-2.10.0.exe) · [版本說明](https://github.com/KevinQianjin/QuotaDesk/releases/tag/v2.10.0)
 
 ## 開啟面板
 
-直接開啟 `QuotaDesk-2.9.0.exe`，或將 ZIP 解壓縮至新資料夾後開啟其中的同名程式。標題列與系統匣圖示會顯示「額度總覽 2.9.0」。如已在執行另一版本，啟動視窗會等候切換。先儲存舊版正在編輯的記錄，再到 Windows 系統匣對舊版圖示按右鍵，選「結束程式」，新版就會自動開啟。兩版共用本機記錄及 Windows 認證管理員中的 DeepSeek 與 Kimi 連線。
+直接開啟 `QuotaDesk-2.10.0.exe`，或將 ZIP 解壓縮至新資料夾後開啟其中的同名程式。標題列與系統匣圖示會顯示「額度總覽 2.10.0」。如已在執行另一版本，啟動視窗會等候切換。先儲存舊版正在編輯的記錄，再到 Windows 系統匣對舊版圖示按右鍵，選「結束程式」，新版就會自動開啟。兩版共用本機記錄及 Windows 認證管理員中的 DeepSeek 與 Kimi 連線。
 
 按視窗右上角的關閉按鈕會收合至系統匣，已啟用的同步會繼續運作。點通知區的「天才雲集」圖示（牛頓、愛因斯坦和高斯）可開啟面板，右鍵選「結束程式」可完全退出。
 
@@ -49,9 +49,11 @@
 
 ## 額度小劇場
 
-在「顯示設定 → 額度小劇場」選「完整動畫」或「只顯示靜態表情」。在「套用範圍」選一個服務、模型或額度時段，再指定愛因斯坦、牛頓、高斯或憨豆先生，按「套用」儲存。也可以在主頁的額度圈按右鍵，選「設定這個額度的人物…」直接開啟該項設定。
+在「顯示設定 → 額度小劇場」選「完整動畫」或「只顯示靜態表情」。在「套用範圍」選一個服務、模型或額度時段，再指定愛因斯坦、牛頓、高斯、憨豆先生、奧本海默或圖靈，按「套用」儲存。也可以在主頁的額度圈按右鍵，選「設定這個額度的人物…」直接開啟該項設定。
 
 例如，Codex 的「5 小時」可選愛因斯坦，「每週」可選牛頓。個別額度優先採用自己的選擇，其次是該服務，最後是全部服務的預設人物。選「跟隨服務」可移除這個額度的指定。清單會列出已載入的模型、時段和幣別，以及之前指定過的人物。新安裝的角色模式預設關閉，升級會沿用已儲存的設定。
+
+在主頁點一下額度圈旁的人物，奧本海默會扶帽致意，圖靈會亮出打孔紙帶。六位人物各有三種動作和對白，再點就換下一種。每次回應約 2.2 秒，接著回到該額度當下的表情。用鍵盤可按 Tab 選中人物，再按 Enter 或空白鍵。靜態模式與 Windows 的減少動畫設定會以定格動作和對話框回應。
 
 人物在各自圓環的右下緣演出，空間較小時顯示頭像。跨過門檻時各圈可同時演出約 2.4 秒。愛因斯坦拋粉筆、牛頓拋蘋果、高斯埋首計算，憨豆先生帶著泰迪熊。重設時翻轉沙漏，收到新回報再更新表情。Windows 啟用減少動畫時會顯示靜態表情。
 

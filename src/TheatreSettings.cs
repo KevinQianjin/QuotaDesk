@@ -41,6 +41,7 @@ namespace QuotaDesk
             scope = Choice(fields, 2, "套用範圍（服務或個別額度）", "TheatreScope", scopes.ToArray());
             scope.DropDownWidth = 440; scope.MaxDropDownItems = 12;
             character = Choice(fields, 4, "人物", "TheatreCharacter", new string[0]);
+            fields.Controls.Add(Ui.Label("回到主頁點一下人物，再點可換一句回應。", Ui.Small, Ui.Muted), 0, 6);
             layout.Controls.Add(fields, 0, 1); layout.Controls.Add(preview, 1, 1);
             layout.Controls.Add(Ui.Label("試播表情", Ui.Body, Ui.Ink), 1, 0);
             var audition = Ui.Table(4, 1); Ui.Row(audition, -1);

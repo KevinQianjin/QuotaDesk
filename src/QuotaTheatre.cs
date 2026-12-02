@@ -5,7 +5,7 @@ using System.Runtime.Serialization;
 namespace QuotaDesk
 {
     internal enum TheatreMode { Off, Still, Animated }
-    internal enum Scholar { Einstein, Newton, Gauss, Bean }
+    internal enum Scholar { Einstein, Newton, Gauss, Bean, Oppenheimer, Turing }
     internal enum QuotaMood { Unknown, Low, Working, High, Waiting }
 
     // A quota belongs to a service and a named window/currency. Only indistinguishable
@@ -39,22 +39,47 @@ namespace QuotaDesk
     internal sealed class TheatreCue
     {
         internal const int DurationMs = 2400;
+        internal const int ReplyDurationMs = 2200;
+        internal const int FrameMs = 32;
         internal QuotaMood Mood { get; private set; }
         private DateTime? reset;
         private bool initialized;
-        private long? started;
-        internal float Progress
+        private long? started, replied;
+        private Scholar replyCharacter;
+        internal int ReplyIndex { get; private set; }
+        internal bool ReplyMoves { get; private set; }
+        private static float Elapsed(long? start, int duration)
+        {
+            if (!start.HasValue) return -1;
+            float t = (float)((Stopwatch.GetTimestamp() - start.Value) * 1000.0 / Stopwatch.Frequency / duration);
+            return t < 1 ? t : -1;
+        }
+        internal float Progress { get { return Elapsed(started, DurationMs); } }
+        internal float ReplyProgress { get { return Elapsed(replied, ReplyDurationMs); } }
+        internal string Reply { get { return ReplyProgress < 0 ? null : ScholarArt.ReplyText(replyCharacter, ReplyIndex); } }
+        internal int NextFrameMs
         {
             get
             {
-                if (!started.HasValue) return -1;
-                float t = (float)((Stopwatch.GetTimestamp() - started.Value) * 1000.0 / Stopwatch.Frequency / DurationMs);
-                return t < 1 ? t : -1;
+                if (Progress >= 0) return FrameMs;
+                float t = ReplyProgress;
+                if (t < 0) return 0;
+                return ReplyMoves ? FrameMs : Math.Max(1, (int)Math.Ceiling((1 - t) * ReplyDurationMs));
             }
         }
+        internal void SetCharacter(Scholar character)
+        {
+            if (replied.HasValue && replyCharacter != character) replied = null;
+        }
+        internal void Greet(Scholar character, bool animate)
+        {
+            ReplyIndex = replied.HasValue && replyCharacter == character ? (ReplyIndex + 1) % ScholarArt.RepliesPerCharacter : 0;
+            replyCharacter = character; replied = Stopwatch.GetTimestamp(); ReplyMoves = animate;
+        }
+        internal void ReduceMotion() { started = null; ReplyMoves = false; }
         internal void Observe(QuotaMood mood, DateTime? end, DateTime? reported, DateTime now, bool allowPlay)
         {
-            if (!allowPlay) started = null;
+            if (!allowPlay) ReduceMotion();
             if (initialized && Mood == QuotaMood.Waiting && reset <= now && mood != QuotaMood.Waiting &&
                 (!reported.HasValue || reported < reset)) return;
             if (initialized && (mood != Mood || NextCycle(reset, end, reported, now)))

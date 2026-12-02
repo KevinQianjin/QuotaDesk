@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
+using System.Drawing;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using System.Windows.Forms;
 
 namespace QuotaDesk
@@ -62,6 +64,43 @@ namespace QuotaDesk
             first.Observe(QuotaMood.High, end.AddDays(7), end, end, false);
             first.Observe(QuotaMood.High, end.AddDays(7), end, end, true);
             Check(first.Progress < 0, "repeated source and motion changes do not replay");
+            foreach (Scholar person in Enum.GetValues(typeof(Scholar)))
+            {
+                var cue = new TheatreCue(); cue.Observe(QuotaMood.Low, end, now, now, true);
+                var words = new HashSet<string>();
+                for (int i = 0; i < ScholarArt.RepliesPerCharacter; i++)
+                {
+                    cue.Greet(person, true); words.Add(cue.Reply);
+                    Check(cue.ReplyIndex == i && cue.ReplyMoves && cue.NextFrameMs == TheatreCue.FrameMs &&
+                        cue.Mood == QuotaMood.Low && cue.Progress < 0, person + " greeting is independent of the quota");
+                }
+                cue.Greet(person, false);
+                Check(words.Count == 3 && cue.ReplyIndex == 0 && !cue.ReplyMoves && cue.NextFrameMs > TheatreCue.FrameMs,
+                    person + " cycles independently and a still reply sleeps until expiry");
+                cue.SetCharacter(person == Scholar.Turing ? Scholar.Oppenheimer : Scholar.Turing);
+                Check(cue.Reply == null, "changing characters dismisses the previous reply");
+            }
+        }
+
+        private static void ActorInput(QuotaRing ring, string method, EventArgs args)
+        {
+            typeof(QuotaRing).GetMethod(method, BindingFlags.Instance | BindingFlags.NonPublic).Invoke(ring, new object[] { args });
+        }
+        [System.Runtime.InteropServices.DllImport("user32.dll", EntryPoint="SendMessageW")]
+        private static extern IntPtr SendPortraitMessage(IntPtr window, int message, IntPtr keys, IntPtr point);
+        private static void TapPortrait(QuotaRing ring, MouseButtons button, bool startInside, bool endInside)
+        {
+            var area = ring.ActorBounds;
+            var middle = new Point((int)(area.Left + area.Width / 2), (int)(area.Top + area.Height / 2));
+            var down = startInside ? middle : Point.Empty; var up = endInside ? middle : Point.Empty;
+            if (button == MouseButtons.Left && Environment.OSVersion.Platform == PlatformID.Win32NT)
+            {
+                SendPortraitMessage(ring.Handle, 0x0201, new IntPtr(1), new IntPtr(down.X | (down.Y << 16)));
+                SendPortraitMessage(ring.Handle, 0x0202, IntPtr.Zero, new IntPtr(up.X | (up.Y << 16)));
+                return;
+            }
+            ActorInput(ring, "OnMouseDown", new MouseEventArgs(button, 1, down.X, down.Y, 0));
+            ActorInput(ring, "OnMouseUp", new MouseEventArgs(button, 1, up.X, up.Y, 0));
         }
 
         private static void TheatreDesktop(string dir)
@@ -105,8 +144,27 @@ namespace QuotaDesk
                 Check(actor("每週").Character == Scholar.Gauss && actor("每週").Actor.Mood == QuotaMood.Working &&
                     actor("5 小時").Character == Scholar.Bean && actor("5 小時").Actor.Mood == QuotaMood.High &&
                     store.Load().Display.CharacterFor(Services.Kimi) == Scholar.Newton, "two quota rings show individually assigned and inherited portraits");
+                var greeting = actor("5 小時"); var other = actor("每週"); string saved = File.ReadAllText(Path.Combine(dir,"theatre-ui.json"));
+                TapPortrait(greeting, MouseButtons.Right, true, true);
+                TapPortrait(greeting, MouseButtons.Left, false, true); TapPortrait(greeting, MouseButtons.Left, true, false);
+                Check(greeting.Actor.Reply == null, "the menu, background and drag-off do not greet the actor");
+                TapPortrait(greeting, MouseButtons.Left, true, true);
+                Check(greeting.Actor.Reply == "泰迪，你看！" && !greeting.Actor.ReplyMoves && greeting.TabStop &&
+                    greeting.AccessibleDescription.Contains(greeting.Actor.Reply) && other.Actor.Reply == null, "left click gives just this actor a static reply");
+                ActorInput(greeting, "OnKeyDown", new KeyEventArgs(Keys.Space)); ActorInput(greeting, "OnKeyDown", new KeyEventArgs(Keys.Space));
+                ActorInput(greeting, "OnKeyUp", new KeyEventArgs(Keys.Space));
+                Check(greeting.Actor.ReplyIndex == 1, "holding Space greets once");
+                ActorInput(greeting, "OnKeyDown", new KeyEventArgs(Keys.Enter)); ActorInput(greeting, "OnKeyUp", new KeyEventArgs(Keys.Enter));
+                other.AccessibilityObject.DoDefaultAction();
+                Check(greeting.Actor.ReplyIndex == 2 && other.Actor.Reply == "我算到了！" && other.AccessibilityObject.DefaultAction == "與人物互動",
+                    "keyboard and accessibility activation can greet separate portraits simultaneously");
                 sample.Rows.Reverse(); card.SetManual(sample,true);
                 Check(actor("5 小時").Character == Scholar.Bean && actor("每週").Character == Scholar.Gauss, "assignments follow their windows through reordering");
+                Check(actor("5 小時").Actor.ReplyIndex == 2 && actor("每週").Actor.ReplyIndex == 0 &&
+                    actor("5 小時").ShownPercentage == 80 && saved == File.ReadAllText(Path.Combine(dir,"theatre-ui.json")),
+                    "interaction follows its quota through redraw without writing data or changing the value");
+                Until(() => actor("5 小時").Actor.Reply == null && !actor("5 小時").AccessibleDescription.Contains("我有辦法") &&
+                    actor("每週").Actor.Reply == null, "both bubbles expire and restore the quota descriptions");
                 var shortcut = actor("5 小時");
                 InDialog<DisplayForm>(() => {
                     shortcut.ContextMenuStrip.Show(shortcut, new System.Drawing.Point(3,3));
@@ -164,9 +222,23 @@ namespace QuotaDesk
                 form.Show(); Application.DoEvents();
                 Check(actor("每週").Actor.Mood == QuotaMood.High && (actor("每週").Actor == null || actor("每週").Actor.Progress < 0), "reopening adopts the current static pose");
                 InDialog<DisplayForm>(open, dialog => {
+                    var scope = (ComboBox)dialog.Controls.Find("TheatreScope",true).Single();
+                    var who = (ComboBox)dialog.Controls.Find("TheatreCharacter",true).Single();
+                    scope.SelectedItem = "Codex · 每週"; who.SelectedItem = "奧本海默";
+                    scope.SelectedItem = "Codex · 5 小時"; who.SelectedItem = "圖靈";
+                    Btn(dialog,"套用").PerformClick();
+                });
+                var weekly = actor("每週"); var shortWindow = actor("5 小時");
+                TapPortrait(weekly, MouseButtons.Left, true, true); TapPortrait(shortWindow, MouseButtons.Left, true, true);
+                Check(weekly.Actor.Reply == "向你致意！" && shortWindow.Actor.Reply == "紙帶跑通了！" && weekly.Actor.ReplyMoves == Ui.AllowsMotion()
+                    && store.Load().Display.CharacterForQuota(shortWindow.Target) == Scholar.Turing &&
+                    store.Load().Display.CharacterForQuota(weekly.Target) == Scholar.Oppenheimer,
+                    "the two new characters can be selected, greeted and reloaded on distinct model windows");
+                InDialog<DisplayForm>(open, dialog => {
                     ((ComboBox)dialog.Controls.Find("TheatreMode", true).Single()).SelectedIndex = 0;
                     Btn(dialog, "套用").PerformClick(); });
-                Check(actor("每週").Actor == null && store.Load().Display.Theatre == TheatreMode.Off, "turning off the stage is persistent");
+                Check(actor("每週").Actor == null && !actor("每週").TabStop && store.Load().Display.Theatre == TheatreMode.Off,
+                    "turning off the stage removes input, replies and keyboard stops");
             }
         }
     }

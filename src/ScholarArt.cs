@@ -7,9 +7,9 @@ using System.Reflection;
 
 namespace QuotaDesk
 {
-    internal static class ScholarArt
+    internal static partial class ScholarArt
     {
-        internal static readonly string[] Names = { "愛因斯坦", "牛頓", "高斯", "憨豆先生" };
+        internal static readonly string[] Names = { "愛因斯坦", "牛頓", "高斯", "憨豆先生", "奧本海默", "圖靈" };
         private static readonly Dictionary<Scholar, Bitmap> sheets = new Dictionary<Scholar, Bitmap>();
         internal static string MoodText(QuotaMood mood)
         {

@@ -27,16 +27,86 @@ namespace QuotaDesk
         internal Scholar Character { get; private set; }
         internal TheatreCue Actor { get; private set; }
         private QuotaMood paintedMood;
-        private string quotaDescription;
-        internal void SetActor(Scholar character, TheatreCue cue)
+        private string quotaDescription, spoken;
+        private Action<QuotaRing> greet;
+        private bool pressedActor, greetingKeyDown;
+        internal void SetActor(Scholar character, TheatreCue cue, Action<QuotaRing> interact = null)
         {
             var mood = cue == null ? QuotaMood.Unknown : cue.Mood;
-            if (Actor == cue && Character == character && paintedMood == mood) return;
+            greet = interact;
+            if (Actor == cue && Character == character && paintedMood == mood) { UpdateReply(); return; }
             if (quotaDescription == null) quotaDescription = AccessibleDescription;
             Character = character; Actor = cue; paintedMood = mood;
-            AccessibleDescription = cue == null ? quotaDescription : quotaDescription + " · " + ScholarArt.Names[(int)character] + " · " + ScholarArt.MoodText(mood);
+            TabStop = cue != null;
+            AccessibleRole = cue == null ? AccessibleRole.Graphic : AccessibleRole.PushButton;
+            AccessibleName = cue == null || Target == null ? service + " 額度圓環" : Target + " · " + ScholarArt.Names[(int)character];
+            if (cue != null) cue.SetCharacter(character);
+            else { Cursor = Cursors.Default; pressedActor = greetingKeyDown = false; }
+            UpdateReply(true);
             Invalidate();
         }
+        internal void UpdateReply(bool force = false)
+        {
+            string reply = Actor == null ? null : Actor.Reply;
+            if (!force && reply == spoken) return;
+            spoken = reply;
+            AccessibleDescription = Actor == null ? quotaDescription : quotaDescription + " · " + ScholarArt.Names[(int)Character] +
+                " · " + ScholarArt.MoodText(paintedMood) + " · " + (reply ?? "點人物或按 Enter、空白鍵互動");
+            Invalidate();
+            if (IsHandleCreated) AccessibilityNotifyClients(AccessibleEvents.DescriptionChange, -1);
+        }
+        private void Greet()
+        {
+            if (greet != null && Actor != null && Enabled && Visible) greet(this);
+        }
+        protected override void OnMouseMove(MouseEventArgs e)
+        {
+            base.OnMouseMove(e); Cursor = ActorBounds.Contains(e.Location) ? Cursors.Hand : Cursors.Default;
+        }
+        protected override void OnMouseDown(MouseEventArgs e)
+        {
+            base.OnMouseDown(e);
+            pressedActor = e.Button == MouseButtons.Left && ActorBounds.Contains(e.Location);
+            if (pressedActor) Focus();
+        }
+        protected override void OnMouseUp(MouseEventArgs e)
+        {
+            bool activate = pressedActor && e.Button == MouseButtons.Left && ActorBounds.Contains(e.Location);
+            pressedActor = false;
+            base.OnMouseUp(e);
+            if (activate) Greet();
+        }
+        protected override bool IsInputKey(Keys keyData)
+        { return Actor != null && (keyData == Keys.Space || keyData == Keys.Enter) || base.IsInputKey(keyData); }
+        protected override void OnKeyDown(KeyEventArgs e)
+        {
+            if (Actor != null && (e.KeyData == Keys.Space || e.KeyData == Keys.Enter))
+            {
+                if (!greetingKeyDown) Greet();
+                greetingKeyDown = true; e.Handled = true;
+            }
+            base.OnKeyDown(e);
+        }
+        protected override void OnKeyPress(KeyPressEventArgs e)
+        {
+            if (greetingKeyDown && (e.KeyChar == ' ' || e.KeyChar == '\r')) e.Handled = true;
+            base.OnKeyPress(e);
+        }
+        protected override void OnKeyUp(KeyEventArgs e)
+        {
+            if (e.KeyCode == Keys.Space || e.KeyCode == Keys.Enter) greetingKeyDown = false;
+            base.OnKeyUp(e);
+        }
+        protected override void OnGotFocus(EventArgs e) { base.OnGotFocus(e); Invalidate(); }
+        protected override void OnLostFocus(EventArgs e) { greetingKeyDown = false; base.OnLostFocus(e); Invalidate(); }
+        private sealed class RingAccessibility : ControlAccessibleObject
+        {
+            private readonly QuotaRing ring;
+            internal RingAccessibility(QuotaRing ring) : base(ring) { this.ring = ring; }
+            public override string DefaultAction { get { return ring.Actor == null ? base.DefaultAction : "與人物互動"; } }
+            public override void DoDefaultAction() { if (ring.Actor != null) ring.Greet(); else base.DoDefaultAction(); }
+        }
+        protected override AccessibleObject CreateAccessibilityInstance() { return new RingAccessibility(this); }
         internal RectangleF ActorBounds
         {
             get
@@ -152,7 +222,14 @@ namespace QuotaDesk
             }
             var actorArea = ActorBounds;
             if (!actorArea.IsEmpty)
-                ScholarArt.Draw(g, actorArea, Character, Actor.Mood, Actor.Progress, actorArea.Width < diameter*.53f);
+            {
+                bool compact = actorArea.Width < diameter*.53f;
+                float reply = Actor.ReplyProgress;
+                if (reply >= 0)
+                    ScholarArt.DrawReply(g, actorArea, ClientSize, Font, Character, Actor.ReplyIndex, reply, Actor.ReplyMoves, compact);
+                else ScholarArt.Draw(g, actorArea, Character, Actor.Mood, Actor.Progress, compact);
+                if (Focused && ShowFocusCues) ControlPaint.DrawFocusRectangle(g, Rectangle.Round(actorArea), Ui.Ink, Ui.Card);
+            }
         }
     }
 
@@ -261,6 +338,7 @@ namespace QuotaDesk
             Bounds = cell;
             if (Width < 1 || Height < 1) return;
             float density = Math.Min(scale, Math.Min(Width / 116f, Height / 120f));
+            ring.Font = fonts.At(Ui.Bold, Math.Max(6, 12 * density));
             int gap = Math.Max(1, (int)Math.Round(4 * density));
             int valueHeight = Math.Max(1, (int)Math.Ceiling(33 * density));
             int nameHeight = CaptionHeight(nameLabel, fonts.At(Ui.Bold, 14 * density), density);
