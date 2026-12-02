@@ -44,7 +44,24 @@ namespace QuotaDesk
         internal QuotaMood Mood { get; private set; }
         private DateTime? reset;
         private bool initialized;
-        private long? started, replied;
+        private long? started, replied, paired;
+        private DateTime? lastReport;
+        internal string SourceScope;
+        internal const int DuetDurationMs = 3000;
+        internal float DuetProgress
+        {
+            get
+            {
+                return Elapsed(paired, DuetDurationMs);
+            }
+        }
+
+        internal bool DuetMoves { get; private set; }
+
+        internal void StillDuet()
+        {
+            DuetMoves = false;
+        }
         private Scholar replyCharacter;
         internal int ReplyIndex { get; private set; }
         internal bool ReplyMoves { get; private set; }
@@ -61,10 +78,15 @@ namespace QuotaDesk
         {
             get
             {
-                if (Progress >= 0) return FrameMs;
+                float pair = DuetProgress;
+                if (Progress >= 0 || (pair >= 0 && DuetMoves))
+                    return FrameMs;
+                int untilPairEnd = pair < 0 ? 0 : Math.Max(1, (int)Math.Ceiling((1 - pair) * DuetDurationMs));
                 float t = ReplyProgress;
-                if (t < 0) return 0;
-                return ReplyMoves ? FrameMs : Math.Max(1, (int)Math.Ceiling((1 - t) * ReplyDurationMs));
+                if (t < 0)
+                    return untilPairEnd;
+                int replyDelay = ReplyMoves ? FrameMs : Math.Max(1, (int)Math.Ceiling((1 - t) * ReplyDurationMs));
+                return untilPairEnd == 0 ? replyDelay : Math.Min(replyDelay, untilPairEnd);
             }
         }
         internal void SetCharacter(Scholar character)
@@ -77,14 +99,28 @@ namespace QuotaDesk
             replyCharacter = character; replied = Stopwatch.GetTimestamp(); ReplyMoves = animate;
         }
         internal void ReduceMotion() { started = null; ReplyMoves = false; }
-        internal void Observe(QuotaMood mood, DateTime? end, DateTime? reported, DateTime now, bool allowPlay)
+        internal void Observe(QuotaMood mood, DateTime? end, DateTime? reported, DateTime now, bool allowPlay, bool duet = false, bool duetMotion = false)
         {
             if (!allowPlay) ReduceMotion();
+            if (!duet)
+                paired = null;
+            if (!duetMotion)
+                StillDuet();
             if (initialized && Mood == QuotaMood.Waiting && reset <= now && mood != QuotaMood.Waiting &&
                 (!reported.HasValue || reported < reset)) return;
-            if (initialized && (mood != Mood || NextCycle(reset, end, reported, now)))
+            bool cycle = initialized && NextCycle(reset, end, reported, now);
+            if (cycle && duet && (!lastReport.HasValue || reported > lastReport))
+            {
+                paired = Stopwatch.GetTimestamp();
+                DuetMoves = duetMotion;
+            }
+
+            if (initialized && (mood != Mood || cycle))
                 started = allowPlay ? (long?)Stopwatch.GetTimestamp() : null;
-            initialized = true; Mood = mood; reset = end;
+            initialized = true;
+            Mood = mood;
+            reset = end;
+            lastReport = reported;
         }
 
         internal static QuotaMood Classify(DisplayOptions options, string unit, decimal? value, bool expired, bool disabled)

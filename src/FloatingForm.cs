@@ -12,10 +12,16 @@ namespace QuotaDesk
 
     internal sealed class GlanceReading
     {
-        public string Id, Value, Detail;
+        public string Id, Key, Title, Value, Detail;
         public decimal? Percent;
         public GlanceState State;
-        internal string Tooltip { get { return Services.Caption(Id) + "  " + Value + Environment.NewLine + Detail; } }
+        internal string Tooltip
+        {
+            get
+            {
+                return (Title ?? Services.Caption(Id)) + "  " + Value + Environment.NewLine + Detail;
+            }
+        }
     }
 
     internal sealed class FloatingGlyph : Control
@@ -132,6 +138,7 @@ namespace QuotaDesk
         private readonly ToolTip tips = new ToolTip { InitialDelay = 350, ShowAlways = true };
         private readonly ValueMotion motion;
         private readonly Action reveal;
+        private readonly ToolStripItem closeItem;
         private string theme;
         private bool dark, pressed, dragging;
         private Point dragStart, dragOrigin;
@@ -149,12 +156,17 @@ namespace QuotaDesk
             SetStyle(ControlStyles.ResizeRedraw | ControlStyles.StandardDoubleClick, true); Cursor = Cursors.SizeAll;
             menu.Items.Add("開啟總覽", null, (s,e) => reveal());
             menu.Items.Add("懸浮窗設定…", null, (s,e) => settings());
-            menu.Items.Add(new ToolStripSeparator()); menu.Items.Add("關閉懸浮窗", null, (s,e) => disable());
+            menu.Items.Add(new ToolStripSeparator());
+            closeItem = menu.Items.Add("關閉懸浮窗", null, (s, e) => disable());
             BindPointer(this);
             motion = new ValueMotion(t => { foreach (var glyph in glyphs) glyph.Frame(t); });
             FormClosing += (s,e) => { if (e.CloseReason == CloseReason.UserClosing) { e.Cancel = true; disable(); } };
             HandleCreated += (s,e) => { using (var g = CreateGraphics()) scale = g.DpiX / 96f; };
             RefreshTheme();
+        }
+        internal void SetWork(bool working)
+        {
+            closeItem.Text = working ? "結束本次工作" : "關閉懸浮窗";
         }
 
         internal void SetAppearance(string choice, int transparency)
@@ -234,11 +246,21 @@ namespace QuotaDesk
             foreach (var reading in readings)
             {
                 FloatingGlyph glyph;
-                if (!byId.TryGetValue(reading.Id, out glyph))
+                string key = reading.Key ?? reading.Id;
+                if (!byId.TryGetValue(key, out glyph))
                 {
-                    glyph = new FloatingGlyph(reading.Id) { Cursor = Cursor }; glyph.SetTheme(dark, BackColor); BindPointer(glyph); Controls.Add(glyph);
+                    glyph = new FloatingGlyph(reading.Id)
+                    {
+                        Name = key,
+                        AccessibleName = reading.Title ?? Services.Caption(reading.Id),
+                        Cursor = Cursor
+                    };
+                    glyph.SetTheme(dark, BackColor);
+                    BindPointer(glyph);
+                    Controls.Add(glyph);
                 }
-                else byId.Remove(reading.Id);
+                else
+                    byId.Remove(key);
                 start |= glyph.SetReading(reading, animate && Visible); glyphs.Add(glyph);
                 string tip = reading.Tooltip;
                 if (tips.GetToolTip(glyph) != tip) tips.SetToolTip(glyph, tip);

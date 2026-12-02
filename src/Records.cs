@@ -107,6 +107,51 @@ namespace QuotaDesk
         [DataMember(EmitDefaultValue = false)] public bool? Motion;
         [DataMember(EmitDefaultValue = false)] public TheatreMode Theatre;
         [DataMember(EmitDefaultValue = false)] public Scholar Character;
+        [DataMember(EmitDefaultValue = false)]
+        public bool? Ask, Diagnostics, Replay;
+        [DataMember(EmitDefaultValue = false)]
+        public bool FocusMode, Duets;
+        [DataMember(EmitDefaultValue = false)]
+        public Scholar? DuetFirst, DuetSecond;
+        internal bool CanAsk
+        {
+            get
+            {
+                return Ask ?? true;
+            }
+        }
+
+        internal bool CanDiagnose
+        {
+            get
+            {
+                return Diagnostics ?? true;
+            }
+        }
+
+        internal bool CanReplay
+        {
+            get
+            {
+                return Replay ?? true;
+            }
+        }
+
+        internal Scholar FirstActor
+        {
+            get
+            {
+                return DuetFirst ?? Scholar.Oppenheimer;
+            }
+        }
+
+        internal Scholar SecondActor
+        {
+            get
+            {
+                return DuetSecond ?? (FirstActor == Scholar.Turing ? Scholar.Oppenheimer : Scholar.Turing);
+            }
+        }
         [DataMember(EmitDefaultValue = false)] public Dictionary<string, Scholar> Characters;
         public Dictionary<QuotaTarget, Scholar> QuotaCharacters;
         [DataContract]
@@ -160,6 +205,13 @@ namespace QuotaDesk
             return new DisplayOptions { Order = new List<string>(Order), Hidden = new List<string>(Hidden), ShowDeepSeekUsd = ShowDeepSeekUsd,
                 LowPercent = LowPercent, LowCny = LowCny, LowUsd = LowUsd, Theme = Theme,
                 HighPercent = HighPercent, HighCny = HighCny, HighUsd = HighUsd, Theatre = Theatre, Character = Character,
+                Ask = Ask,
+                Diagnostics = Diagnostics,
+                Replay = Replay,
+                FocusMode = FocusMode,
+                Duets = Duets,
+                DuetFirst = DuetFirst,
+                DuetSecond = DuetSecond,
                 Characters = Characters == null ? null : new Dictionary<string, Scholar>(Characters),
                 QuotaCharacters = QuotaCharacters == null ? null : new Dictionary<QuotaTarget, Scholar>(QuotaCharacters),
                 Floating = Floating, FloatPlacement = FloatPlacement, ClockServices = ClockServices == null ? null : new List<string>(ClockServices),
@@ -200,6 +252,10 @@ namespace QuotaDesk
             if (HighUsd <= LowUsd || HighUsd > MaxMoneyThreshold) HighUsd = 0;
             if (!Enum.IsDefined(typeof(TheatreMode), Theatre)) Theatre = TheatreMode.Off;
             if (!Enum.IsDefined(typeof(Scholar), Character)) Character = Scholar.Einstein;
+            if (DuetFirst.HasValue && !Enum.IsDefined(typeof(Scholar), DuetFirst.Value))
+                DuetFirst = null;
+            if (DuetSecond.HasValue && (!Enum.IsDefined(typeof(Scholar), DuetSecond.Value) || DuetSecond == FirstActor))
+                DuetSecond = null;
             if (Characters != null)
                 Characters = Characters.Where(p => known.Contains(p.Key) && Enum.IsDefined(typeof(Scholar), p.Value))
                     .ToDictionary(p => p.Key, p => p.Value);
@@ -292,6 +348,10 @@ namespace QuotaDesk
     {
         private readonly string path;
         public RecordStore(string path) { this.path = path; }
+        internal string Sidecar(string suffix)
+        {
+            return Path.ChangeExtension(path, suffix);
+        }
         public string DirectoryPath { get { return Path.GetDirectoryName(path); } }
 
         private static DataContractJsonSerializer Serializer()

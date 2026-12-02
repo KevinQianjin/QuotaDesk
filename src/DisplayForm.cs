@@ -31,7 +31,15 @@ namespace QuotaDesk
             var floatTab = new TabPage("懸浮窗") { BackColor = Ui.Card, Padding = new Padding(16, 9, 16, 7) };
             var theatreTab = new TabPage("額度小劇場") { BackColor = Ui.Card, Padding = new Padding(16, 8, 16, 7) };
             var theatre = new TheatreSettings(current, quotas, quotaTarget); theatreTab.Controls.Add(theatre);
-            tabs.TabPages.AddRange(new[] {layoutTab, themeTab, floatTab, theatreTab}); outer.Controls.Add(tabs, 0, 0);
+            var toolsTab = new TabPage("額度工具")
+            {
+                BackColor = Ui.Card,
+                Padding = new Padding(16, 8, 16, 7)
+            };
+            var tools = new QuotaToolsSettings(current);
+            toolsTab.Controls.Add(tools);
+            tabs.TabPages.AddRange(new[] { layoutTab, themeTab, floatTab, theatreTab, toolsTab });
+            outer.Controls.Add(tabs, 0, 0);
             var grid = Ui.Table(1, 5); Ui.Col(grid, -100);
             foreach (int h in new[] { 32, 29, -1, 39, 29 }) Ui.Row(grid, h);
             layoutTab.Controls.Add(grid);
@@ -116,7 +124,10 @@ namespace QuotaDesk
                 next.LowPercent = (int)percent.Item1.Value; next.LowCny = cny.Item1.Value; next.LowUsd = dollars.Item1.Value;
                 next.HighPercent = (int)percent.Item2.Value; next.HighCny = cny.Item2.Value; next.HighUsd = dollars.Item2.Value;
                 next.Theme = theme.SelectedIndex == 2 ? "dark" : theme.SelectedIndex == 1 ? "light" : null;
-                next.Motion = motion.Checked; placement.ReadInto(next); theatre.ReadInto(next);
+                next.Motion = motion.Checked;
+                placement.ReadInto(next);
+                theatre.ReadInto(next);
+                tools.ReadInto(next);
                 return next;
             };
             placement.PreviewChanged += () => { if (FloatingPreviewChanged != null) FloatingPreviewChanged(read()); };

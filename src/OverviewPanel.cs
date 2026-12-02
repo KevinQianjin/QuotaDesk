@@ -110,7 +110,11 @@ namespace QuotaDesk
         {
             theatreTimer.Stop(); playing.Clear(); cues.Clear();
             foreach (var card in cards.Values)
-                foreach (var dial in card.Dials) dial.Ring.SetActor(Scholar.Einstein, null);
+                foreach (var dial in card.Dials)
+                {
+                    dial.Ring.SetActor(Scholar.Einstein, null);
+                    dial.Ring.SetDuet(null, 0, 0);
+                }
         }
 
         private void Greet(QuotaRing ring)
@@ -126,7 +130,7 @@ namespace QuotaDesk
         {
             if (playing.Count == 0) { theatreTimer.Stop(); return; }
             // A still reply needs only one wake-up when its bubble expires.
-            int delay = playing.Min(r => r.Actor == null ? 1 : Math.Max(1, r.Actor.NextFrameMs));
+            int delay = playing.Min(r => r.Timing == null ? 1 : Math.Max(1, r.Timing.NextFrameMs));
             if (theatreTimer.Interval != delay) theatreTimer.Interval = delay;
             theatreTimer.Start();
         }
@@ -134,28 +138,39 @@ namespace QuotaDesk
         {
             if (!Visible || (FindForm() != null && FindForm().WindowState == FormWindowState.Minimized))
             { ResetTheatre(); return; }
-            bool motion = display.Theatre == TheatreMode.Animated && Ui.AllowsMotion();
+            bool systemMotion = Ui.AllowsMotion();
+            bool motion = display.Theatre == TheatreMode.Animated && systemMotion;
             for (int i = playing.Count-1; i >= 0; i--)
             {
                 var ring = playing[i];
-                if (ring.IsDisposed || ring.Actor == null) { playing.RemoveAt(i); continue; }
-                if (!motion) ring.Actor.ReduceMotion();
+                if (ring.IsDisposed || ring.Timing == null)
+                {
+                    playing.RemoveAt(i);
+                    continue;
+                }
+
+                if (!motion)
+                    ring.Timing.ReduceMotion();
+                if (!systemMotion || !display.MotionEnabled || display.Theatre == TheatreMode.Still)
+                    ring.Timing.StillDuet();
                 ring.UpdateReply(); ring.Invalidate();
-                if (ring.Actor.NextFrameMs == 0) playing.RemoveAt(i);
+                if (ring.Timing.NextFrameMs == 0)
+                    playing.RemoveAt(i);
             }
             ScheduleTheatre();
         }
 
         private void UpdateTheatre(DateTime now)
         {
-            if (display.Theatre == TheatreMode.Off)
+            bool solo = display.Theatre != TheatreMode.Off;
+            if (!solo && !display.Duets)
             {
                 if (cues.Count != 0) ResetTheatre();
                 return;
             }
             var form = FindForm();
-            bool motion = display.Theatre == TheatreMode.Animated && Visible && Enabled && IsHandleCreated &&
-                (form == null || form.WindowState != FormWindowState.Minimized) && Ui.AllowsMotion();
+            bool onScreen = Visible && Enabled && IsHandleCreated && (form == null || form.WindowState != FormWindowState.Minimized);
+            bool systemMotion = onScreen && Ui.AllowsMotion(), motion = display.Theatre == TheatreMode.Animated && systemMotion;
             var current = new Dictionary<QuotaTarget, TheatreCue>();
             playing.Clear();
             foreach (string id in visibleIds)
@@ -165,12 +180,23 @@ namespace QuotaDesk
                 {
                     var ring = dial.Ring; var target = ring.Target;
                     if (target == null || dial.Disabled || (!dial.Amount.HasValue && !(dial.ResetUtc <= now)))
-                    { ring.SetActor(Scholar.Einstein, null); continue; }
+                    {
+                        ring.SetActor(Scholar.Einstein, null);
+                        ring.SetDuet(null, 0, 0);
+                        continue;
+                    }
                     TheatreCue cue;
-                    if (!cues.TryGetValue(target, out cue)) cue = new TheatreCue();
+                    if (!cues.TryGetValue(target, out cue) || cue.SourceScope != card.SourceScope)
+                        cue = new TheatreCue
+                        {
+                            SourceScope = card.SourceScope
+                        };
+                    bool duet = display.Duets && onScreen && dial.Unit == "%" && card.SourceScope != null && card.SourceScope != "manual";
                     cue.Observe(TheatreCue.Classify(display, dial.Unit, dial.Amount, dial.ResetUtc <= now, false),
-                        dial.ResetUtc, card.ReportTime, now, motion);
-                    current.Add(target, cue); ring.SetActor(display.CharacterForQuota(target), cue, Greet);
+                        dial.ResetUtc, card.ReportTime, now, motion, duet && dial.Amount > 0, systemMotion && display.Theatre != TheatreMode.Still && display.MotionEnabled);
+                    current.Add(target, cue);
+                    ring.SetActor(display.CharacterForQuota(target), solo ? cue : null, solo ? (Action<QuotaRing>)Greet : null);
+                    ring.SetDuet(duet ? cue : null, display.FirstActor, display.SecondActor);
                     if (cue.NextFrameMs > 0) { ring.Invalidate(); playing.Add(ring); }
                 }
             }

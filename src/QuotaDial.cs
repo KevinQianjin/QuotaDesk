@@ -26,6 +26,28 @@ namespace QuotaDesk
         internal QuotaTarget Target { get; set; }
         internal Scholar Character { get; private set; }
         internal TheatreCue Actor { get; private set; }
+        private TheatreCue duet;
+        private Scholar first, second;
+        private bool pairWaiting;
+        internal TheatreCue Timing
+        {
+            get
+            {
+                return Actor ?? duet;
+            }
+        }
+
+        internal void SetDuet(TheatreCue cue, Scholar lead, Scholar partner)
+        {
+            bool waiting = cue != null && cue.Mood == QuotaMood.Waiting;
+            if (duet == cue && first == lead && second == partner && pairWaiting == waiting)
+                return;
+            duet = cue;
+            first = lead;
+            second = partner;
+            pairWaiting = waiting;
+            Invalidate();
+        }
         private QuotaMood paintedMood;
         private string quotaDescription, spoken;
         private Action<QuotaRing> greet;
@@ -111,8 +133,17 @@ namespace QuotaDesk
         {
             get
             {
+                return Actor == null ? RectangleF.Empty : PortraitArea;
+            }
+        }
+
+        private RectangleF PortraitArea
+        {
+            get
+            {
                 float diameter = Math.Min(Width, Height) - 2;
-                if (Actor == null || diameter < 5) return RectangleF.Empty;
+                if (diameter < 5)
+                    return RectangleF.Empty;
                 float left = Width*.5f + diameter*.245f;
                 float size = Math.Min(diameter*.82f, Width-left-1);
                 if (size < 3) return RectangleF.Empty;
@@ -220,6 +251,14 @@ namespace QuotaDesk
                     g.DrawLine(hand, x, y, x + radius*.42f, y + radius*.22f);
                 }
             }
+            if (duet != null && duet.DuetProgress >= 0 && (Actor == null || Actor.ReplyProgress < 0))
+            {
+                ScholarArt.DrawDuet(g, PortraitArea, ClientSize, Font, first, second, QuotaPoint.Value(percentage.GetValueOrDefault(), "%"), duet.DuetProgress, duet.DuetMoves);
+                return;
+            }
+
+            if (duet != null && pairWaiting && Actor == null)
+                ScholarArt.Draw(g, PortraitArea, first, QuotaMood.Waiting, -1, PortraitArea.Width < diameter * .53f);
             var actorArea = ActorBounds;
             if (!actorArea.IsEmpty)
             {
@@ -250,6 +289,15 @@ namespace QuotaDesk
         internal string Unit { get { return unit; } }
         internal decimal? Amount { get { return remaining; } }
         internal string ValueText { get { return number.Text; } }
+        internal decimal? Paid { get; private set; }
+
+        private Action<QuotaTarget> replay;
+        internal void SetReplay(Action<QuotaTarget> action)
+        {
+            replay = action;
+            number.Cursor = action == null ? Cursors.Default : Cursors.Hand;
+            number.AccessibleDescription = action == null ? null : "點擊查看額度回放，亦可從額度圈選單開啟。";
+        }
         private bool transitioning;
 
         internal bool StartChange(QuotaDial previous, DateTime? reported, DateTime now)
@@ -279,6 +327,11 @@ namespace QuotaDesk
             BackColor = Ui.Card; Margin = Padding.Empty; caption = name; this.empty = empty;
             ring = new QuotaRing(service, percentage, split, empty);
             number = new OverviewLabel(value, Ui.Number, empty ? Ui.Muted : Ui.Ink, true);
+            number.Click += (s, e) =>
+            {
+                if (replay != null && ring.Target != null)
+                    replay(ring.Target);
+            };
             nameLabel = new OverviewLabel(name, Ui.Bold, Ui.Ink, true, true);
             detailLabel = new OverviewLabel(detail, Ui.Small, Ui.Muted, true, true);
             Controls.AddRange(new Control[] { ring, number, nameLabel, detailLabel });
@@ -399,7 +452,11 @@ namespace QuotaDesk
             string detail = (service == Services.Kimi ? "現金 " : "儲值 ") + DisplayAmount(paid) +
                 (service == Services.Kimi ? "  ·  代金券 " : "  ·  贈送 ") + DisplayAmount(gift);
             return new QuotaDial(service, DisplayAmount(total), money.Currency + " 可用餘額", detail, share, share.HasValue, false, tips)
-                { remaining = total, unit = money.Currency };
+                {
+                remaining = total,
+                unit = money.Currency,
+                Paid = paid
+            };
         }
     }
 }

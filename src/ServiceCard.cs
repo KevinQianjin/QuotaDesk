@@ -17,6 +17,27 @@ namespace QuotaDesk
         private readonly ContextMenuStrip menu = new ContextMenuStrip();
         private readonly ContextMenuStrip actorMenu = new ContextMenuStrip();
         internal event Action<QuotaTarget> EditCharacter;
+        internal event Action<QuotaTarget> AskQuota, ReplayQuota;
+        internal event Action Diagnose, Work;
+        private readonly ToolStripItem askItem, replayItem, diagnosticItem, workItem;
+        private bool allowReplay, allowDiagnostics;
+        internal string SourceNote
+        {
+            get
+            {
+                return sourceNote;
+            }
+        }
+
+        internal string SourceProblem
+        {
+            get
+            {
+                return error.Text;
+            }
+        }
+
+        internal string SourceScope { get; set; }
         private ToolStripMenuItem usdOption;
         private bool international, insufficient;
         private string sourceNote = "";
@@ -49,11 +70,46 @@ namespace QuotaDesk
                 var source = actorMenu.SourceControl as QuotaRing;
                 if (source != null && source.Target != null && EditCharacter != null) EditCharacter(source.Target);
             });
+            askItem = actorMenu.Items.Add("問這個額度…", null, (s, e) => OpenQuota(AskQuota));
+            replayItem = actorMenu.Items.Add("額度回放…", null, (s, e) => OpenQuota(ReplayQuota));
+            diagnosticItem = menu.Items.Add("同步診斷…", null, (s, e) =>
+            {
+                if (Diagnose != null)
+                    Diagnose();
+            });
+            workItem = menu.Items.Add("開工模式…", null, (s, e) =>
+            {
+                if (Work != null)
+                    Work();
+            });
+            stamp.Name = "ReportStamp";
+            stamp.Click += (s, e) =>
+            {
+                if (allowDiagnostics && Diagnose != null)
+                    Diagnose();
+            };
             Ui.StyleMenu(actorMenu); Ui.StyleMenu(menu);
             more.ContextMenuStrip = menu;
             more.Click += (s,e) => menu.Show(more, new Point(0, more.Height)); commands.Add(more);
             Controls.AddRange(new Control[] { title, stamp, error });
             foreach (Button command in commands) Controls.Add(command);
+        }
+        private void OpenQuota(Action<QuotaTarget> handler)
+        {
+            var ring = actorMenu.SourceControl as QuotaRing;
+            if (ring != null && ring.Target != null && handler != null)
+                handler(ring.Target);
+        }
+
+        internal void SetTools(DisplayOptions options)
+        {
+            askItem.Available = options.CanAsk;
+            allowReplay = replayItem.Available = options.CanReplay;
+            allowDiagnostics = diagnosticItem.Available = options.CanDiagnose;
+            workItem.Available = options.FocusMode;
+            stamp.Cursor = allowDiagnostics ? Cursors.Hand : Cursors.Default;
+            foreach (var dial in dials)
+                dial.SetReplay(allowReplay && dial.Ring.Target != null ? ReplayQuota : null);
         }
 
         private static Button SmallButton(string text, EventHandler click)
@@ -222,6 +278,7 @@ namespace QuotaDesk
                     int occurrence; occurrences.TryGetValue(key, out occurrence); occurrences[key] = occurrence + 1;
                     dial.Ring.Target = new QuotaTarget(Name, dial.WindowName, dial.Unit, occurrence);
                     dial.Ring.ContextMenuStrip = actorMenu;
+                    dial.SetReplay(allowReplay ? ReplayQuota : null);
                 }
                 Controls.Add(dial);
             }

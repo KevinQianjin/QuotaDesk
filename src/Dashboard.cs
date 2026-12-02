@@ -10,7 +10,7 @@ using System.Windows.Forms;
 
 namespace QuotaDesk
 {
-    internal sealed class Dashboard : Form
+    internal sealed partial class Dashboard : Form
     {
         private const string DefaultFooter = "本機時間  ·  關閉視窗後可從系統匣開啟";
         private const string SetupHint = "可啟用 Codex 或 Antigravity 同步，或連接 DeepSeek、Kimi 金鑰。";
@@ -86,6 +86,8 @@ namespace QuotaDesk
             MinimumSize = new Size(560, 390); Icon = icon;
             footer.ForeColor = writable ? Ui.Muted : Ui.Error;
             if (!string.IsNullOrWhiteSpace(data.CodexFolder)) journal = new CodexUsage(data.CodexFolder);
+            history = new QuotaHistory(store.Sidecar("history"), writable && CurrentDisplay().CanReplay);
+            work = new WorkSession(store.Sidecar("work.json"));
             refresh = Ui.Button("重新整理", true, (s, e) => RequestRefresh());
             var display = Ui.Button("顯示設定", false, (s, e) => ConfigureDisplay()); display.Enabled = writable;
             cards.Add(Services.Codex, new ServiceCard(Services.Codex, "Codex", () => Edit(Services.Codex), ConfigureCodex));
@@ -95,6 +97,7 @@ namespace QuotaDesk
             cards.Add(Services.Antigravity, new ServiceCard(Services.Antigravity, Services.Caption(Services.Antigravity), () => Edit(Services.Antigravity), ConfigureAntigravity));
             cards.Add(Services.Other, new ServiceCard(Services.Antigravity, Services.Caption(Services.Other), () => Edit(Services.Antigravity, true)) { Name = Services.Other });
             foreach (var card in cards.Values) card.EditCharacter += target => ConfigureDisplay(false, target);
+            BindQuotaTools();
             cards[Services.DeepSeek].AddUsdOption(ToggleUsd);
             accountAction = cards[Services.Codex].AddAccountOption(QueryCodexAccount);
             accountAction.Enabled = writable;
@@ -108,6 +111,8 @@ namespace QuotaDesk
             trayFloating = (ToolStripMenuItem)trayMenu.Items.Add("顯示懸浮窗", null, (s,e) => SetFloating(!CurrentDisplay().Floating));
             trayFloating.Enabled = writable;
             trayMenu.Items.Add("懸浮窗設定…", null, (s,e) => ConfigureDisplay(true)).Enabled = writable;
+            trayWork = (ToolStripMenuItem)trayMenu.Items.Add("開工模式…", null, (s, e) => OpenWork(Services.Codex));
+            ApplyQuotaTools(CurrentDisplay());
             trayMenu.Items.Add(new ToolStripSeparator());
             trayMenu.Items.Add("結束程式", null, (s, e) => { closing = true; Close(); });
             Ui.StyleMenu(trayMenu);
@@ -124,10 +129,17 @@ namespace QuotaDesk
             overview.StatusChanged += (now) =>
             {
                 if (closing || resourcesDisposed) return;
-                if (clockTimer.Interval != overview.NextClockMs) clockTimer.Interval = overview.NextClockMs;
+                if (work.Expire(now))
+                    SyncFloating();
+                int next = overview.NextClockMs;
+                if (work.Active != null)
+                    next = Math.Min(next, Math.Max(1, (int)Math.Ceiling((work.Active.End - now).TotalMilliseconds)));
+                if (clockTimer.Interval != next)
+                    clockTimer.Interval = next;
                 var options = previewDisplay ?? CurrentDisplay();
                 if (clockIcons != null && options.AtClock) PresentClockIcons(options, now);
-                if (floating != null && floating.Visible) floating.Present(overview.Glance(now), motionAllowed);
+                if (floating != null && floating.Visible)
+                    floating.Present(FloatingReadings(now), motionAllowed);
             };
             Shown += (s,e) => SyncFloating();
             Shown += async (s, e) => { if (writable) { timer.Start(); BindCodexWatch(); SyncAntigravity(true); await Task.WhenAll(SyncCodex(), RefreshBalance(deep), RefreshBalance(kimi)); } };
@@ -135,7 +147,13 @@ namespace QuotaDesk
             codexChanges.Tick += async (s, e) => { codexChanges.Stop(); await SyncCodex(false); };
             antigravityTimer.Tick += (s, e) => SyncAntigravity(false);
             timer.Tick += async (s, e) => await Task.WhenAll(RefreshBalance(deep), RefreshBalance(kimi));
-            clockTimer.Tick += (s, e) => { if (Enabled) UpdatePresentation(); else clockTimer.Interval = 30000; };
+            clockTimer.Tick += (s, e) =>
+            {
+                if (Enabled || work.Active != null)
+                    UpdatePresentation();
+                else
+                    clockTimer.Interval = 30000;
+            };
             Activated += (s, e) => { if (Enabled) UpdatePresentation(); };
             VisibleChanged += (s, e) =>
             {
@@ -199,7 +217,7 @@ namespace QuotaDesk
 
         private void UpdateClockTimer()
         {
-            clockTimer.Enabled = Visible || (floating != null && floating.Visible) || (writable && (previewDisplay ?? CurrentDisplay()).AtClock);
+            clockTimer.Enabled = Visible || work.Active != null || (floating != null && floating.Visible) || (writable && (previewDisplay ?? CurrentDisplay()).AtClock);
         }
 
         private void PresentClockIcons(DisplayOptions options, DateTime now)
@@ -218,20 +236,35 @@ namespace QuotaDesk
         private void SyncFloating(bool restorePosition = false)
         {
             var options = previewDisplay ?? CurrentDisplay();
+            bool working = work.Active != null && CurrentDisplay().FocusMode;
             trayFloating.Checked = options.Floating;
             if (writable && options.AtClock)
             {
-                if (floating != null) floating.Hide();
+                if (!working && floating != null)
+                    floating.Hide();
                 if (clockIcons == null) clockIcons = new ClockIcons(trayMenu, Reveal);
                 clockIcons.RefreshAppearance();
-                PresentClockIcons(options, DateTime.UtcNow); UpdateClockTimer(); return;
+                PresentClockIcons(options, DateTime.UtcNow);
+                UpdateClockTimer();
+                if (!working)
+                    return;
             }
-            if (clockIcons != null) clockIcons.Hide();
-            if (options.Floating && options.Transparency < 100 && writable)
+            else if (clockIcons != null)
+                clockIcons.Hide();
+            if ((options.Floating || working) && options.Transparency < 100 && writable)
             {
                 if (floating == null)
                 {
-                    floating = new FloatingForm(Icon, Reveal, () => ConfigureDisplay(true), () => SetFloating(false));
+                    floating = new FloatingForm(Icon, Reveal, () => ConfigureDisplay(true), () =>
+                    {
+                        if (work.Active != null)
+                        {
+                            work.End(DateTime.UtcNow, false);
+                            SyncFloating();
+                        }
+                        else
+                            SetFloating(false);
+                    });
                     floating.MovedByUser += p =>
                     {
                         if (closing) return;
@@ -242,11 +275,12 @@ namespace QuotaDesk
                         PersistDisplay(change);
                     };
                 }
-                bool dock = options.FloatPlacement == DisplayOptions.DockPlacement;
+                floating.SetWork(working);
+                bool dock = options.FloatPlacement == DisplayOptions.DockPlacement || (working && options.AtClock);
                 bool moved = dock != floating.Docked;
                 floating.SetDocked(dock);
                 floating.SetAppearance(options.FloatTheme, options.Transparency);
-                floating.Present(overview.Glance(DateTime.UtcNow), motionAllowed);
+                floating.Present(FloatingReadings(DateTime.UtcNow), motionAllowed);
                 if (!floating.Visible || restorePosition || moved) floating.RestorePosition(options, Screen.FromControl(this));
                 if (!floating.Visible) floating.Show();
             }
@@ -301,6 +335,7 @@ namespace QuotaDesk
         private void SaveDisplay(DisplayOptions options)
         {
             if (!PersistDisplay(options)) return;
+            ApplyQuotaTools(options);
             overview.ResetTheatre();
             overview.SetOrder(options); RenderBalance(deep); UpdatePresentation(); SyncFloating();
         }
@@ -343,6 +378,8 @@ namespace QuotaDesk
                 catch (Exception) { agConfigHint = "無法讀取 Antigravity 同步設定，請檢查檔案格式與權限。"; }
             }
             agHint = agConfigHint; agHasReceipt = false;
+            if (agConnection != null || checkSettings)
+                CheckedSource(Services.Antigravity);
             if (agConnection != null)
             {
                 try
@@ -439,9 +476,12 @@ namespace QuotaDesk
             finally
             {
                 if (scanCancel == cancel) scanCancel = null;
+                bool cancelledRead = cancel.IsCancellationRequested;
                 cancel.Dispose();
                 if (reading == source) reading = null;
                 if (foregroundRead == source) foregroundRead = null;
+                if (!closing && journal == source && !cancelledRead)
+                    CheckedSource(Services.Codex);
                 if (!closing && journal == source && (changed || codexHint != previousHint)) RenderManual(Services.Codex);
                 if (!closing && codexWatch == watcher && (codexFullPending || watcher.Pending)) codexChanges.Start();
                 if (!closing && showActivity) UpdateRefreshButton();
@@ -455,6 +495,7 @@ namespace QuotaDesk
             accountCancel = cancel; accountAction.Enabled = false; accountAction.Text = "正在查詢帳戶額度…";
             string previousFooter = footer.Text;
             const string progress = "正在透過 Codex CLI 查詢帳戶額度…";
+            bool queried = false;
             footer.Text = progress;
             accountHint = null;
             try
@@ -472,6 +513,7 @@ namespace QuotaDesk
                     }
                 }
                 string sessions = data.CodexFolder ?? CodexUsage.DefaultFolder();
+                queried = true;
                 var sample = await CodexAccountUsage.Query(cli, Path.GetDirectoryName(sessions), cancel.Token);
                 if (closing || cancel.IsCancellationRequested) return;
                 var next = data.Copy(); next.CodexCliPath = cli;
@@ -487,6 +529,8 @@ namespace QuotaDesk
             catch (Exception) { if (!cancel.IsCancellationRequested) accountHint = "無法查詢。請確認官方 Codex CLI 已更新並已登入 ChatGPT。"; }
             finally
             {
+                if (!closing && queried && !cancel.IsCancellationRequested)
+                    CheckedSource(Services.Codex);
                 accountCancel = null; cancel.Dispose();
                 if (!closing)
                 {
@@ -506,7 +550,17 @@ namespace QuotaDesk
                 {
                     var next = data.Copy();
                     if (dialog.Result == null) next.Manual.Remove(name); else next.Manual[name] = dialog.Result;
-                    try { store.Save(next); data = next; RenderManual(name); break; }
+                    try
+                    {
+                        store.Save(next);
+                        data = next;
+                        if (name != Services.Codex && name != Services.Antigravity)
+                            CheckedSource(name);
+                        if (other)
+                            CheckedSource(Services.Other);
+                        RenderManual(name);
+                        break;
+                    }
                     catch (Exception) { MessageBox.Show(this, "儲存失敗。請檢查磁碟空間與資料夾權限，再試一次。", "無法儲存"); }
                 }
             }
@@ -614,6 +668,8 @@ namespace QuotaDesk
                 account.Busy = false;
                 if (!closing && !IsDisposed)
                 {
+                    if (candidate == null || account.Id == connection.Id)
+                        CheckedSource(account.Name);
                     if (account.Feedback != null && candidate != null && account.Id != candidate.Id)
                         account.Feedback = "新連線未儲存。" + account.Feedback;
                     RenderBalance(account);
