@@ -94,7 +94,8 @@ namespace QuotaDesk
                 int calls = deep.Calls; usd.PerformClick();
                 Check(usd.Checked && HasText(ds, "0.00") && HasText(ds, "USD 可用餘額") && deep.Calls == calls, "card menu reveals cached USD immediately without an extra API call");
                 usd.PerformClick(); deep.Reply = () => TestTransport.Response(200, Good);
-                Btn(form,"重新整理").PerformClick();
+                var refresh = Btn(form,"重新整理"); refresh.PerformClick();
+                Until(() => refresh.Enabled && HasText(ds,"11.50"), "all pending refreshes complete before measuring dialog cancellation");
                 string before = File.ReadAllText(path);
                 InDialog<DisplayForm>(() => Btn(form, "顯示設定").PerformClick(), d =>
                 {
