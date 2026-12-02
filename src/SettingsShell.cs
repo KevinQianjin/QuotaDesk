@@ -56,6 +56,7 @@ namespace QuotaDesk
             };
             brand = Ui.Label("QuotaDesk", Ui.Title, Ui.Ink);
             brand.Dock = DockStyle.None;
+            brand.AutoEllipsis = false;
             mark = new PictureBox
             {
                 SizeMode = PictureBoxSizeMode.Zoom,
@@ -133,14 +134,16 @@ namespace QuotaDesk
                     scale = g.DpiX / 96f;
             Func<int, int> px = n => (int)Math.Round(n * scale);
             bool wide = Width >= px(706);
-            int gap = px(12), rightStart = wide ? px(168) : 0;
+            int gap = px(12), brandLeft = px(48);
+            int brandWidth = brand.GetPreferredSize(Size.Empty).Width + px(8);
+            int rightStart = wide ? Math.Max(px(168), brandLeft + brandWidth + gap) : 0;
             int top = wide ? 0 : px(43);
             rail.SetBounds(0, 0, wide ? rightStart - gap : Width, wide ? Height : top);
             brand.Visible = mark.Visible = wide;
             if (wide)
             {
                 mark.SetBounds(px(7), px(12), px(35), px(35));
-                brand.SetBounds(px(48), px(8), rail.Width - px(48), px(44));
+                brand.SetBounds(brandLeft, px(8), rail.Width - brandLeft, px(44));
             }
 
             for (int i = 0; i < links.Length; i++)

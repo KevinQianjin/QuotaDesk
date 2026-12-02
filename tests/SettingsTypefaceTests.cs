@@ -61,6 +61,9 @@ namespace QuotaDesk
                         dialog.ClientSize = new Size(824, 514);
                         Application.DoEvents();
                         Check(links[0].Left == links[1].Left && links[1].Top > links[0].Top, "wide settings use the side rail");
+                        var brand = Descendants(dialog).OfType<Label>().Single(c => c.Text == "QuotaDesk");
+                        Check(brand.Visible && !brand.AutoEllipsis && brand.Width >= brand.GetPreferredSize(Size.Empty).Width,
+                            "the side rail accommodates the complete brand in the current typeface");
                         links[1].PerformClick();
                         Check(tabs.SelectedTab.Text == "外觀與提示" && links[1].Checked, "clicking a category shows its original settings page");
                         var processKey = typeof(DisplayForm).GetMethod("ProcessCmdKey", BindingFlags.NonPublic | BindingFlags.Instance);
