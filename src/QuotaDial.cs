@@ -219,6 +219,12 @@ namespace QuotaDesk
             return Math.Min((int)Math.Ceiling(58 * scale), height + 3);
         }
 
+        private int MinimumTextHeight(OverviewLabel label, Font font)
+        {
+            return label.Text.Length == 0 ? 0 :
+                2 + OverviewFonts.Measure(label.Text, font, Math.Max(1, Width - 4), true).Height;
+        }
+
         public void Arrange(Rectangle cell, float scale, OverviewFonts fonts)
         {
             Bounds = cell;
@@ -236,6 +242,20 @@ namespace QuotaDesk
             valueHeight = Math.Max(minLine, (int)Math.Round(valueHeight * share));
             nameHeight = nameHeight == 0 ? 0 : Math.Max(minLine, (int)Math.Round(nameHeight * share));
             detailHeight = detailHeight == 0 ? 0 : Math.Max(minLine, (int)Math.Round(detailHeight * share));
+            // Windows may use a fallback CJK face whose smallest wrapped glyphs are taller than the nominal font.
+            int minimumName = MinimumTextHeight(nameLabel, fonts.At(Ui.Bold, 1));
+            int minimumDetail = MinimumTextHeight(detailLabel, fonts.At(Ui.Small, 1));
+            int minimumValue = MinimumTextHeight(number, fonts.At(Ui.Number, 1));
+            int spare = Height - gap - 5 - minimumName - minimumDetail - minimumValue;
+            if (spare >= 0 && (nameHeight < minimumName || detailHeight < minimumDetail || valueHeight < minimumValue))
+            {
+                int extraValue = Math.Max(0, valueHeight - minimumValue), extraName = Math.Max(0, nameHeight - minimumName);
+                int extraDetail = Math.Max(0, detailHeight - minimumDetail);
+                float fraction = Math.Min(1f, (float)spare / Math.Max(1, extraValue + extraName + extraDetail));
+                valueHeight = minimumValue + (int)(extraValue * fraction);
+                nameHeight = minimumName + (int)(extraName * fraction);
+                detailHeight = minimumDetail + (int)(extraDetail * fraction);
+            }
             textHeight = valueHeight + nameHeight + detailHeight;
             int diameter = Math.Max(0, Math.Min((int)Math.Round(148 * scale), Math.Min(Width - 4, Height - textHeight - gap)));
             int y = Math.Max(0, (Height - diameter - gap - textHeight) / 2);
