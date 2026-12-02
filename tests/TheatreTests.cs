@@ -105,11 +105,13 @@ namespace QuotaDesk
                 Check(stage.Mood == QuotaMood.Low && ring.Effect == RingEffect.Low && ring.Soon && dial.IsLow && !stage.Playing,
                     "static theatre and animated low ring operate independently");
                 Until(() => stage.Mood == QuotaMood.Waiting, "deadline is observed without a service request");
-                Check(ring.Waiting && !dial.IsLow && ring.Effect == RingEffect.Due && dial.ValueText == "15.00%" &&
-                    HasText(card, "已到重設時間，待回報"), "one clock turn retains and dims the expired value");
+                bool systemMotion = Ui.AllowsMotion();
+                Check(ring.Waiting && !dial.IsLow && (ring.Effect == RingEffect.Due) == systemMotion && dial.ValueText == "15.00%" &&
+                    HasText(card, "已到重設時間，待回報"), "expired value is retained and the clock respects system motion (" + ring.Effect + ", " + systemMotion + ")");
                 sample.RecordedUtc = DateTime.UtcNow; sample.Rows[0].ResetUtc = sample.RecordedUtc.AddDays(7); sample.Rows[0].Amount = 85;
                 card.SetManual(sample, true); ring = card.Dials.Single().Controls.OfType<QuotaRing>().Single();
-                Check(stage.Mood == QuotaMood.High && ring.Effect == RingEffect.Refilled && !ring.Waiting && ring.ShownPercentage == 15,
+                Check(stage.Mood == QuotaMood.High && !ring.Waiting &&
+                    ring.Effect == (systemMotion ? RingEffect.Refilled : RingEffect.Value) && ring.ShownPercentage == (systemMotion ? 15 : 85),
                     "new cycle moves from the actual old amount to the actual new one");
                 Until(() => ring.ShownPercentage == 85, "refill reaches its reported value");
                 card.SetManual(sample, true);
