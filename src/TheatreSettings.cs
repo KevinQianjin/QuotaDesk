@@ -33,7 +33,7 @@ namespace QuotaDesk
             var fields = Ui.Table(1, 7); Ui.Col(fields, -100);
             foreach (int h in new[] { 24, 37, 24, 37, 24, 37, -1 }) Ui.Row(fields, h);
             fields.Padding = new Padding(0, 0, 14, 0);
-            mode = Choice(fields, 0, "角色模式", "TheatreMode", new[] { "關閉", "只顯示靜態表情", "完整動畫" });
+            mode = Choice(fields, 0, "角色模式", "TheatreMode", new[] { "關閉", "只顯示靜態表情", "只在事件時播放", "持續動作" });
             mode.SelectedIndex = (int)current.Theatre;
             var scopes = new List<string> { "全部服務（預設角色）" };
             foreach (var id in Services.DefaultOrder) scopes.Add(Services.Caption(id));
@@ -113,7 +113,8 @@ namespace QuotaDesk
         {
             Scholar who;
             if (Target == null || !quotaOverrides.TryGetValue(Target, out who)) who = ServiceCharacter();
-            preview.Present(who, pose, audition && mode.SelectedIndex != (int)TheatreMode.Still && Ui.AllowsMotion(), audition);
+            bool continuous = mode.SelectedIndex == (int)TheatreMode.Continuous;
+            preview.Present(who, pose, (audition || continuous) && mode.SelectedIndex != (int)TheatreMode.Still && Ui.AllowsMotion(), audition, continuous);
         }
         internal void ReadInto(DisplayOptions display)
         {

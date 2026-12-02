@@ -4,7 +4,7 @@ using System.Runtime.Serialization;
 
 namespace QuotaDesk
 {
-    internal enum TheatreMode { Off, Still, Animated }
+    internal enum TheatreMode { Off, Still, Animated, Continuous }
     internal enum Scholar { Einstein, Newton, Gauss, Bean, Oppenheimer, Turing }
     internal enum QuotaMood { Unknown, Low, Working, High, Waiting }
 
@@ -47,6 +47,8 @@ namespace QuotaDesk
         private long? started, replied, paired;
         private DateTime? lastReport;
         internal string SourceScope;
+        internal bool Idle;
+        internal static float IdlePhase { get { return (float)((Stopwatch.GetTimestamp() / (double)Stopwatch.Frequency % 3.6) / 3.6); } }
         internal const int DuetDurationMs = 3000;
         internal float DuetProgress
         {
@@ -84,7 +86,7 @@ namespace QuotaDesk
                 int untilPairEnd = pair < 0 ? 0 : Math.Max(1, (int)Math.Ceiling((1 - pair) * DuetDurationMs));
                 float t = ReplyProgress;
                 if (t < 0)
-                    return untilPairEnd;
+                    return Idle ? 100 : untilPairEnd;
                 int replyDelay = ReplyMoves ? FrameMs : Math.Max(1, (int)Math.Ceiling((1 - t) * ReplyDurationMs));
                 return untilPairEnd == 0 ? replyDelay : Math.Min(replyDelay, untilPairEnd);
             }
@@ -98,7 +100,7 @@ namespace QuotaDesk
             ReplyIndex = replied.HasValue && replyCharacter == character ? (ReplyIndex + 1) % ScholarArt.RepliesPerCharacter : 0;
             replyCharacter = character; replied = Stopwatch.GetTimestamp(); ReplyMoves = animate;
         }
-        internal void ReduceMotion() { started = null; ReplyMoves = false; }
+        internal void ReduceMotion() { started = null; ReplyMoves = false; Idle = false; }
         internal void Observe(QuotaMood mood, DateTime? end, DateTime? reported, DateTime now, bool allowPlay, bool duet = false, bool duetMotion = false)
         {
             if (!allowPlay) ReduceMotion();

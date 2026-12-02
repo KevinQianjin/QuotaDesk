@@ -17,6 +17,14 @@ namespace QuotaDesk
             SetStyle(ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.AllPaintingInWmPaint | ControlStyles.ResizeRedraw, true);
         }
 
+        private bool hovering;
+        internal void SetHover(bool value) { hovering = value; Invalidate(); }
+        protected override void OnMouseEnter(EventArgs e) { base.OnMouseEnter(e); SetHover(true); }
+        protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); SetHover(false); }
+        protected override void OnPaintBackground(PaintEventArgs e)
+        {
+            e.Graphics.Clear(SystemInformation.HighContrast ? SystemColors.Window : hovering && Enabled ? Ui.Pale : Ui.Card);
+        }
         protected override void OnCheckedChanged(EventArgs e)
         {
             base.OnCheckedChanged(e);
@@ -25,8 +33,10 @@ namespace QuotaDesk
 
         protected override void OnPaint(PaintEventArgs e)
         {
+            OnPaintBackground(e);
             if (SystemInformation.HighContrast)
             {
+                ForeColor = SystemColors.WindowText;
                 base.OnPaint(e);
                 return;
             }
@@ -220,6 +230,13 @@ namespace QuotaDesk
     internal sealed class TypefacePreview : Control
     {
         private InterfaceTypeface face;
+        private ValueMotion sampleMotion;
+        private float sampleFrame = 1;
+        internal void Audition(bool motion) {
+            if(sampleMotion==null) sampleMotion=new ValueMotion(t=>{sampleFrame=t;Invalidate();});
+            if(motion && Ui.AllowsMotion()) sampleMotion.Start(); else { sampleMotion.Stop(); sampleFrame=1; Invalidate(); }
+        }
+        protected override void Dispose(bool disposing) { if(disposing && sampleMotion!=null) sampleMotion.Dispose(); base.Dispose(disposing); }
         internal InterfaceTypeface Face
         {
             get
@@ -253,11 +270,13 @@ namespace QuotaDesk
                 return;
             var g = e.Graphics;
             g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.Clear(Ui.Card);
             float scale = SettingsLayout.ScaleFor(this, g);
             using (var path = Ui.Rounded(new RectangleF(1, 1, Width - 2, Height - 2), 13 * scale))
             using (var fill = new SolidBrush(Ui.ColorPair(0xF0F2FB, 0x2A324B)))
                 g.FillPath(fill, path);
             int inset = (int)(14 * scale), split = Width * 57 / 100;
+            if(sampleFrame<1) { float d=Math.Min(Height*.55f,24*scale); using(var pen=new Pen(Ui.Pine,2*scale)) g.DrawArc(pen,inset,(Height-d)/2,d,d,-90,Math.Max(1,310*sampleFrame)); inset+=(int)(d+5*scale); }
             var flags = TextFormatFlags.NoPadding | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter;
             TextRenderer.DrawText(g, "剩餘額度 · Codex", SettingsLayout.FontFor(this, face.For(TextRole.Title)), new Rectangle(inset, 0, Math.Max(1, split - inset), Height),
                 Ui.Ink, flags | TextFormatFlags.EndEllipsis);

@@ -9,6 +9,8 @@ namespace QuotaDesk
     internal sealed class FloatingSettings : Panel
     {
         private readonly ComboBox position, theme, character;
+        private TheatreMode actorMode;
+        private bool actorTalk;
         private readonly TrackBar transparency;
         private readonly CheckBox follow;
         private readonly List<CheckBox> services = new List<CheckBox>();
@@ -30,7 +32,22 @@ namespace QuotaDesk
 
             var portraits = Ui.Table(2, 1);
             Ui.Col(portraits, -42); Ui.Col(portraits, -58); Ui.Row(portraits, -1);
-            portraits.Controls.Add(Ui.Label("懸浮窗人物", Ui.Bold, Ui.Ink), 0, 0);
+            actorMode = current.FloatingMode;
+            actorTalk = current.FloatTalk != false;
+            portraits.Controls.Add(Ui.Button("人物演出設定…", false, (s, e) => {
+                using (var dialog = new Form())
+                {
+                    var grid = QuotaToolUi.Layout(dialog, "懸浮窗人物", new Size(370, 217), 34, 43, -1, 40);
+                    grid.Controls.Add(Ui.Label("懸浮窗人物模式", Ui.Bold, Ui.Ink), 0, 0);
+                    var modes = Choice("FloatMode", "人物模式", "關閉", "只顯示靜態表情", "只在事件時播放", "持續動作");
+                    modes.SelectedIndex = (int)actorMode;
+                    grid.Controls.Add(modes, 0, 1);
+                    var talk = new SettingsSwitch { Text = "點人物查看目前狀態", Checked = actorTalk };
+                    grid.Controls.Add(talk, 0, 2);
+                    grid.Controls.Add(Ui.Button("套用預覽", true, (a,b) => { dialog.DialogResult = DialogResult.OK; }), 0, 3);
+                    if (dialog.ShowDialog(this) == DialogResult.OK) { actorMode = (TheatreMode)modes.SelectedIndex; actorTalk = talk.Checked; Changed(); }
+                }
+            }), 0, 0);
             character = Choice("FloatCharacter", "懸浮窗人物", "關閉");
             character.Items.AddRange(ScholarArt.Names);
             character.SelectedIndex = current.FloatCharacter.HasValue ? 1 + (int)current.FloatCharacter.Value : 0;
@@ -127,6 +144,7 @@ namespace QuotaDesk
             options.Floating = position.SelectedIndex != 0; options.FloatPlacement = lastPlacement;
             options.FloatTheme = theme.SelectedIndex == 2 ? "dark" : theme.SelectedIndex == 1 ? "light" : null;
             options.FloatCharacter = character.SelectedIndex > 0 ? (Scholar?)(character.SelectedIndex - 1) : null;
+            options.FloatMode = actorMode; options.FloatTalk = actorTalk;
             options.FloatTransparency = transparency.Value;
             options.ClockServices = follow.Checked ? null : services.Where(c => c.Checked).Select(c => (string)c.Tag).ToList();
         }

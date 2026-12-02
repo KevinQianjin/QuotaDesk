@@ -167,7 +167,8 @@ namespace QuotaDesk
     {
         internal List<QuotaSeries> Chosen = new List<QuotaSeries>();
         internal int Minutes;
-        internal WorkForm(List<QuotaSeries> options, string preferred, WorkSession work)
+        internal WorkPreset Preset;
+        internal WorkForm(List<QuotaSeries> options, string preferred, WorkSession work, QuotaTarget selectedTarget=null)
         {
             var active = work.Active;
             var grid = QuotaToolUi.Layout(this, "開工模式", new Size(570, 405), 38, 38, -1, 64, 42);
@@ -224,7 +225,7 @@ namespace QuotaDesk
             list.SelectedIndexChanged += (s, e) => explain();
             length.ValueChanged += (s, e) => explain();
             if (targets.Count > 0)
-                list.SelectedIndex = Math.Max(0, targets.FindIndex(t => t.Service == preferred));
+                list.SelectedIndex = Math.Max(0, targets.FindIndex(t => selectedTarget==null ? t.Service==preferred : t.Equals(selectedTarget)));
             explain();
             var bar = new FlowLayoutPanel
             {
@@ -253,6 +254,22 @@ namespace QuotaDesk
             });
             go.Enabled = active != null || options.Count > 0;
             bar.Controls.Add(go);
+            if (active == null) bar.Controls.Add(Ui.Button("範本與提醒…", false, (s,e) => {
+                var draft = Preset ?? new WorkPreset();
+                draft.Minutes = (int)length.Value;
+                draft.Targets = list.CheckedItems.Cast<QuotaTarget>().ToList();
+                using (var dialog = new WorkRulesForm(targets, draft, work))
+                {
+                    if (dialog.ShowDialog(this) != DialogResult.OK) return;
+                    Preset = dialog.Result; length.Value = Preset.Minutes;
+                    for (int i=0; i<targets.Count; i++) list.SetItemChecked(i, Preset.Targets.Contains(targets[i]));
+                }
+            }));
+            else
+            {
+                bar.Controls.Add(Ui.Button("延後 15 分鐘", false, (s,e) => { work.Silence(false,DateTime.UtcNow.AddMinutes(15),list.SelectedItem as QuotaTarget); Close(); }));
+                bar.Controls.Add(Ui.Button(active.Muted ? "恢復提醒" : "本次靜音", false, (s,e) => { work.Silence(!active.Muted,null); Close(); }));
+            }
             grid.Controls.Add(bar, 0, 4);
             AcceptButton = go;
         }

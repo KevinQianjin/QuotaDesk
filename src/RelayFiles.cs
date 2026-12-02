@@ -1,0 +1,305 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.IO.Compression;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Threading;
+using System.Xml;
+
+namespace QuotaDesk
+{
+    internal sealed class RelayDraft
+    {
+        public string Project, Job, Folder, Summary, Verification;
+        public bool Verified, Applied;
+        public Dictionary<string,string> Before=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
+        public Dictionary<string,string> After=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
+        public Dictionary<string,string> Checks=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
+        public List<string> Applying;
+    }
+
+    internal static class RelayFiles
+    {
+        private static readonly HashSet<string> ignores=new HashSet<string>(new[]{".git",".svn",".hg","node_modules",".venv","venv","__pycache__","bin","obj",".vs",".next","target"},StringComparer.OrdinalIgnoreCase);
+        private static readonly Regex secret=new Regex(@"-----BEGIN [^\r\n]*PRIVATE KEY-----|\b(?:sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9_]{20,}|github_pat_[A-Za-z0-9_]+|AKIA[A-Z0-9]{16})",RegexOptions.CultureInvariant);
+        private static readonly Regex assignment=new Regex(@"(?im)\b(?:api[_-]?key|access[_-]?token|client[_-]?secret|password)\b[""']?\s*[:=]\s*[""'][^""'\r\n]{8,}[""']|(?i:\bBearer\s+[A-Za-z0-9/_.=+-]{16,})",RegexOptions.CultureInvariant);
+        internal static string Scrub(string value) { return assignment.Replace(secret.Replace(value??"","[已遮蔽憑證]"),"[已遮蔽憑證]"); }
+        internal static bool Excluded(string name)
+        {
+            string n=name.ToLowerInvariant();
+            return ignores.Contains(name) || n.StartsWith(".env") || n==".quotadesk-owner" || n.StartsWith(".quotadesk-verify-") || n==".npmrc" || n==".pypirc" || n==".aws" || n==".ssh" ||
+                n==".codex" || n==".gemini" || n.StartsWith("id_rsa") || n.StartsWith("id_ed25519") ||
+                n.Contains("credential") || n.Contains("secret") || n.EndsWith(".pfx") || n.EndsWith(".p12") || n.EndsWith(".pem") || n.EndsWith(".key");
+        }
+        internal static string Root(string dir)
+        {
+            if (string.IsNullOrWhiteSpace(dir) || !Path.IsPathRooted(dir)) throw new IOException("請選擇完整的本機資料夾路徑。");
+            string path=Path.GetFullPath(dir).TrimEnd(Path.DirectorySeparatorChar,Path.AltDirectorySeparatorChar);
+            if (path.Length<2 || !Directory.Exists(path) || path==Path.GetPathRoot(path).TrimEnd(Path.DirectorySeparatorChar) || path.StartsWith(@"\\"))
+                throw new IOException("請選擇實際的本機專案資料夾。");
+            for (var d=new DirectoryInfo(path); d!=null; d=d.Parent)
+                if ((d.Attributes&FileAttributes.ReparsePoint)!=0) throw new IOException("請選擇實際資料夾，路徑含有轉接點。");
+            return path;
+        }
+        internal static string Relative(string value)
+        {
+            if (string.IsNullOrWhiteSpace(value) || value.Length>1000) throw new IOException("檔案名稱無效。");
+            string[] parts=value.Replace('\\','/').Split('/');
+            foreach (var p in parts)
+                if (p=="" || p=="." || p==".." || p.EndsWith(".") || p.EndsWith(" ") || Excluded(p) ||
+                    p.IndexOfAny("<>:\"|?*".ToCharArray())>=0 || p.Any(char.IsControl) ||
+                    Regex.IsMatch(p,@"^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(\.|$)",RegexOptions.IgnoreCase))
+                    throw new IOException("路徑不在允許範圍內。");
+            return string.Join("/",parts);
+        }
+        internal static string At(string root,string name)
+        {
+            string path=Root(root);
+            foreach (var part in Relative(name).Split('/'))
+            {
+                path=Path.Combine(path,part);
+                if ((File.Exists(path)||Directory.Exists(path)) && (File.GetAttributes(path)&FileAttributes.ReparsePoint)!=0)
+                    throw new IOException("工作檔包含轉接點。");
+            }
+            return path;
+        }
+        internal static string Digest(string path)
+        {
+            if (!File.Exists(path)) return "-";
+            using (var s=File.OpenRead(path))
+            using (var sha=SHA256.Create()) return BitConverter.ToString(sha.ComputeHash(s)).Replace("-","").ToLowerInvariant();
+        }
+        private static XmlDocument WordXml(ZipArchive z)
+        {
+            var e=z.GetEntry("word/document.xml");
+            if (e==null || e.Length>3*1024*1024) throw new IOException("Word 文件內容過大或不完整。");
+            using (var s=e.Open())
+            using (var reader=XmlReader.Create(s,new XmlReaderSettings { XmlResolver=null,DtdProcessing=DtdProcessing.Prohibit, MaxCharactersInDocument=3*1024*1024 }))
+            {
+                var doc=new XmlDocument { XmlResolver=null, PreserveWhitespace=true }; doc.Load(reader); return doc;
+            }
+        }
+        private static XmlNode[] Paragraphs(XmlDocument doc)
+        {
+            return doc.GetElementsByTagName("p","http://schemas.openxmlformats.org/wordprocessingml/2006/main").Cast<XmlNode>().ToArray();
+        }
+        private static XmlNode[] Runs(XmlNode p)
+        {
+            return ((XmlElement)p).GetElementsByTagName("t","http://schemas.openxmlformats.org/wordprocessingml/2006/main").Cast<XmlNode>().ToArray();
+        }
+        internal static string Content(string path)
+        {
+            if (!File.Exists(path)) return "";
+            if (Path.GetExtension(path).Equals(".docx",StringComparison.OrdinalIgnoreCase))
+            {
+                using (var s=File.OpenRead(path))
+                using (var z=new ZipArchive(s,ZipArchiveMode.Read))
+                    return string.Join("\n",Paragraphs(WordXml(z)).Select(p=>string.Concat(Runs(p).Select(n=>n.InnerText))));
+            }
+            if (new FileInfo(path).Length>384*1024) throw new IOException("單一文字檔超過 384 KB，請縮小交接範圍。");
+            string text=File.ReadAllText(path,RelayJson.Utf8);
+            if (text.IndexOf('\0')>=0) throw new IOException("請選 UTF-8 文字或 DOCX 文件。");
+            return text;
+        }
+        internal static void Change(string path,string text)
+        {
+            if (text==null || Encoding.UTF8.GetByteCount(text)>512*1024) throw new IOException("模型回覆的檔案大小無效。");
+            if (Path.GetExtension(path).Equals(".docx",StringComparison.OrdinalIgnoreCase))
+            {
+                using (var s=File.Open(path,FileMode.Open,FileAccess.ReadWrite,FileShare.None))
+                using (var z=new ZipArchive(s,ZipArchiveMode.Update))
+                {
+                    var doc=WordXml(z); var p=Paragraphs(doc); var lines=text.Replace("\r\n","\n").Split('\n');
+                    if (lines.Length!=p.Length) throw new IOException("Word 修訂需保留原段落數。");
+                    for (int i=0;i<p.Length;i++)
+                    {
+                        var runs=Runs(p[i]);
+                        if (string.Concat(runs.Select(x=>x.InnerText))==lines[i]) continue;
+                        if (runs.Length==0) throw new IOException("無法替換空白的 Word 物件。");
+                        runs[0].InnerText=lines[i]; foreach (var n in runs.Skip(1)) n.InnerText="";
+                    }
+                    z.GetEntry("word/document.xml").Delete(); using (var dest=z.CreateEntry("word/document.xml").Open()) doc.Save(dest);
+                }
+            }
+            else
+            {
+                bool bom=false;
+                if (File.Exists(path)) using (var s=File.OpenRead(path)) bom=s.ReadByte()==239 && s.ReadByte()==187 && s.ReadByte()==191;
+                Directory.CreateDirectory(Path.GetDirectoryName(path));
+                File.WriteAllText(path,text,new UTF8Encoding(bom));
+            }
+        }
+        internal static IEnumerable<string> Tree(string dir)
+        {
+            foreach (var path in Directory.EnumerateFileSystemEntries(dir))
+            {
+                var flags=File.GetAttributes(path); string name=Path.GetFileName(path);
+                if ((flags&FileAttributes.ReparsePoint)!=0 || Excluded(name)) continue;
+                if ((flags&FileAttributes.Directory)!=0) { foreach (var nested in Tree(path)) yield return nested; }
+                else yield return path;
+            }
+        }
+        internal static string Packet(RelayProject p,RelayStore store=null)
+        {
+            var text=new StringBuilder();
+            text.AppendLine("# "+p.Name).AppendLine().AppendLine("## 目標").AppendLine(p.Goal);
+            if (p.ShareContext && !string.IsNullOrWhiteSpace(p.Context)) text.AppendLine("\n## 選取的工作紀錄").AppendLine(p.Context);
+            if (p.ShareContext && !string.IsNullOrWhiteSpace(p.Evidence)) text.AppendLine("\n## 本機驗證紀錄").AppendLine(p.Evidence);
+            text.AppendLine("\n## 授權檔案及目前版本");
+            foreach (var rel in p.Files)
+            {
+                string path=At(p.Root,rel);
+                string content=Content(path);
+                if (secret.IsMatch(content) || assignment.IsMatch(content)) throw new IOException(rel+" 含有疑似憑證，請移除該檔或清理內容。");
+                if (p.DiffOnly)
+                {
+                    if (store==null) throw new IOException("尚未建立差異基準。");
+                    content=Difference(BaseText(store,p,rel,content),content);
+                }
+                text.AppendLine().AppendLine("### "+rel).AppendLine("SHA-256 "+Digest(path)).AppendLine(content);
+                if (text.Length>640*1024) throw new IOException("交接單過大，請縮減授權範圍。");
+            }
+            return Scrub(text.ToString());
+        }
+        internal static string BaseText(RelayStore store,RelayProject p,string rel,string current)
+        {
+            string home=Path.Combine(store.JobDir(p.Job),"base");
+            string name=Path.Combine(home,RelayJson.Hash(Encoding.UTF8.GetBytes(rel))+".txt");
+            lock(store.Gate)
+            {
+                if (File.Exists(name)) return File.ReadAllText(name,RelayJson.Utf8);
+                if(secret.IsMatch(current) || assignment.IsMatch(current)) throw new IOException(rel+" 含有疑似憑證，請清理後再建立差異基準。");
+                var bytes=Encoding.UTF8.GetBytes(current);
+                LocalFiles.Write(name,s=>s.Write(bytes,0,bytes.Length));
+                return current;
+            }
+        }
+        internal static string Difference(string before,string after)
+        {
+            if (before==after) return "（與工作起點相同）";
+            var left=before.Replace("\r\n","\n").Split('\n'); var right=after.Replace("\r\n","\n").Split('\n');
+            int head=0,tail=0,limit=Math.Min(left.Length,right.Length);
+            while (head<limit && left[head]==right[head]) head++;
+            while (tail<limit-head && left[left.Length-tail-1]==right[right.Length-tail-1]) tail++;
+            return "@@ 第 "+(head+1)+" 行 @@\n"+string.Join("\n",left.Skip(head).Take(left.Length-head-tail).Select(s=>"-"+s)
+                .Concat(right.Skip(head).Take(right.Length-head-tail).Select(s=>"+"+s)));
+        }
+        internal static RelayDraft Copy(RelayProject p,RelayStore store,CancellationToken cancel)
+        {
+            string root=Root(p.Root), parent=Root(p.Scratch);
+            string dir=Path.Combine(parent,"QuotaDesk-"+p.Job+"-"+Guid.NewGuid().ToString("N"));
+            if (dir.StartsWith(root+Path.DirectorySeparatorChar,StringComparison.OrdinalIgnoreCase)) throw new IOException("請選專案以外的暫存位置。");
+            long limit=checked(p.ScratchMb*1024L*1024), bytes=0;
+            var files=new List<string>();
+            bool needsProject=!string.IsNullOrWhiteSpace(p.Verify) || !string.IsNullOrWhiteSpace(p.Reproduce);
+            if(needsProject && (store.Home.StartsWith(root+Path.DirectorySeparatorChar,StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(root,store.Home,StringComparison.OrdinalIgnoreCase))) throw new IOException("請選 QuotaDesk 資料以外的工作目錄。");
+            var inputs=needsProject?Tree(root):p.Files.Select(rel=>At(root,rel)).Where(File.Exists);
+            foreach (var f in inputs)
+            {
+                cancel.ThrowIfCancellationRequested();
+                if ((bytes+=new FileInfo(f).Length)>limit || files.Count>=50000) throw new IOException("暫存超過設定上限。交接單仍可匯出，工作待驗證。");
+                files.Add(f);
+            }
+            if (new DriveInfo(Path.GetPathRoot(parent)).AvailableFreeSpace<bytes+1024*1024) throw new IOException("暫存磁碟空間不足，工作待驗證。");
+            var draft=new RelayDraft { Project=p.Id,Job=p.Job,Folder=dir };
+            string pending=Path.Combine(store.JobDir(p.Job),"working.record");
+            RelayJson.Save(pending,draft);
+            Directory.CreateDirectory(dir);
+            File.WriteAllText(Path.Combine(dir,".quotadesk-owner"),p.Job);
+            try
+            {
+                foreach (var f in files)
+                {
+                    cancel.ThrowIfCancellationRequested();
+                    string rel=Relative(f.Substring(root.Length+1)), dest=At(dir,rel);
+                    Directory.CreateDirectory(Path.GetDirectoryName(dest)); File.Copy(f,dest);
+                    File.SetAttributes(dest,FileAttributes.Normal);
+                    draft.Checks[rel]=Digest(dest);
+                }
+                foreach (var rel in p.Files)
+                {
+                    string dest=At(dir,rel);
+                    draft.Before[rel]=Digest(dest);
+                    if (draft.Before[rel]!=Digest(At(root,rel))) throw new IOException("建立副本時原檔已變更。");
+                }
+                return draft;
+            }
+            catch { RemoveOwned(draft);File.Delete(pending);throw; }
+        }
+        internal static void RemoveOwned(RelayDraft d)
+        {
+            if (d==null || !Directory.Exists(d.Folder)) return;
+            var path=Root(d.Folder);
+            if (!Path.GetFileName(path).StartsWith("QuotaDesk-"+d.Job+"-",StringComparison.Ordinal) ||
+                !File.Exists(Path.Combine(path,".quotadesk-owner")) || File.ReadAllText(Path.Combine(path,".quotadesk-owner"))!=d.Job)
+                throw new IOException("暫存位置與工作識別不符。");
+            RemoveDirectory(path);
+        }
+        internal static void RemoveDirectory(string folder)
+        {
+            foreach(var f in Directory.EnumerateFileSystemEntries(folder))
+            {
+                var flags=File.GetAttributes(f);
+                if ((flags&FileAttributes.Directory)!=0)
+                {
+                    if ((flags&FileAttributes.ReparsePoint)!=0) Directory.Delete(f);
+                    else RemoveDirectory(f);
+                }
+                else { if((flags&FileAttributes.ReparsePoint)==0) File.SetAttributes(f,FileAttributes.Normal); File.Delete(f); }
+            }
+            Directory.Delete(folder);
+        }
+        internal static void Apply(RelayProject p,RelayDraft d,string manifest)
+        {
+            if (p.Id!=d.Project || p.Job!=d.Job || d.After.Count==0) throw new IOException("工作與修訂不符。");
+            if (d.Applied) return;
+            if (d.Applying!=null) Recover(p,d,manifest);
+            foreach (var f in d.Checks)
+                if (Digest(At(p.Root,f.Key))!=f.Value) throw new IOException(f.Key+" 已被修改，請在草稿檢查差異。");
+            foreach (var f in d.After)
+                if (!p.Files.Contains(f.Key,StringComparer.OrdinalIgnoreCase) || Digest(At(p.Root,f.Key))!=d.Before[f.Key] ||
+                    Digest(At(d.Folder,f.Key))!=f.Value) throw new IOException(f.Key+" 版本與交接時不同。");
+            string backup=Path.Combine(Path.GetDirectoryName(manifest),"rollback"); Directory.CreateDirectory(backup);
+            foreach (var f in d.After.Keys)
+            {
+                string dest=At(backup,f); Directory.CreateDirectory(Path.GetDirectoryName(dest));
+                if (File.Exists(At(p.Root,f))) File.Copy(At(p.Root,f),dest,true);
+            }
+            d.Applying=new List<string>(); RelayJson.Save(manifest,d);
+            try
+            {
+                foreach (var f in d.After.Keys)
+                {
+                    string target=At(p.Root,f);
+                    if (Digest(target)!=d.Before[f]) throw new IOException(f+" 已被另外修改。");
+                    d.Applying.Add(f); RelayJson.Save(manifest,d);
+                    LocalFiles.Write(target,stream=>{ using(var input=File.OpenRead(At(d.Folder,f))) input.CopyTo(stream); });
+                }
+            }
+            catch { Recover(p,d,manifest); throw; }
+            d.Applying=null; d.Applied=true; RelayJson.Save(manifest,d);
+            RemoveDirectory(backup);
+        }
+        internal static void Recover(RelayProject p,RelayDraft d,string manifest)
+        {
+            if (d.Applying==null) return;
+            string backup=Path.Combine(Path.GetDirectoryName(manifest),"rollback");
+            foreach (var f in d.Applying.AsEnumerable().Reverse())
+            {
+                string dest=At(p.Root,f), digest=Digest(dest);
+                if (digest==d.Before[f]) continue;
+                if (digest!=d.After[f]) throw new IOException("套用中斷後原檔另有變動，請保留草稿及備份並核對 "+f);
+                string original=At(backup,f);
+                if (d.Before[f]=="-") File.Delete(dest);
+                else LocalFiles.Write(dest,s=>{ using(var fs=File.OpenRead(original)) fs.CopyTo(s); });
+            }
+            d.Applying=null; RelayJson.Save(manifest,d);
+        }
+    }
+}

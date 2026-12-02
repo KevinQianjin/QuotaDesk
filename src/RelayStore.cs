@@ -1,0 +1,309 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
+using System.Web.Script.Serialization;
+
+namespace QuotaDesk
+{
+    internal static class RelayJson
+    {
+        internal static readonly UTF8Encoding Utf8 = new UTF8Encoding(false, true);
+        internal const int MaxBytes = 4 * 1024 * 1024;
+        internal static JavaScriptSerializer Codec() { return new JavaScriptSerializer { MaxJsonLength = MaxBytes, RecursionLimit = 64 }; }
+        internal static string Encode(object v) { return Codec().Serialize(v); }
+        internal static T Decode<T>(string text) { return Codec().Deserialize<T>(text); }
+        internal static T Load<T>(string path) where T : class
+        {
+            byte[] bytes = LocalFiles.Read(path);
+            return bytes == null ? null : Decode<T>(Utf8.GetString(bytes));
+        }
+        internal static void Save(string path, object value)
+        {
+            byte[] bytes = Utf8.GetBytes(Encode(value));
+            if (bytes.Length > MaxBytes) throw new IOException("紀錄超出單檔上限。");
+            LocalFiles.Write(path, s => s.Write(bytes,0,bytes.Length));
+        }
+        internal static string Hash(byte[] data)
+        {
+            using (var hash = SHA256.Create()) return BitConverter.ToString(hash.ComputeHash(data)).Replace("-","").ToLowerInvariant();
+        }
+        internal static string Token()
+        {
+            var bytes = new byte[32];
+            using (var rng = RandomNumberGenerator.Create()) rng.GetBytes(bytes);
+            return Convert.ToBase64String(bytes).TrimEnd('=').Replace('+','-').Replace('/','_');
+        }
+        internal static string Short(string s,int size) { return string.IsNullOrEmpty(s) ? "" : s.Substring(0,Math.Min(size,s.Length)); }
+        internal static IDictionary<string,object> Map(object obj) { return obj as IDictionary<string,object> ?? new Dictionary<string,object>(); }
+        internal static object Get(object obj,string key) { object v; return Map(obj).TryGetValue(key,out v) ? v : null; }
+        internal static string Str(object obj,string key) { return Get(obj,key) as string ?? ""; }
+        internal static object[] List(object obj,string key)
+        { var a = Get(obj,key) as System.Collections.IEnumerable; return a == null || a is string ? new object[0] : a.Cast<object>().ToArray(); }
+        internal static long Count(object obj,string key,long fallback = -1)
+        {
+            long n;
+            return long.TryParse(Convert.ToString(Get(obj,key),CultureInfo.InvariantCulture),out n) && n>=0 ? n : fallback;
+        }
+    }
+
+    internal sealed class RelayRate
+    {
+        public string Service, Model, Currency;
+        public decimal Input, Cached, Output, CacheWrite;
+        internal bool Valid { get { return !string.IsNullOrWhiteSpace(Model) && (Currency=="CNY" || Currency=="USD") && Input>0 && Output>0 && Cached>=0 && CacheWrite>=0; } }
+        internal decimal Estimate(long input,long cached,long written,long output)
+        {
+            return (Math.Max(0,input-cached-written)*Input + cached*Cached + written*(Input+CacheWrite) + output*Output)/1000000m;
+        }
+        internal decimal Reserve(int bytes,int maxOutput)
+        {
+            decimal high = Math.Max(Input+CacheWrite,Cached);
+            return ((bytes+256m)*high + maxOutput*Output)/1000000m;
+        }
+        public override string ToString() { return Service + " · " + Model; }
+    }
+
+    internal sealed class RelayProject
+    {
+        public string Id = Guid.NewGuid().ToString("N"), Job = Guid.NewGuid().ToString("N");
+        public string Root, Name, Goal, Thread, Context = "", Evidence = "", SourceStatus, Progress = "", Draft, LastRunKey;
+        public string[] Files = new string[0];
+        public string Verify, Reproduce, Scratch = Path.GetTempPath(), Currency = "CNY";
+        public long ScratchMb = 1024, Updated;
+        public bool DiffOnly, Watch, Paid, Auto, Apply, Closed, AllowGateway, SourceStopped, ShareContext;
+        public int Failures = 3, MaxOutput = 4096;
+        public decimal Budget = 5;
+        public List<RelayRate> Rates = new List<RelayRate>();
+        public Dictionary<string,string> Tokens = new Dictionary<string,string>();
+        public string ThreadMarker, OriginalProvider = Services.Codex;
+        public Dictionary<string,string> FileVersions = new Dictionary<string,string>();
+        public string Notice, LastQuotaEvent, SourceCheckpoint;
+        internal RelayProject Copy() { return RelayJson.Decode<RelayProject>(RelayJson.Encode(this)); }
+        public override string ToString() { return Name ?? Root ?? "新工作"; }
+    }
+    internal sealed class RelayBalance
+    {
+        public string Service, Account, Currency, Note;
+        public decimal Balance;
+        public long Time;
+    }
+    internal sealed class RelayIndex
+    {
+        public List<RelayProject> Projects = new List<RelayProject>();
+        public List<RelayBalance> Balances=new List<RelayBalance>();
+        public int HistoryDays=30, HistoryMb=100, Port=19643;
+    }
+    internal sealed class RelayReceipt
+    {
+        public string Id, Project, Job, Source, Step, Service, Model, Currency, Status, Error, RemoteId, Account;
+        public long Finished;
+        public long Time, Input, Cached, CacheWrite, Output;
+        public decimal Reserved, Cost;
+    }
+    internal sealed class RelayRefused : Exception
+    {
+        internal readonly int Code;
+        internal RelayRefused(string text,int code=409) : base(text) { Code=code; }
+    }
+    internal sealed class RelayStore
+    {
+        internal readonly string Home;
+        internal readonly object Gate = new object();
+        internal RelayIndex Index;
+        private readonly HashSet<string> inFlight = new HashSet<string>();
+        internal RelayStore(string home)
+        {
+            Home = home;
+            Index = RelayJson.Load<RelayIndex>(Path.Combine(home,"projects.json")) ?? new RelayIndex();
+        }
+        internal void Persist() { lock(Gate) RelayJson.Save(Path.Combine(Home,"projects.json"),Index); }
+        internal RelayProject Get(string id) { lock(Gate) return Index.Projects.FirstOrDefault(p => p.Id==id); }
+        internal List<RelayProject> Projects() { lock(Gate) return Index.Projects.Select(p=>p.Copy()).ToList(); }
+        internal void Put(RelayProject p)
+        {
+            lock(Gate)
+            {
+                var current=Get(p.Id);
+                if(current!=null && p.Job==current.Job && !object.ReferenceEquals(p,current)) {p.Notice=current.Notice;p.LastQuotaEvent=current.LastQuotaEvent;}
+                if (current==null) Index.Projects.Add(p);
+                else Index.Projects[Index.Projects.IndexOf(current)]=p;
+                try { Persist(); }
+                catch { if (current==null) Index.Projects.Remove(p); else Index.Projects[Index.Projects.IndexOf(p)]=current; throw; }
+            }
+        }
+        internal void Progress(RelayProject work)
+        {
+            lock(Gate)
+            {
+                var p=Get(work.Id);
+                if(p==null || p.Job!=work.Job || p.Closed) throw new RelayRefused("工作已結束。");
+                p.Progress=work.Progress;p.Updated=work.Updated;p.Context=work.Context;p.Thread=work.Thread;
+                p.Evidence=work.Evidence;p.SourceStatus=work.SourceStatus;p.SourceStopped=work.SourceStopped;
+                p.SourceCheckpoint=work.SourceCheckpoint;p.ThreadMarker=work.ThreadMarker;p.FileVersions=work.FileVersions;p.LastRunKey=work.LastRunKey;p.Draft=work.Draft;
+                Persist();
+            }
+        }
+        internal string[] TakeNotices()
+        {
+            lock(Gate)
+            {
+                var pending=Index.Projects.Where(p=>!string.IsNullOrEmpty(p.Notice)).ToList();
+                var notes=pending.Select(p=>p.Name+" · "+p.Notice).ToArray();
+                foreach(var p in pending) p.Notice=null;
+                if(pending.Count>0) Persist();
+                return notes;
+            }
+        }
+        internal string JobDir(string job)
+        {
+            Guid validated;
+            if (!Guid.TryParseExact(job,"N",out validated)) throw new InvalidDataException("工作編號無效。");
+            return Path.Combine(Home,"jobs",validated.ToString("N"));
+        }
+        private string EntryPath(RelayReceipt r) { return Path.Combine(JobDir(r.Job),r.Id+".receipt"); }
+        internal IList<RelayReceipt> Entries(string job)
+        {
+            lock(Gate)
+            {
+                string dir=JobDir(job);
+                return Directory.Exists(dir) ? Directory.EnumerateFiles(dir,"*.receipt").Select(RelayJson.Load<RelayReceipt>).Where(r=>r!=null && r.Job==job)
+                    .OrderBy(r=>r.Time).ToList() : new List<RelayReceipt>();
+            }
+        }
+        internal static decimal Held(IEnumerable<RelayReceipt> rows)
+        { return rows.Sum(r=>r.Status=="已送出" || r.Status=="待核對" ? r.Reserved : r.Cost); }
+        internal RelayReceipt Reserve(RelayProject expected,RelayRate rate,string source,string step,int bytes,int max,string account=null,string scriptHash=null)
+        {
+            lock(Gate)
+            {
+                var p = Get(expected.Id);
+                if (p==null || p.Closed || !p.Paid || p.Job!=expected.Job) throw new RelayRefused("這項工作未啟用付費呼叫。",403);
+                if(scriptHash!=null)
+                {
+                    string label;
+                    if(!p.AllowGateway || !p.Tokens.TryGetValue(scriptHash,out label) || label!=source)
+                        throw new RelayRefused("此腳本識別碼已停用。",403);
+                }
+                var activeRate = p.Rates.FirstOrDefault(a=>a.Service==rate.Service && a.Model==rate.Model);
+                if (activeRate==null || RelayJson.Encode(activeRate)!=RelayJson.Encode(rate) || !rate.Valid || p.Currency!=rate.Currency)
+                    throw new RelayRefused("請確認此模型的幣別與費率。");
+                if (max<=0 || max>p.MaxOutput) throw new RelayRefused("輸出長度超過工作設定。");
+                var rows = Entries(p.Job);
+                var lane = rows.Where(r=>r.Source==source && r.Step==step).Reverse().ToList();
+                if (lane.Any(r=>r.Status=="待核對" || (r.Status=="已送出" && !inFlight.Contains(r.Id)))) throw new RelayRefused("上次請求尚待核對。");
+                if (lane.Any(r=>inFlight.Contains(r.Id))) throw new RelayRefused("相同步驟已有一筆請求正在處理。");
+                if (p.Failures>0 && lane.Count>=p.Failures && !string.IsNullOrEmpty(lane[0].Error) &&
+                    lane.Take(p.Failures).All(r=>r.Status=="失敗" && r.Error==lane[0].Error))
+                    throw new RelayRefused("此步驟已連續出現相同錯誤，請先處理再恢復。");
+                decimal held=Held(rows.Where(r=>r.Currency==p.Currency));
+                decimal amount=rate.Reserve(bytes,max);
+                if (p.Budget<=0 || held+amount>p.Budget) throw new RelayRefused("目前預算不足以預留下一筆費用。",402);
+                var entry=new RelayReceipt { Id=Guid.NewGuid().ToString("N"), Project=p.Id, Job=p.Job, Time=DateTime.UtcNow.Ticks,
+                    Account=account, Source=source, Step=step, Service=rate.Service, Model=rate.Model, Currency=rate.Currency, Status="已送出", Reserved=amount };
+                RelayJson.Save(EntryPath(entry),entry);
+                inFlight.Add(entry.Id);
+                return entry;
+            }
+        }
+        internal void Finish(RelayReceipt r,string status,string error)
+        {
+            lock(Gate)
+            {
+                try
+                {
+                    r.Finished=DateTime.UtcNow.Ticks;
+                    r.Status=status; r.Error=error;
+                    RelayJson.Save(EntryPath(r),r);
+                    var p=Get(r.Project);
+                    if (p!=null && p.Job==r.Job && p.Budget>0 && p.LastQuotaEvent!=r.Job && Held(Entries(r.Job).Where(x=>x.Currency==p.Currency))>=p.Budget*.8m)
+                    { p.Notice="這項工作已用或預留 80% 預算。"; p.LastQuotaEvent=r.Job; Persist(); }
+                }
+                finally { inFlight.Remove(r.Id); }
+            }
+        }
+        internal void Resolve(RelayReceipt r,decimal? billed)
+        {
+            lock(Gate)
+            {
+                var saved=RelayJson.Load<RelayReceipt>(EntryPath(r));
+                if (saved==null || inFlight.Contains(r.Id)) throw new RelayRefused("請求仍在執行。");
+                if (saved.Status=="失敗") { saved.Status="已處理"; }
+                else if ((saved.Status=="已送出" || saved.Status=="待核對") && billed>=0)
+                { saved.Cost=billed.Value; saved.Status="已核對"; }
+                else throw new RelayRefused("這筆紀錄無需核對。");
+                RelayJson.Save(EntryPath(saved),saved);
+            }
+        }
+        internal void Balance(string service,BalanceSnapshot sample)
+        {
+            if(sample==null || sample.Balances==null || string.IsNullOrEmpty(sample.ConnectionId)) return;
+            lock(Gate)
+            {
+                foreach(var m in sample.Balances)
+                {
+                    decimal value;
+                    if(!decimal.TryParse(m.Total,NumberStyles.Number,CultureInfo.InvariantCulture,out value))continue;
+                    var b=Index.Balances.FirstOrDefault(x=>x.Service==service && x.Currency==m.Currency);
+                    string note="已建立餘額基準。";
+                    if(b!=null && b.Account==sample.ConnectionId)
+                    {
+                        if(b.Time>=sample.CheckedUtc.Ticks)continue;
+                        decimal drop=b.Balance-value;
+                        if(drop<0) note="餘額增加，重新建立比較基準。";
+                        else
+                        {
+                            string jobs=Path.Combine(Home,"jobs");decimal known=0;bool uncertain=false;
+                            if(Directory.Exists(jobs)) foreach(var dir in Directory.EnumerateDirectories(jobs))
+                            {
+                                if(Directory.GetLastWriteTimeUtc(dir).Ticks<b.Time)continue;
+                                foreach(var r in Entries(Path.GetFileName(dir)).Where(x=>x.Service==service && x.Currency==m.Currency && x.Account==sample.ConnectionId))
+                                {
+                                    if(r.Status=="已送出" || r.Status=="待核對")uncertain=true;
+                                    else if(r.Finished>b.Time && r.Finished<=sample.CheckedUtc.Ticks)known+=r.Cost;
+                                }
+                            }
+                            note=string.Format("帳戶下降 {0:0.00} · 經手費用估算 {1:0.00} · 未歸因差額 {2:0.00}",drop,known,drop-known);
+                            if(uncertain) note+="（有待核對請求）";
+                        }
+                    }
+                    if(b==null){b=new RelayBalance();Index.Balances.Add(b);}
+                    b.Service=service;b.Currency=m.Currency;b.Account=sample.ConnectionId;b.Time=sample.CheckedUtc.Ticks;b.Balance=value;b.Note=note;
+                }
+                Persist();
+            }
+        }
+        internal void Archive(RelayProject p)
+        {
+            lock(Gate)
+            {
+                if (!string.IsNullOrEmpty(p.Draft) || Entries(p.Job).Any(r=>r.Status=="已送出" || r.Status=="待核對"))
+                    throw new RelayRefused("請先另存或套用草稿並核對未完成的費用。");
+                string dir=JobDir(p.Job); Directory.CreateDirectory(dir);
+                RelayJson.Save(Path.Combine(dir,"completed.record"),new { p.Name,p.Goal,p.Evidence,p.Progress, End=DateTime.UtcNow.Ticks });
+                p.Closed=true;p.Paid=p.Watch=p.Auto=p.AllowGateway=false;p.Context=p.Evidence="";p.Tokens.Clear();p.FileVersions.Clear(); Put(p); Clean();
+            }
+        }
+        internal void Clean()
+        {
+            lock(Gate)
+            {
+                var dir=Path.Combine(Home,"jobs");
+                if (!Directory.Exists(dir)) return;
+                var active=new HashSet<string>(Index.Projects.Where(p=>!p.Closed).Select(p=>p.Job));
+                var old=Directory.EnumerateDirectories(dir).Where(d=>!active.Contains(Path.GetFileName(d)) && File.Exists(Path.Combine(d,"completed.record")) &&
+                    (File.GetAttributes(d)&FileAttributes.ReparsePoint)==0).OrderBy(d=>File.GetLastWriteTimeUtc(Path.Combine(d,"completed.record"))).ToList();
+                var sizes=old.ToDictionary(d=>d,RelayRunner.Bytes);
+                long total=sizes.Values.Sum(); DateTime cutoff=DateTime.UtcNow.AddDays(-Index.HistoryDays);
+                foreach (var d in old)
+                {
+                    if (File.GetLastWriteTimeUtc(Path.Combine(d,"completed.record"))>=cutoff && total<=Index.HistoryMb*1024L*1024) break;
+                    RelayFiles.RemoveDirectory(d); total-=sizes[d];
+                }
+            }
+        }
+    }
+}

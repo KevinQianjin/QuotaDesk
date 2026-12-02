@@ -1,0 +1,133 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Net.Http;
+using System.Net.Http.Headers;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace QuotaDesk
+{
+    internal sealed class RelayAnswer
+    {
+        internal object Payload;
+        internal string Content;
+        internal RelayReceipt Receipt;
+    }
+
+    internal sealed class RelayApi : IDisposable
+    {
+        private readonly RelayStore store;
+        private readonly Func<string,Connection> credential;
+        private readonly HttpClient http;
+        internal RelayApi(RelayStore ledger,Func<string,Connection> keys,HttpMessageHandler transport=null)
+        {
+            store=ledger; credential=keys;
+            http=new HttpClient(transport ?? new HttpClientHandler { AllowAutoRedirect=false }) { Timeout=TimeSpan.FromMinutes(3) };
+        }
+        internal static bool Usage(object body,RelayReceipt r,RelayRate rate)
+        {
+            object u=RelayJson.Get(body,"usage");
+            long input=RelayJson.Count(u,"prompt_tokens"), output=RelayJson.Count(u,"completion_tokens");
+            if (input<0 || output<0) return false;
+            object details=RelayJson.Get(u,"prompt_tokens_details");
+            long cached=RelayJson.Count(u,"prompt_cache_hit_tokens",RelayJson.Count(u,"cached_tokens",RelayJson.Count(details,"cached_tokens",0)));
+            long written=RelayJson.Count(details,"cache_write_tokens",0);
+            if (cached<0 || written<0 || cached>input || written>input || cached+written>input || input>100000000 || output>100000000) return false;
+            r.Input=input; r.Cached=cached; r.CacheWrite=written; r.Output=output;
+            r.Cost=rate.Estimate(input,cached,written,output);
+            return true;
+        }
+        internal async Task<RelayAnswer> Send(RelayProject p,RelayRate rate,string source,string step,object[] messages,int max,
+            Func<string,Task> stream,CancellationToken cancel,string scriptHash=null)
+        {
+            if (rate==null || (rate.Service!=Services.Kimi && rate.Service!=Services.DeepSeek)) throw new RelayRefused("請選擇已設定的官方模型。",400);
+            var key=credential(rate.Service);
+            if (key==null || string.IsNullOrEmpty(key.Key)) throw new RelayRefused("請先在額度卡連接這個平台的金鑰。",401);
+            bool kimi=rate.Service==Services.Kimi;
+            if (kimi && rate.Currency!=(key.International?"USD":"CNY")) throw new RelayRefused("Kimi 金鑰地區與設定幣別不同。");
+            if (messages==null || messages.Length<1 || messages.Length>256) throw new RelayRefused("訊息數量無效。",400);
+            var clean=new List<object>();
+            foreach (var m in messages)
+            {
+                string role=RelayJson.Str(m,"role");
+                var content=RelayJson.Get(m,"content") as string;
+                if (content==null || !new[]{"system","user","assistant"}.Contains(role)) throw new RelayRefused("只接受文字訊息。",400);
+                clean.Add(new { role, content });
+            }
+            var body=new Dictionary<string,object> { {"model",rate.Model},{"messages",clean},{"stream",stream!=null} };
+            body.Add(kimi?"max_completion_tokens":"max_tokens",max);
+            if (stream!=null) body.Add("stream_options",new { include_usage=true });
+            string json=RelayJson.Encode(body);
+            int size=Encoding.UTF8.GetByteCount(json);
+            if (size>768*1024) throw new RelayRefused("內容過大，請縮小工作範圍。",413);
+            string endpoint=kimi?(key.International?"https://api.moonshot.ai/v1/chat/completions":"https://api.moonshot.cn/v1/chat/completions"):
+                "https://api.deepseek.com/chat/completions";
+            cancel.ThrowIfCancellationRequested();
+            using (var timeout=CancellationTokenSource.CreateLinkedTokenSource(cancel))
+            using (var request=new HttpRequestMessage(HttpMethod.Post,endpoint))
+            {
+                timeout.CancelAfter(TimeSpan.FromMinutes(3));
+                request.Headers.Authorization=new AuthenticationHeaderValue("Bearer",key.Key);
+                request.Content=new StringContent(json,Encoding.UTF8,"application/json");
+                var r=store.Reserve(p,rate,source,step,size,max,key.Id,scriptHash);
+                string status="待核對", error="回覆未確認";
+                try
+                {
+                    using (var response=await http.SendAsync(request,HttpCompletionOption.ResponseHeadersRead,timeout.Token).ConfigureAwait(false))
+                    using (timeout.Token.Register(response.Dispose))
+                    {
+                        int code=(int)response.StatusCode;
+                        if (!response.IsSuccessStatusCode)
+                        {
+                            error="HTTP "+code;
+                            if (code>=400 && code<500 && code!=408) status="失敗";
+                            throw new RelayRefused(rate.Service+" "+error,code);
+                        }
+                        object result; string content;
+                        if (stream==null)
+                        {
+                            using (var data=await response.Content.ReadAsStreamAsync().ConfigureAwait(false))
+                                result=RelayJson.Decode<object>(Encoding.UTF8.GetString(LocalFiles.Read(data)));
+                            r.RemoteId=RelayJson.Str(result,"id");
+                            if (!Usage(result,r,rate)) throw new RelayRefused("平台未回傳完整用量，費用待核對。",502);
+                            status="完成"; error=null;
+                            var choice=RelayJson.List(result,"choices").FirstOrDefault();
+                            content=RelayJson.Str(RelayJson.Get(choice,"message"),"content");
+                        }
+                        else
+                        {
+                            content=""; result=null; bool done=false, metered=false; long read=0;
+                            using (var input=await response.Content.ReadAsStreamAsync().ConfigureAwait(false))
+                            using (var reader=new StreamReader(input,Encoding.UTF8))
+                            {
+                                string line;
+                                while ((line=await reader.ReadLineAsync().ConfigureAwait(false))!=null)
+                                {
+                                    read+=line.Length;
+                                    if (read>RelayJson.MaxBytes) throw new IOException("串流超過讀取上限。");
+                                    if (!line.StartsWith("data:",StringComparison.Ordinal)) continue;
+                                    string value=line.Substring(5).Trim();
+                                    if (value=="[DONE]") { done=true; break; }
+                                    var chunk=RelayJson.Decode<object>(value);
+                                    if (RelayJson.Get(chunk,"error")!=null) throw new IOException("平台中斷回覆。");
+                                    r.RemoteId=RelayJson.Str(chunk,"id");
+                                    metered |= Usage(chunk,r,rate);
+                                    await stream(line+"\n\n").ConfigureAwait(false);
+                                }
+                            }
+                            if (!done || !metered) throw new IOException("串流中斷或用量尚未確認。");
+                            status="完成"; error=null;
+                            await stream("data: [DONE]\n\n").ConfigureAwait(false);
+                        }
+                        return new RelayAnswer { Content=content, Payload=result, Receipt=r };
+                    }
+                }
+                finally { store.Finish(r,status,error); }
+            }
+        }
+        public void Dispose() { http.Dispose(); }
+    }
+}

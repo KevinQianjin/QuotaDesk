@@ -22,6 +22,8 @@ namespace QuotaDesk
         public bool Warned, Broken;
         [DataMember]
         public bool? WasLow;
+        [DataMember(EmitDefaultValue=false)] public bool Deferred;
+        [DataMember(EmitDefaultValue=false)] public WorkRule DeferredRule;
     }
 
     [DataContract]
@@ -31,6 +33,10 @@ namespace QuotaDesk
         public DateTime Start, End;
         [DataMember]
         public List<WorkItem> Items;
+        [DataMember(EmitDefaultValue=false)] public List<WorkRule> Rules;
+        [DataMember(EmitDefaultValue=false)] public bool Muted;
+        [DataMember(EmitDefaultValue=false)] public DateTime? SnoozeUntil;
+        [DataMember(EmitDefaultValue=false)] public Scholar? Actor;
         internal int Minutes
         {
             get
@@ -58,11 +64,12 @@ namespace QuotaDesk
     {
         [DataMember]
         public WorkPeriod Active;
+        [DataMember(EmitDefaultValue=false)] public List<WorkPreset> Presets;
         [DataMember]
         public List<WorkSample> Samples = new List<WorkSample>();
     }
 
-    internal sealed class WorkSession
+    internal sealed partial class WorkSession
     {
         private readonly string path;
         private WorkLog log;
@@ -126,7 +133,7 @@ namespace QuotaDesk
             }
         }
 
-        internal bool Start(IEnumerable<QuotaSeries> quotas, int minutes, DisplayOptions options, DateTime now)
+        internal bool Start(IEnumerable<QuotaSeries> quotas, int minutes, DisplayOptions options, DateTime now, WorkPreset preset = null)
         {
             if (!options.FocusMode || log == null || Active != null || minutes < 15 || minutes > 240)
                 return false;
@@ -157,6 +164,7 @@ namespace QuotaDesk
                 End = now.AddMinutes(minutes),
                 Items = items
             };
+            InitializeRules(preset);
             Save();
             return true;
         }
@@ -182,7 +190,7 @@ namespace QuotaDesk
             Save();
         }
 
-        internal bool Observe(QuotaSeries series, DisplayOptions options)
+        internal bool Observe(QuotaSeries series, DisplayOptions options, DateTime? observedAt=null)
         {
             if (Active == null)
                 return false;
@@ -218,7 +226,15 @@ namespace QuotaDesk
 
             bool low = options.IsLow(item.Target.Unit, point.Amount);
             bool notify = !item.Warned && item.WasLow == false && low;
-            item.Warned |= notify;
+            LastAlert = null;
+            if (HasCustom(item.Target))
+            {
+                LastAlert = Cross(item, point.Amount);
+                notify = LastAlert != null;
+            }
+            if (notify && Active.SnoozeUntil > point.Time && !Active.Muted) { item.Deferred=true; item.DeferredRule=LastAlert; }
+            notify = notify && !Active.Muted && !(Active.SnoozeUntil > point.Time) && (!observedAt.HasValue || (observedAt-point.Time<=TimeSpan.FromMinutes(5) && !(point.Reset<=observedAt)));
+            item.Warned |= notify || item.Deferred;
             item.WasLow = low;
             item.Latest = point.Amount;
             item.Reset = point.Reset;

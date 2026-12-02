@@ -117,6 +117,19 @@ namespace QuotaDesk
             }
             g.Restore(original);
         }
+        internal static void DrawIdle(Graphics g, RectangleF area, Scholar actor, QuotaMood mood, bool compact)
+        {
+            double phase = TheatreCue.IdlePhase * 2 * Math.PI;
+            float breath = (float)Math.Sin(phase);
+            float nod = (float)Math.Sin(phase * (mood == QuotaMood.Working ? 2 : 1));
+            var state = g.Save();
+            g.TranslateTransform(area.X + area.Width / 2, area.Bottom);
+            g.RotateTransform(nod * (mood == QuotaMood.Low ? 2.2f : 1.4f));
+            g.TranslateTransform(-area.X - area.Width / 2, -area.Bottom);
+            area.Offset(0, breath * area.Height * .017f);
+            Draw(g, area, actor, mood, mood == QuotaMood.Working ? .47f + .07f * nod : -1, compact);
+            g.Restore(state);
+        }
         private static void Hourglass(Graphics g, float x, float y, float angle)
         {
             var state = g.Save(); g.TranslateTransform(x,y); g.RotateTransform(angle);

@@ -12,7 +12,7 @@ namespace QuotaDesk
         private readonly Stopwatch elapsed = new Stopwatch();
         private readonly ToolTip tip = new ToolTip();
         private readonly OverviewFonts fonts = new OverviewFonts();
-        private bool initialized;
+        private bool initialized, continuous;
         private readonly bool compact;
         internal Scholar Character { get; private set; }
         internal QuotaMood Mood { get; private set; }
@@ -29,12 +29,12 @@ namespace QuotaDesk
             {
                 var form = FindForm();
                 if (!Visible || (form != null && form.WindowState == FormWindowState.Minimized) ||
-                    elapsed.ElapsedMilliseconds >= TheatreCue.DurationMs || !Ui.AllowsMotion()) Settle();
+                    (!continuous && elapsed.ElapsedMilliseconds >= TheatreCue.DurationMs) || !Ui.AllowsMotion()) Settle();
                 else Invalidate();
             };
         }
 
-        internal void Present(Scholar character, QuotaMood mood, bool allowMotion, bool play)
+        internal void Present(Scholar character, QuotaMood mood, bool allowMotion, bool play, bool idle = false)
         {
             bool changed = !initialized || Character != character || Mood != mood;
             initialized = true; Character = character; Mood = mood;
@@ -43,9 +43,12 @@ namespace QuotaDesk
                 AccessibleName = ScholarArt.Names[(int)character] + " · " + ScholarArt.MoodText(mood);
                 tip.SetToolTip(this, AccessibleName);
             }
+            continuous = idle && allowMotion;
             if (play && allowMotion && Visible && IsHandleCreated)
             { elapsed.Restart(); timer.Start(); Invalidate(); }
-            else if (changed || !allowMotion) Settle();
+            else if (continuous && Visible && IsHandleCreated) { if (!timer.Enabled) { elapsed.Reset(); timer.Start(); } }
+            else if (changed || !allowMotion || !elapsed.IsRunning) Settle();
+            timer.Interval = continuous && !play ? 100 : TheatreCue.FrameMs;
             if (changed) Invalidate();
         }
         internal void Settle()
@@ -54,15 +57,17 @@ namespace QuotaDesk
             timer.Stop(); elapsed.Reset(); Invalidate();
         }
         protected override void OnVisibleChanged(EventArgs e)
-        { base.OnVisibleChanged(e); if (!Visible && timer != null) Settle(); }
+        { base.OnVisibleChanged(e); if (timer==null) return; if (!Visible) Settle(); else if(continuous && Ui.AllowsMotion()) { elapsed.Reset(); timer.Interval=100;timer.Start(); } }
 
         protected override void OnPaint(PaintEventArgs e)
         {
             if (Width < 3 || Height < 3) return;
             var g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
+            bool idleFrame = continuous && Playing && (!elapsed.IsRunning || elapsed.ElapsedMilliseconds >= TheatreCue.DurationMs);
             if (compact)
             {
                 float frame = Playing ? Math.Min(1f, (float)elapsed.Elapsed.TotalMilliseconds / TheatreCue.DurationMs) : -1;
+                if (idleFrame) { ScholarArt.DrawIdle(g, ClientRectangle, Character, Mood, true); return; }
                 ScholarArt.Draw(g, ClientRectangle, Character, Mood, frame, true);
                 return;
             }
@@ -79,7 +84,8 @@ namespace QuotaDesk
             int artW = Width - 2 * pad;
             var art = new Rectangle(pad, pad, Math.Max(1, artW), Math.Max(1, Height - 2 * pad - captionH));
             float progress = Playing ? Math.Min(1f, (float)elapsed.Elapsed.TotalMilliseconds / TheatreCue.DurationMs) : -1;
-            ScholarArt.Draw(g, art, Character, Mood, progress);
+            if (idleFrame) ScholarArt.DrawIdle(g, art, Character, Mood, false);
+            else ScholarArt.Draw(g, art, Character, Mood, progress);
             var words = new Rectangle(pad, Height - captionH - pad, Width - 2 * pad, captionH);
             string label = ScholarArt.Names[(int)Character], detail = ScholarArt.MoodText(Mood);
             int half = words.Height / 2;

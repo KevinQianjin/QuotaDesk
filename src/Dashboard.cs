@@ -104,7 +104,8 @@ namespace QuotaDesk
             accountAction.Enabled = writable;
             footer.Name = "Footer";
             if (writable) footer.Text = DefaultFooter;
-            overview = new OverviewPanel(icon, refresh, display, footer, cards);
+            var tasks = Ui.Button("目前工作", false, (s,e) => OpenRelay()); tasks.Enabled = writable;
+            overview = new OverviewPanel(icon, refresh, display, footer, cards, tasks);
             Controls.Add(overview);
             trayMenu = new ContextMenuStrip();
             trayMenu.Items.Add("顯示額度總覽", null, (s, e) => Reveal());
@@ -112,6 +113,7 @@ namespace QuotaDesk
             trayFloating = (ToolStripMenuItem)trayMenu.Items.Add("顯示懸浮窗", null, (s,e) => SetFloating(!CurrentDisplay().Floating));
             trayFloating.Enabled = writable;
             trayMenu.Items.Add("懸浮窗設定…", null, (s,e) => ConfigureDisplay(true)).Enabled = writable;
+            trayMenu.Items.Add("目前工作…", null, (s,e) => OpenRelay()).Enabled = writable;
             trayWork = (ToolStripMenuItem)trayMenu.Items.Add("開工模式…", null, (s, e) => OpenWork(Services.Codex));
             ApplyQuotaTools(CurrentDisplay());
             trayMenu.Items.Add(new ToolStripSeparator());
@@ -119,6 +121,7 @@ namespace QuotaDesk
             Ui.StyleMenu(trayMenu);
             trayIcon = new Icon(icon, SystemInformation.SmallIconSize);
             tray = new NotifyIcon { Icon = trayIcon, Text = Program.WindowTitle, ContextMenuStrip = trayMenu, Visible = true };
+            tray.BalloonTipClicked += (s,e) => { if (relayBalloon) { relayBalloon=false; OpenRelay(); } else if (lastWorkTarget != null && work.Active != null) { Reveal(); OpenWork(lastWorkTarget.Service,lastWorkTarget); } };
             tray.MouseClick += (s, e) => { if (e.Button == MouseButtons.Left) Reveal(); };
             FormClosing += (s, e) =>
             {
@@ -130,6 +133,12 @@ namespace QuotaDesk
             overview.StatusChanged += (now) =>
             {
                 if (closing || resourcesDisposed) return;
+                if (work.Active!=null && now<work.Active.End) foreach(var due in work.Due(CurrentDisplay(),now)) {
+                    relayBalloon=false; lastWorkTarget=due.Target;
+                    string msg=due.Target+" 剩餘 "+QuotaPoint.Value(due.Latest.Value,due.Target.Unit);
+                    if(due.DeferredRule!=null && due.DeferredRule.Channel!=AlertChannel.Windows && floating!=null && floating.Visible) floating.Alert(msg);
+                    else tray.ShowBalloonTip(3300,"延後的工作提醒",msg,ToolTipIcon.Info);
+                }
                 if (work.Expire(now))
                     SyncFloating();
                 int next = overview.NextClockMs;
@@ -140,9 +149,13 @@ namespace QuotaDesk
                 var options = previewDisplay ?? CurrentDisplay();
                 if (clockIcons != null && options.AtClock) PresentClockIcons(options, now);
                 if (floating != null && floating.Visible)
-                    floating.Present(FloatingReadings(now), motionAllowed, options.FloatCharacter);
+                    floating.Present(FloatingReadings(now), motionAllowed, work.Active != null && work.Active.Actor.HasValue ? work.Active.Actor : options.FloatCharacter, options.FloatingMode, options.FloatTalk != false);
             };
-            Shown += (s,e) => SyncFloating();
+            Shown += (s,e) => {
+                SyncFloating();
+                if(writable && File.Exists(Path.Combine(store.Sidecar("workspace"),"projects.json")))
+                    try { LoadRelay(); } catch(Exception ex) { footer.Text="工作紀錄 · "+ex.Message; }
+            };
             Shown += async (s, e) => { if (writable) { timer.Start(); BindCodexWatch(); SyncAntigravity(true); await Task.WhenAll(SyncCodex(), RefreshBalance(deep), RefreshBalance(kimi)); } };
             codexTimer.Tick += async (s, e) => await SyncCodex();
             codexChanges.Tick += async (s, e) => { codexChanges.Stop(); await SyncCodex(false); };
@@ -226,7 +239,7 @@ namespace QuotaDesk
         private void PresentClockIcons(DisplayOptions options, DateTime now)
         {
             bool workStrip = work.Active != null && CurrentDisplay().FocusMode && options.Transparency < 100;
-            clockIcons.Present(options.ClockIds.Select(id => cards[id].Glance(now)), workStrip ? null : options.FloatCharacter);
+            clockIcons.Present(options.ClockIds.Select(id => cards[id].Glance(now)), workStrip || options.FloatingMode == TheatreMode.Off ? null : options.FloatCharacter,options.FloatingMode,options.FloatTalk!=false);
         }
 
         private void SetFloating(bool enabled)
@@ -269,6 +282,7 @@ namespace QuotaDesk
                         else
                             SetFloating(false);
                     });
+                    floating.Workbench(OpenRelay);
                     floating.MovedByUser += p =>
                     {
                         if (closing) return;
@@ -284,7 +298,7 @@ namespace QuotaDesk
                 bool moved = dock != floating.Docked;
                 floating.SetDocked(dock);
                 floating.SetAppearance(options.FloatTheme, options.Transparency);
-                floating.Present(FloatingReadings(DateTime.UtcNow), motionAllowed, options.FloatCharacter);
+                floating.Present(FloatingReadings(DateTime.UtcNow), motionAllowed, work.Active != null && work.Active.Actor.HasValue ? work.Active.Actor : options.FloatCharacter, options.FloatingMode, options.FloatTalk != false);
                 if (!floating.Visible || restorePosition || moved) floating.RestorePosition(options, Screen.FromControl(this));
                 if (!floating.Visible) floating.Show();
             }
@@ -299,7 +313,7 @@ namespace QuotaDesk
             try
             {
                 var targets = cards.Values.SelectMany(card => card.Dials).Select(d => d.Ring.Target).Where(q => q != null).ToList();
-                using (var dialog = new DisplayForm(CurrentDisplay(), showFloating, targets, target))
+                using (var dialog = new DisplayForm(CurrentDisplay(), showFloating, targets, target, OpenRelay))
                 {
                     dialog.FloatingPreviewChanged += draft =>
                     {
@@ -658,6 +672,7 @@ namespace QuotaDesk
                 try { store.Save(next); }
                 catch (Exception) { account.Feedback = "已取得餘額，但無法儲存到磁碟。"; }
                 data = next;
+                if(relay!=null) try { relay.Store.Balance(account.Name,result); } catch(IOException) { account.Feedback="已更新餘額，工作對帳暫時無法寫入。"; }
             }
             catch (BalanceError ex)
             {
@@ -687,6 +702,7 @@ namespace QuotaDesk
             {
                 resourcesDisposed = true;
                 closing = true; lifetime.Cancel(); timer.Dispose(); codexTimer.Dispose(); codexChanges.Dispose(); antigravityTimer.Dispose(); clockTimer.Dispose();
+                relayTimer.Dispose(); if (relay!=null) relay.Dispose(); if(workbench!=null) workbench.Dispose();
                 if (codexWatch != null) codexWatch.Dispose();
                 if (floating != null) floating.Dispose();
                 if (clockIcons != null) clockIcons.Dispose();

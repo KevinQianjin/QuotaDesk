@@ -61,13 +61,15 @@ namespace QuotaDesk
         [STAThread]
         public static int Main(string[] args)
         {
+            if (args.Length == 2 && args[0] == "--measure-relay") return MeasureRelay(args[1]);
+            if (args.Length == 1 && args[0] == "--verify-relay-fixture") return VerifyRelayFixture();
             if (args.Length == 1 && args[0] == "app-server") return ServeCodexFixture();
             string temp = Path.Combine(Path.GetTempPath(), "quota-test-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(temp);
             try
             {
                 Core(temp); MoonshotBalances(); CodexEvents(temp); CodexAccountProtocol(temp); AntigravityEvents(temp); PresentationRules(); TheatreRules(temp); QuotaToolsRules(temp);
-                TypefaceRules(temp);
+                TypefaceRules(temp); RelayRules(temp);
                 if (args.Contains("--ui") || args.Contains("--preview"))
                 {
                     Application.EnableVisualStyles(); Application.SetCompatibleTextRenderingDefault(false);
@@ -82,7 +84,7 @@ namespace QuotaDesk
                             try
                             {
                                 if (args.Contains("--preview")) Preview(temp, args);
-                                else { Launching(); Desktop(temp); CodexDesktop(temp); CodexAccountDesktop(temp); AntigravityDesktop(temp); DisplayAndMoonshot(temp); PresentationDesktop(temp); TheatreDesktop(temp); QuotaToolsDesktop(temp); PlacementDesktop(temp); OverviewSizes(temp); TypefaceDesktop(temp); FittedSettings(); FloatingPortraits(temp); }
+                                else { Launching(); Desktop(temp); CodexDesktop(temp); CodexAccountDesktop(temp); AntigravityDesktop(temp); DisplayAndMoonshot(temp); PresentationDesktop(temp); TheatreDesktop(temp); QuotaToolsDesktop(temp); PlacementDesktop(temp); OverviewSizes(temp); TypefaceDesktop(temp); FittedSettings(); FloatingPortraits(temp); RelayDesktopChecks(temp); }
                             }
                             catch (Exception ex) { failure = ex; }
                             finally { loop.ExitThread(); }

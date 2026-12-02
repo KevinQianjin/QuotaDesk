@@ -156,6 +156,8 @@ namespace QuotaDesk
         private ScholarStage portrait;
         private readonly ToolStripItem closeItem;
         private string theme;
+        private bool actorTalk = true;
+        internal void Alert(string message) { if (Visible) tips.Show(message, this, Width / 2, -8, 3000); }
         private bool dark, pressed, dragging;
         private Point dragStart, dragOrigin;
         private float scale = 1f;
@@ -180,6 +182,8 @@ namespace QuotaDesk
             HandleCreated += (s,e) => { using (var g = CreateGraphics()) scale = g.DpiX / 96f; };
             RefreshTheme();
         }
+        internal void Workbench(Action open)
+        { menu.Items.Insert(1,new ToolStripMenuItem("目前工作…",null,(s,e)=>open())); }
         internal void SetWork(bool working)
         {
             closeItem.Text = working ? "結束本次工作" : "關閉懸浮窗";
@@ -234,8 +238,11 @@ namespace QuotaDesk
             target.MouseUp += (s,e) =>
             {
                 if (e.Button != MouseButtons.Left) return;
-                if (Docked) reveal();
-                else if (pressed) { ReleasePointer(); target.Capture = false; }
+                if (target == portrait && actorTalk && !dragging && (Docked || pressed)) {
+                    var reading = glyphs.Select(g => g.Reading).OrderBy(r => r.Mood == QuotaMood.Low ? 0 : 1).FirstOrDefault();
+                    Alert(reading == null ? portrait.AccessibleName : reading.Tooltip);
+                } else if (Docked) reveal();
+                if (pressed) { ReleasePointer(); target.Capture = false; }
             };
             target.MouseCaptureChanged += (s,e) => { if (!target.Capture && pressed) ReleasePointer(); };
         }
@@ -255,9 +262,11 @@ namespace QuotaDesk
             return base.ProcessCmdKey(ref msg, key);
         }
 
-        internal void Present(List<GlanceReading> readings, bool animate, Scholar? character = null)
+        internal void Present(List<GlanceReading> readings, bool animate, Scholar? character = null, TheatreMode actorMode = TheatreMode.Animated, bool talk = true)
         {
             if (!IsHandleCreated) CreateHandle();
+            actorTalk = talk;
+            if (actorMode == TheatreMode.Off) character = null;
             if (!animate) motion.Stop();
             var byId = glyphs.ToDictionary(g => g.Name); glyphs.Clear();
             bool start = false;
@@ -295,7 +304,7 @@ namespace QuotaDesk
                 }
                 var mood = GlanceReading.CombinedMood(readings.Select(r => r.Mood));
                 bool changed = !created && portrait.Character == character.Value && portrait.Mood != mood;
-                portrait.Present(character.Value, mood, animate, changed && Visible);
+                portrait.Present(character.Value, mood, actorMode >= TheatreMode.Animated && Ui.AllowsMotion(), changed && Visible, actorMode == TheatreMode.Continuous);
             }
             else if (portrait != null)
             {

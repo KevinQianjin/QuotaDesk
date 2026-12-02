@@ -54,6 +54,7 @@ namespace QuotaDesk
         {
             string folder = Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location);
             string behavior = File.ReadAllText(Path.Combine(folder, "fixture-mode"));
+            if (behavior=="work") return ServeThreadFixture(folder);
             if (!(Console.ReadLine() ?? "").Contains("\"method\":\"initialize\"")) return 2;
             Console.WriteLine(AccountHello);
             if (Console.ReadLine() != "{\"method\":\"initialized\"}" || Console.ReadLine() != "{\"id\":2,\"method\":\"account/rateLimits/read\"}") return 3;

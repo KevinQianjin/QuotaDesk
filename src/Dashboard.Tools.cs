@@ -10,6 +10,7 @@ namespace QuotaDesk
     {
         private readonly QuotaHistory history;
         private readonly WorkSession work;
+        private QuotaTarget lastWorkTarget;
         private readonly Dictionary<string, DateTime> lastChecks = new Dictionary<string, DateTime>();
         private readonly ToolStripMenuItem trayWork;
         private void BindQuotaTools()
@@ -81,8 +82,15 @@ namespace QuotaDesk
                     Paid = dial.Paid
                 };
                 var s = history.Observe(dial.Ring.Target, scope, p, now);
-                if (options.FocusMode && work.Active != null && now <= work.Active.End && work.Observe(s, options) && tray != null)
-                    tray.ShowBalloonTip(3500, "工作額度偏低", s.Target + " 剩餘 " + QuotaPoint.Value(p.Amount, s.Target.Unit), ToolTipIcon.Info);
+                if (options.FocusMode && work.Active != null && now <= work.Active.End && work.Observe(s, options, now) && tray != null)
+                {
+                    string message = s.Target + " 剩餘 " + QuotaPoint.Value(p.Amount, s.Target.Unit);
+                    var rule = work.LastAlert;
+                    relayBalloon=false; lastWorkTarget = s.Target;
+                    if (rule != null && rule.Channel == AlertChannel.Character && dial.Ring.Actor != null) dial.Ring.Greet();
+                    if (rule != null && rule.Channel != AlertChannel.Windows && floating != null && floating.Visible) floating.Alert(message);
+                    else tray.ShowBalloonTip(3500, "工作額度提醒", message, ToolTipIcon.Info);
+                }
             }
         }
 
@@ -199,7 +207,7 @@ namespace QuotaDesk
                     settings();
         }
 
-        private void OpenWork(string preferred)
+        private void OpenWork(string preferred, QuotaTarget target=null)
         {
             var options = CurrentDisplay();
             if (!writable || !options.FocusMode)
@@ -207,7 +215,7 @@ namespace QuotaDesk
             work.Enable(true, DateTime.UtcNow);
             var choices = options.Order.Where(id => !options.Hidden.Contains(id)).SelectMany(id => cards[id].Dials)
                 .Select(d => Live(d.Ring.Target)).Where(s => s != null).ToList();
-            using (var dialog = new WorkForm(choices, preferred, work))
+            using (var dialog = new WorkForm(choices, preferred, work, target))
             {
                 var result = dialog.ShowDialog(this);
                 if (result == DialogResult.Abort)
@@ -215,8 +223,9 @@ namespace QuotaDesk
                 else if (result == DialogResult.OK)
                 {
                     var selected = dialog.Chosen.Select(s => Live(s.Target)).Where(s => s != null && dialog.Chosen.Any(old => old.FileKey == s.FileKey)).ToList();
-                    if (selected.Count != dialog.Chosen.Count || !work.Start(selected, dialog.Minutes, options, DateTime.UtcNow))
+                    if (selected.Count != dialog.Chosen.Count || !work.Start(selected, dialog.Minutes, options, DateTime.UtcNow, dialog.Preset))
                         MessageBox.Show(this, work.Problem ?? "所選額度已更新，請重新選擇。", "開工模式");
+                    else if (work.InitialSummary != null) tray.ShowBalloonTip(3500, "開工時已達提醒門檻", work.InitialSummary, ToolTipIcon.Info);
                 }
             }
 

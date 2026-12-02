@@ -12,6 +12,13 @@ namespace QuotaDesk
     {
         private readonly Dictionary<string, NotifyIcon> icons = new Dictionary<string, NotifyIcon>();
         private readonly NotifyIcon portrait;
+        private readonly Timer frames=new Timer { Interval=180 };
+        private readonly Action openOverview;
+        private Scholar portraitActor;
+        private QuotaMood portraitMood;
+        private TheatreMode portraitMode;
+        private bool portraitTalk;
+        private long eventStart;
         private bool dark;
         private int size;
 
@@ -22,7 +29,18 @@ namespace QuotaDesk
             {
                 icons.Add(id, CreateIcon(menu, reveal));
             }
-            portrait = CreateIcon(menu, reveal);
+            openOverview=reveal;
+            portrait = new NotifyIcon { ContextMenuStrip=menu };
+            portrait.MouseClick+=(s,e)=>{
+                if(e.Button!=MouseButtons.Left)return;
+                if(portraitTalk) portrait.ShowBalloonTip(2200,ScholarArt.Names[(int)portraitActor],ScholarArt.MoodText(portraitMood),ToolTipIcon.Info);
+                else openOverview();
+            };
+            frames.Tick+=(s,e)=>{
+                if(!portrait.Visible || !Ui.AllowsMotion()) {frames.Stop();if(portrait.Visible) ShowPortrait(portraitActor,portraitMood,true);return;}
+                if(portraitMode!=TheatreMode.Continuous && (DateTime.UtcNow.Ticks-eventStart)/TimeSpan.TicksPerMillisecond>=TheatreCue.DurationMs)frames.Stop();
+                ShowPortrait(portraitActor,portraitMood,true);
+            };
             RefreshAppearance();
         }
 
@@ -42,7 +60,7 @@ namespace QuotaDesk
             foreach (var icon in icons.Values) icon.Tag = null;
         }
 
-        internal void Present(IEnumerable<GlanceReading> readings, Scholar? character = null)
+        internal void Present(IEnumerable<GlanceReading> readings, Scholar? character = null, TheatreMode mode=TheatreMode.Animated, bool talk=true)
         {
             var selected = new HashSet<string>();
             var moods = character.HasValue ? new HashSet<QuotaMood>() : null;
@@ -66,19 +84,33 @@ namespace QuotaDesk
                 if (!icon.Visible) icon.Visible = true;
             }
             foreach (var item in icons) if (!selected.Contains(item.Key)) Hide(item.Value);
-            if (character.HasValue) ShowPortrait(character.Value, GlanceReading.CombinedMood(moods));
-            else Hide(portrait);
+            portraitTalk=talk;portraitMode=mode;
+            if(character.HasValue && mode!=TheatreMode.Off)
+            {
+                var mood=GlanceReading.CombinedMood(moods);
+                bool changed=portrait.Visible && (portraitActor!=character.Value || portraitMood!=mood);
+                if(changed) eventStart=DateTime.UtcNow.Ticks;
+                portraitActor=character.Value;portraitMood=mood;
+                frames.Enabled=Ui.AllowsMotion() && (mode==TheatreMode.Continuous || mode==TheatreMode.Animated && changed);
+                ShowPortrait(portraitActor,portraitMood);
+            }
+            else {frames.Stop();Hide(portrait);}
         }
 
-        private void ShowPortrait(Scholar character, QuotaMood mood)
+        private void ShowPortrait(Scholar character, QuotaMood mood,bool redraw=false)
         {
             string description = ScholarArt.Names[(int)character] + " · " + ScholarArt.MoodText(mood);
-            if (portrait.Icon == null || portrait.Text != description || portrait.Icon.Width != size)
+            if (redraw || portrait.Icon == null || portrait.Text != description || portrait.Icon.Width != size)
             {
                 using (var bitmap = new Bitmap(size, size, PixelFormat.Format32bppArgb))
                 {
                     using (var g = Graphics.FromImage(bitmap))
-                        ScholarArt.Draw(g, new Rectangle(0, 0, size, size), character, mood, -1, true);
+                    {
+                        float t=(float)((DateTime.UtcNow.Ticks-eventStart)/(double)TimeSpan.TicksPerMillisecond/TheatreCue.DurationMs);
+                        var bounds=new Rectangle(0,0,size,size);
+                        if(frames.Enabled && portraitMode==TheatreMode.Continuous && t>=1)ScholarArt.DrawIdle(g,bounds,character,mood,true);
+                        else ScholarArt.Draw(g,bounds,character,mood,frames.Enabled && t<1?t:-1,true);
+                    }
                     var old = portrait.Icon;
                     portrait.Icon = ToIcon(bitmap);
                     if (old != null) old.Dispose();
@@ -96,7 +128,7 @@ namespace QuotaDesk
             icon.Tag = null;
         }
 
-        internal void Hide() { foreach (var icon in icons.Values) Hide(icon); Hide(portrait); }
+        internal void Hide() { frames.Stop(); foreach (var icon in icons.Values) Hide(icon); Hide(portrait); }
 
         private static Icon MakeIcon(GlanceReading reading, int size, bool dark)
         {
@@ -137,7 +169,7 @@ namespace QuotaDesk
 
         public void Dispose()
         {
-            Hide();
+            Hide(); frames.Dispose();
             foreach (var icon in icons.Values) icon.Dispose();
             icons.Clear();
             portrait.Dispose();

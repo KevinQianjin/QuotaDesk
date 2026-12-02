@@ -26,7 +26,7 @@ namespace QuotaDesk
 
         public DisplayForm(DisplayOptions current) : this(current, false) { }
 
-        public DisplayForm(DisplayOptions current, bool showFloating, IEnumerable<QuotaTarget> quotas = null, QuotaTarget quotaTarget = null)
+        public DisplayForm(DisplayOptions current, bool showFloating, IEnumerable<QuotaTarget> quotas = null, QuotaTarget quotaTarget = null, Action workbench = null)
         {
             Ui.ConfigureForm(this, "顯示設定", DesignSize, manualScale: true);
             StartPosition = FormStartPosition.CenterParent; MinimizeBox = false; MaximizeBox = true; ShowInTaskbar = false;
@@ -43,7 +43,7 @@ namespace QuotaDesk
                 BackColor = Ui.Card,
                 Padding = Padding.Empty
             };
-            var tools = new QuotaToolsSettings(current);
+            var tools = new QuotaToolsSettings(current, workbench);
             toolsTab.Controls.Add(tools);
             tabs.TabPages.AddRange(new[] { layoutTab, themeTab, floatTab, theatreTab, toolsTab });
             shell = new SettingsShell(tabs);
@@ -123,6 +123,7 @@ namespace QuotaDesk
             fonts.SelectedIndexChanged += (s,e) => { sample.Face = (InterfaceTypeface)fonts.SelectedItem; appearance.PerformLayout(); };
             look.Controls.Add(sample, 0, 2); look.SetColumnSpan(sample, 3);
             var motion = new SettingsSwitch { Name = "Motion", Text = "額度變動動畫", Checked = current.MotionEnabled };
+            motion.CheckedChanged += (s,e) => sample.Audition(motion.Checked);
             look.Controls.Add(motion, 0, 3); look.SetColumnSpan(motion, 3);
             var thresholdTitle = Ui.Label("額度門檻", Ui.Title, Ui.Ink);
             limits.Controls.Add(thresholdTitle, 0, 0); limits.SetColumnSpan(thresholdTitle, 3);

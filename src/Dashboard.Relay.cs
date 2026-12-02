@@ -1,0 +1,54 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Windows.Forms;
+
+namespace QuotaDesk
+{
+    internal sealed partial class Dashboard
+    {
+        private RelayController relay;
+        private readonly Timer relayTimer=new Timer { Interval=6500 };
+        private RelayWorkbench workbench;
+        private bool relayBalloon;
+
+        private DateTime? ConfirmedEmpty(string service)
+        {
+            ManualSnapshot sample;
+            if(service==Services.Codex && (journal!=null || data.CodexAccountReport)) sample=data.CodexSample;
+            else if(service==Services.Antigravity && agConnection!=null) sample=agSample;
+            else return null;
+            return sample!=null && sample.Rows!=null && sample.Rows.Any(r=>r.Unit=="%" && r.Amount==0 && !(r.ResetUtc<=DateTime.UtcNow))
+                ? (DateTime?)sample.RecordedUtc:null;
+        }
+        private void LoadRelay()
+        {
+            if(relay!=null || !writable)return;
+            relay=new RelayController(store.Sidecar("workspace"),s=>s==Services.Kimi?kimi.Vault.Read():deep.Vault.Read(),
+                ()=>CodexAccountUsage.FindCli(data.CodexCliPath),
+                ()=>string.IsNullOrEmpty(data.CodexFolder)?null:Path.GetDirectoryName(data.CodexFolder),ConfirmedEmpty);
+            relay.Store.Balance(Services.Kimi,data.Kimi); relay.Store.Balance(Services.DeepSeek,data.DeepSeek);
+            relay.Notice+=message=>{
+                if(closing || IsDisposed || !IsHandleCreated)return;
+                BeginInvoke((Action)(()=>{ if(!closing) { relayBalloon=true;tray.ShowBalloonTip(4200,"目前工作",message,ToolTipIcon.Info); } }));
+            };
+            relayTimer.Tick+=(s,e)=>{ if(!closing && relay!=null)relay.Tick(); };
+            relayTimer.Start();
+        }
+        private void OpenRelay()
+        {
+            if(!writable || closing)return;
+            try
+            {
+                LoadRelay();
+                var settings=Application.OpenForms.OfType<DisplayForm>().FirstOrDefault(f=>f.Visible);
+                if(settings!=null) { using(var dialog=new RelayWorkbench(relay)) dialog.ShowDialog(settings); return; }
+                if(workbench==null || workbench.IsDisposed) workbench=new RelayWorkbench(relay);
+                if(!workbench.Visible) workbench.Show(this);
+                if(workbench.WindowState==FormWindowState.Minimized)workbench.WindowState=FormWindowState.Normal;
+                workbench.Activate();
+            }
+            catch(Exception ex) { MessageBox.Show(this,ex.Message,"目前工作"); }
+        }
+    }
+}

@@ -26,7 +26,7 @@ namespace QuotaDesk
         private readonly OverviewLabel title = new OverviewLabel("剩餘額度", TextRole.Large, Color.White), footer;
         private readonly OverviewLabel summary = new OverviewLabel("", TextRole.Small, Ui.HeaderSub) { Name = "OverviewSummary" };
         private readonly OverviewLabel empty = new OverviewLabel("目前沒有顯示卡片。可在「顯示設定」選擇服務。", TextRole.Body, Ui.Muted, true, true);
-        private readonly Button refresh, settings;
+        private readonly Button refresh, settings, workButton;
         private readonly PictureBox icon;
         private Dictionary<QuotaTarget, TheatreCue> cues = new Dictionary<QuotaTarget, TheatreCue>();
         private readonly List<QuotaRing> playing = new List<QuotaRing>();
@@ -42,8 +42,9 @@ namespace QuotaDesk
             return visibleIds == null ? new List<GlanceReading>() : visibleIds.Select(id => cards[id].Glance(now)).ToList();
         }
 
-        public OverviewPanel(Icon appIcon, Button refresh, Button settings, OverviewLabel footer, Dictionary<string, ServiceCard> cards)
+        public OverviewPanel(Icon appIcon, Button refresh, Button settings, OverviewLabel footer, Dictionary<string, ServiceCard> cards, Button workButton = null)
         {
+            this.workButton=workButton;
             this.refresh = refresh; this.settings = settings; this.footer = footer; this.cards = cards;
             Dock = DockStyle.Fill; DoubleBuffered = true; BackColor = Ui.Page;
             foreach (var button in new[] { refresh, settings }) { button.AutoSize = false; button.Margin = button.Padding = Padding.Empty; }
@@ -53,6 +54,7 @@ namespace QuotaDesk
             theatreTimer.Tick += (s,e) => AdvanceTheatre();
             masthead.Controls.AddRange(new Control[] { icon, title, summary, settings, refresh });
             Controls.AddRange(new Control[] { masthead, footer, empty, hidden });
+            if(workButton!=null) { workButton.AutoSize=false; workButton.Padding=Padding.Empty; Controls.Add(workButton); }
             foreach (var card in cards.Values) { hidden.Controls.Add(card); card.ContentChanged += Reflow; }
             ready = true;
         }
@@ -120,7 +122,7 @@ namespace QuotaDesk
         private void Greet(QuotaRing ring)
         {
             if (display.Theatre == TheatreMode.Off || ring.Actor == null) return;
-            ring.Actor.Greet(ring.Character, display.Theatre == TheatreMode.Animated && Ui.AllowsMotion());
+            ring.Actor.Greet(ring.Character, display.Theatre >= TheatreMode.Animated && Ui.AllowsMotion());
             ring.UpdateReply(); ring.Invalidate();
             if (!playing.Contains(ring)) playing.Add(ring);
             ScheduleTheatre();
@@ -139,7 +141,7 @@ namespace QuotaDesk
             if (!Visible || (FindForm() != null && FindForm().WindowState == FormWindowState.Minimized))
             { ResetTheatre(); return; }
             bool systemMotion = Ui.AllowsMotion();
-            bool motion = display.Theatre == TheatreMode.Animated && systemMotion;
+            bool motion = display.Theatre >= TheatreMode.Animated && systemMotion;
             for (int i = playing.Count-1; i >= 0; i--)
             {
                 var ring = playing[i];
@@ -170,7 +172,7 @@ namespace QuotaDesk
             }
             var form = FindForm();
             bool onScreen = Visible && Enabled && IsHandleCreated && (form == null || form.WindowState != FormWindowState.Minimized);
-            bool systemMotion = onScreen && Ui.AllowsMotion(), motion = display.Theatre == TheatreMode.Animated && systemMotion;
+            bool systemMotion = onScreen && Ui.AllowsMotion(), motion = display.Theatre >= TheatreMode.Animated && systemMotion;
             var current = new Dictionary<QuotaTarget, TheatreCue>();
             playing.Clear();
             foreach (string id in visibleIds)
@@ -194,6 +196,7 @@ namespace QuotaDesk
                     bool duet = display.Duets && onScreen && dial.Unit == "%" && card.SourceScope != null && card.SourceScope != "manual";
                     cue.Observe(TheatreCue.Classify(display, dial.Unit, dial.Amount, dial.ResetUtc <= now, false),
                         dial.ResetUtc, card.ReportTime, now, motion, duet && dial.Amount > 0, systemMotion && display.Theatre != TheatreMode.Still && display.MotionEnabled);
+                    cue.Idle = motion && display.Theatre == TheatreMode.Continuous;
                     current.Add(target, cue);
                     ring.SetActor(display.CharacterForQuota(target), solo ? cue : null, solo ? (Action<QuotaRing>)Greet : null);
                     ring.SetDuet(duet ? cue : null, display.FirstActor, display.SecondActor);
@@ -293,7 +296,9 @@ namespace QuotaDesk
                 summary.Place(fonts, new Rectangle(titleX, titleY + titleH, titleWidth, Math.Max(0, mastHeight - 2 * titleY - titleH)), 12 * s);
                 settings.SetBounds(buttonX, (mastHeight - bh) / 2, bw, bh); refresh.SetBounds(width - px - bw, (mastHeight - bh) / 2, bw, bh);
                 settings.Font = refresh.Font = fonts.At(Ui.Bold, 14 * s);
-                footer.Place(fonts, new Rectangle(margin, h - foot, width, foot), 12 * s);
+                int workWidth=workButton==null?0:(int)(90*s);
+                footer.Place(fonts, new Rectangle(margin, h - foot, width-workWidth, foot), 12 * s);
+                if(workButton!=null) { workButton.SetBounds(w-margin-workWidth,h-foot,workWidth,foot-1);workButton.Font=fonts.At(Ui.Bold,12*s); }
                 if (count == 0) { empty.Place(fonts, new Rectangle(margin, head, width, Math.Max(1,h-head-foot)), 16 * s); return; }
 
                 int groupTitle = (int)Math.Ceiling(33 * s), groupPad = groupTitle + (int)Math.Ceiling(5 * s) + 1;

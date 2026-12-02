@@ -77,7 +77,7 @@ namespace QuotaDesk
             Invalidate();
             if (IsHandleCreated) AccessibilityNotifyClients(AccessibleEvents.DescriptionChange, -1);
         }
-        private void Greet()
+        internal void Greet()
         {
             if (greet != null && Actor != null && Enabled && Visible) greet(this);
         }
@@ -266,6 +266,7 @@ namespace QuotaDesk
                 float reply = Actor.ReplyProgress;
                 if (reply >= 0)
                     ScholarArt.DrawReply(g, actorArea, ClientSize, Font, Character, Actor.ReplyIndex, reply, Actor.ReplyMoves, compact);
+                else if (Actor.Idle && Actor.Progress < 0) ScholarArt.DrawIdle(g, actorArea, Character, Actor.Mood, compact);
                 else ScholarArt.Draw(g, actorArea, Character, Actor.Mood, Actor.Progress, compact);
                 if (Focused && ShowFocusCues) ControlPaint.DrawFocusRectangle(g, Rectangle.Round(actorArea), Ui.Ink, Ui.Card);
             }

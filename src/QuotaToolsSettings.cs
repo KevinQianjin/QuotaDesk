@@ -7,7 +7,7 @@ namespace QuotaDesk
     {
         private readonly CheckBox ask, diagnostics, replay, focus, duet;
         private readonly ComboBox first, second;
-        internal QuotaToolsSettings(DisplayOptions options)
+        internal QuotaToolsSettings(DisplayOptions options, Action workbench=null)
         {
             Dock = DockStyle.Fill;
             var grid = Ui.Table(2, 7);
@@ -20,7 +20,8 @@ namespace QuotaDesk
             replay = Switch(grid, 2, "Replay", "額度回放", options.CanReplay, "在本機記錄最近七天。點額度數字即可回看。");
             focus = Switch(grid, 3, "FocusMode", "開工模式", options.FocusMode, "在卡片選單選擇工作時長和要放進浮窗的額度。");
             duet = Switch(grid, 4, "Duets", "雙人劇場", options.Duets, "收到新週期的可用額度後，讓兩位人物合演。");
-            grid.Controls.Add(Ui.Label("合演搭檔", Ui.Body, Ui.Ink), 0, 5);
+            var partner = Ui.Label("合演搭檔", Ui.Body, Ui.Ink);
+            grid.Controls.Add(partner, 0, 5);
             var actors = Ui.Table(2, 1);
             Ui.Col(actors, -50);
             Ui.Col(actors, -50);
@@ -30,8 +31,14 @@ namespace QuotaDesk
             second = Actor(actors, 1, "第二位搭檔", options.SecondActor);
             first.SelectedIndexChanged += (s, e) => Separate(first, second);
             second.SelectedIndexChanged += (s, e) => Separate(second, first);
-            actors.Enabled = duet.Checked;
-            duet.CheckedChanged += (s, e) => actors.Enabled = duet.Checked;
+            Action update = () => { actors.Enabled = actors.Visible = partner.Visible = duet.Checked; };
+            duet.CheckedChanged += (s, e) => update();
+            update();
+            if(workbench!=null)
+            {
+                var open=Ui.Button("工作交接與 API 設定…",false,(s,e)=>{ var form=FindForm(); if(form!=null) form.BeginInvoke(workbench); });
+                open.Dock=DockStyle.Top; grid.Controls.Add(open,1,6);
+            }
             Controls.Add(grid);
         }
 
@@ -67,7 +74,13 @@ namespace QuotaDesk
                 Font = Ui.Bold
             };
             grid.Controls.Add(check, 0, row);
-            grid.Controls.Add(Ui.Label(detail, Ui.Small, Ui.Muted), 1, row);
+            var description = Ui.Label(detail, Ui.Small, Ui.Muted);
+            description.Cursor = Cursors.Hand;
+            description.Margin = Padding.Empty;
+            description.Click += (s, e) => { check.Focus(); check.Checked = !check.Checked; };
+            description.MouseEnter += (s, e) => { check.SetHover(true); description.BackColor = Ui.Pale; };
+            description.MouseLeave += (s, e) => { check.SetHover(false); description.BackColor = Ui.Card; };
+            grid.Controls.Add(description, 1, row);
             return check;
         }
 

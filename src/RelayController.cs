@@ -1,0 +1,216 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace QuotaDesk
+{
+    internal sealed class RelayController : IDisposable
+    {
+        internal readonly RelayStore Store;
+        internal readonly RelayApi Api;
+        internal readonly RelayRunner Runner;
+        private readonly Func<string> cli, profile;
+        private readonly Func<string,DateTime?> depleted;
+        private readonly CancellationTokenSource life=new CancellationTokenSource();
+        private readonly Dictionary<string,CancellationTokenSource> busy=new Dictionary<string,CancellationTokenSource>();
+        private readonly Dictionary<string,long> lastScan=new Dictionary<string,long>();
+        private readonly Dictionary<string,string> stamps=new Dictionary<string,string>();
+        private RelayGateway gateway;
+        private FileSystemWatcher conversations;
+        private string watchedHome;
+        private long generation=1, lastClean;
+        internal event Action<string> Notice;
+        internal string GatewayProblem;
+        internal string Address { get { return gateway==null?"未啟用":"http://127.0.0.1:"+gateway.Port+"/v1"; } }
+        internal RelayController(string home,Func<string,Connection> keys,Func<string> cli,Func<string> profile,Func<string,DateTime?> depleted,System.Net.Http.HttpMessageHandler transport=null)
+        {
+            Store=new RelayStore(home); Api=new RelayApi(Store,keys,transport); Runner=new RelayRunner(Store,Api);
+            this.cli=cli;this.profile=profile;this.depleted=depleted;
+            foreach(var project in Store.Projects().Where(p=>!p.Closed)) Runner.Restore(project);
+            Configure();
+        }
+        internal void Configure()
+        {
+            if(life.IsCancellationRequested) return;
+            var projects=Store.Projects().Where(p=>!p.Closed).ToList();
+            bool need=projects.Any(p=>p.AllowGateway && p.Paid);
+            if(gateway!=null && (!need || gateway.Port!=Store.Index.Port)) { gateway.Dispose();gateway=null; }
+            GatewayProblem=null;
+            if(need && gateway==null) try { gateway=new RelayGateway(Store,Api,Store.Index.Port); }
+                catch(Exception ex) { GatewayProblem="本機入口未開啟 · "+ex.Message; }
+            string path=null;
+            if(projects.Any(p=>p.Watch && p.OriginalProvider==Services.Codex))
+            {
+                string root=profile();
+                path=string.IsNullOrEmpty(root)?CodexUsage.DefaultFolder():Path.Combine(root,"sessions");
+                if(!Directory.Exists(path)) path=null;
+            }
+            if(path!=watchedHome)
+            {
+                if(conversations!=null) { conversations.Dispose();conversations=null; }
+                watchedHome=null;
+                if(path!=null)
+                {
+                    conversations=new FileSystemWatcher(path,"*.jsonl") { IncludeSubdirectories=true,NotifyFilter=NotifyFilters.LastWrite|NotifyFilters.FileName };
+                    conversations.Changed+=(s,e)=>Interlocked.Increment(ref generation);
+                    conversations.Created+=(s,e)=>Interlocked.Increment(ref generation);
+                    conversations.Error+=(s,e)=>Interlocked.Increment(ref generation);
+                    conversations.EnableRaisingEvents=true;watchedHome=path;
+                }
+            }
+        }
+        internal bool Busy(string id) { lock(busy) return busy.ContainsKey(id); }
+        internal void Cancel(string id) { lock(busy) { CancellationTokenSource c;if(busy.TryGetValue(id,out c)) c.Cancel(); } }
+        private CancellationTokenSource Enter(string id)
+        {
+            lock(busy)
+            {
+                if(busy.ContainsKey(id)) throw new RelayRefused("工作正在處理，請稍候。");
+                return busy[id]=CancellationTokenSource.CreateLinkedTokenSource(life.Token);
+            }
+        }
+        private void Leave(string id,CancellationTokenSource c) { lock(busy) busy.Remove(id); c.Dispose(); }
+        internal static void Snapshot(RelayProject p,RelayStore store)
+        {
+            var versions=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
+            foreach(var file in p.Files)
+            {
+                string f=RelayFiles.At(p.Root,file);
+                if(File.Exists(f) && new FileInfo(f).Length>32*1024*1024) throw new IOException("單一工作檔超過 32 MB。");
+                versions[file]=RelayFiles.Digest(f);
+                if(p.DiffOnly) RelayFiles.BaseText(store,p,file,RelayFiles.Content(f));
+            }
+            p.FileVersions=versions;
+        }
+        internal List<RelayThread> Find(string folder)
+        {
+            using(var rpc=new RelayCodex(cli(),profile(),life.Token)) return rpc.Find(folder);
+        }
+        internal RelayThread Read(string id)
+        {
+            using(var rpc=new RelayCodex(cli(),profile(),life.Token)) return rpc.Read(id);
+        }
+        private static void TakeThread(RelayProject p,RelayThread t)
+        {
+            if(!RelayCodex.SameDir(t.Directory,p.Root)) throw new RelayRefused("實際工作目錄不同，請先選擇 "+t.Directory);
+            p.Thread=t.Id;p.SourceStatus=t.Status;p.SourceStopped=t.Terminal;p.ThreadMarker=t.Marker;
+            p.Context=t.History;
+        }
+        internal void Link(RelayProject p,RelayThread t)
+        {
+            TakeThread(p,t);p.OriginalProvider=Services.Codex;p.SourceCheckpoint=null;p.Updated=DateTime.UtcNow.Ticks;
+            Snapshot(p,Store);Store.Put(p);Configure();
+        }
+        internal async Task Start(string id,string reviewedPacket,bool userStopped)
+        {
+            var c=Enter(id);
+            try
+            {
+                var p=Store.Get(id).Copy();
+                if(!string.IsNullOrWhiteSpace(p.Thread) && p.OriginalProvider==Services.Codex)
+                {
+                    var t=await Task.Run(()=>Read(p.Thread),c.Token); TakeThread(p,t);
+                }
+                else p.SourceStopped=userStopped;
+                Snapshot(p,Store);
+                string packet=RelayFiles.Packet(p,Store);
+                if(reviewedPacket!=null && reviewedPacket!=packet) throw new RelayRefused("交接內容已變更，請重新預覽。");
+                string checkpoint=!string.IsNullOrEmpty(p.Thread)?p.Thread+"/"+p.ThreadMarker:
+                    !string.IsNullOrEmpty(p.SourceCheckpoint)?"agy/"+p.SourceCheckpoint:"manual/"+Guid.NewGuid().ToString("N");
+                await Runner.Run(p,packet,checkpoint,c.Token);
+                Signal(p.Progress);
+            }
+            finally { Leave(id,c); }
+        }
+        private void Signal(string value) { var signal=Notice;if(signal!=null && !life.IsCancellationRequested) signal(value); }
+        internal void Tick()
+        {
+            if(life.IsCancellationRequested) return;
+            var now=DateTime.UtcNow;
+            foreach (string message in Store.TakeNotices()) Signal(message);
+            if(now.Ticks-Interlocked.Read(ref lastClean)>TimeSpan.FromHours(6).Ticks)
+            { Interlocked.Exchange(ref lastClean,now.Ticks); try { Store.Clean(); } catch(IOException) { } }
+            long gen=Interlocked.Read(ref generation);
+            foreach(var p in Store.Projects().Where(v=>v.Watch && !v.Closed))
+            {
+                if(Busy(p.Id)) continue;
+                string stamp=(p.OriginalProvider==Services.Codex?gen:0)+"|"+string.Join("|",p.Files.Select(f=>{
+                    try { var info=new FileInfo(RelayFiles.At(p.Root,f));return info.Exists?info.LastWriteTimeUtc.Ticks+"/"+info.Length:"-"; }
+                    catch(Exception) {return "?";}
+                }));
+                string old;long last;
+                if(stamps.TryGetValue(p.Id,out old) && old==stamp && lastScan.TryGetValue(p.Id,out last) &&
+                    now.Ticks-last<TimeSpan.FromMinutes(2).Ticks && !p.Progress.StartsWith("等待可用記憶體",StringComparison.Ordinal)) continue;
+                stamps[p.Id]=stamp;lastScan[p.Id]=now.Ticks;
+                Observe(p);
+            }
+        }
+        private async void Observe(RelayProject p)
+        {
+            CancellationTokenSource c;
+            try { c=Enter(p.Id); } catch(RelayRefused) { return; }
+            try
+            {
+                await Task.Run(async ()=>{
+                    string before=RelayJson.Encode(p);
+                    var previous=p.FileVersions;
+                    Snapshot(p,Store);
+                    if(p.OriginalProvider==Services.Antigravity && p.SourceStopped &&
+                        (previous.Count!=p.FileVersions.Count || p.FileVersions.Any(v=>!previous.ContainsKey(v.Key) || previous[v.Key]!=v.Value)))
+                    { p.SourceStopped=false;p.SourceCheckpoint=null;p.Progress="工作檔已變更，等待這次停筆。"; }
+                    RelayThread thread=null;
+                    if(p.OriginalProvider==Services.Codex)
+                    {
+                        using(var server=new RelayCodex(cli(),profile(),c.Token))
+                        {
+                            if(string.IsNullOrEmpty(p.Thread))
+                            {
+                                var found=server.Find(p.Root,true);
+                                if(found.Count==1) p.Thread=found[0].Id;
+                                else p.Progress=found.Count>1?"此目錄有多個對話，請在工作台選定一次。":"等待此目錄的 Codex 對話。";
+                            }
+                            if(!string.IsNullOrEmpty(p.Thread)) { thread=server.Read(p.Thread);TakeThread(p,thread); }
+                        }
+                    }
+                    c.Token.ThrowIfCancellationRequested();
+                    DateTime? exhausted=depleted(p.OriginalProvider);
+                    bool reported=exhausted.HasValue && exhausted.Value>=DateTime.UtcNow.AddMinutes(-3) && exhausted.Value<=DateTime.UtcNow.AddSeconds(5);
+                    // A terminal turn is proof of a checkpoint. An unrelated account-wide zero alone is not a reason to send files.
+                    bool trigger=thread!=null && thread.Terminal && thread.UpdatedSeconds>=DateTimeOffset.UtcNow.AddMinutes(-5).ToUnixTimeSeconds() && thread.UpdatedSeconds<=DateTimeOffset.UtcNow.AddSeconds(5).ToUnixTimeSeconds() && (thread.Exhausted || reported);
+                    if(p.OriginalProvider==Services.Antigravity) trigger=reported && p.SourceStopped && !string.IsNullOrEmpty(p.SourceCheckpoint);
+                    string key=thread!=null?p.Thread+"/"+thread.Marker:"agy/"+p.SourceCheckpoint;
+                    if(before!=RelayJson.Encode(p)) { p.Updated=DateTime.UtcNow.Ticks;Store.Progress(p); }
+                    if(!trigger || !p.Paid || !p.Auto || p.Draft!=null || p.LastRunKey==key) return;
+                    if(RelayRunner.LowMemory()) { Runner.Record(p,"等待可用記憶體，已保存進度。");return; }
+                    await Runner.Run(p,RelayFiles.Packet(p,Store),key,c.Token).ConfigureAwait(false);
+                    Signal(p.Progress);
+                },c.Token);
+            }
+            catch(Exception ex)
+            {
+                if(!c.IsCancellationRequested)
+                {
+                    var latest=Store.Get(p.Id);
+                    string message=RelayJson.Short(ex.Message,380);
+                    if(latest!=null && latest.Progress!=message) { try { Runner.Record(latest,message); } catch(IOException) {} Signal(message); }
+                }
+            }
+            finally { Leave(p.Id,c); }
+        }
+        internal string Key(RelayProject p,string label)
+        {
+            if(string.IsNullOrWhiteSpace(label) || p.Tokens.Values.Contains(label.Trim())) throw new RelayRefused("請使用不同的腳本名稱。");
+            string token=RelayJson.Token(); p.Tokens.Add(RelayJson.Hash(Encoding.UTF8.GetBytes(token)),label.Trim());
+            Store.Put(p);return token;
+        }
+        public void Dispose()
+        {
+            life.Cancel();if(conversations!=null) conversations.Dispose(); if(gateway!=null) gateway.Dispose();
+            Api.Dispose();
+        }
+    }
+}
