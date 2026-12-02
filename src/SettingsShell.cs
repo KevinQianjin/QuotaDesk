@@ -131,7 +131,7 @@ namespace QuotaDesk
             float scale = 1;
             if (IsHandleCreated)
                 using (var g = CreateGraphics())
-                    scale = g.DpiX / 96f;
+                    scale = SettingsLayout.ScaleFor(this, g);
             Func<int, int> px = n => (int)Math.Round(n * scale);
             bool wide = Width >= px(706);
             int gap = px(12), brandLeft = px(48);
@@ -162,7 +162,7 @@ namespace QuotaDesk
             card.SetBounds(rightStart, top, Math.Max(1, Width - rightStart), Math.Max(1, Height - top));
             bool shortPage = card.Height < px(379);
             int inset = px(shortPage ? 12 : 19);
-            heading.Font = shortPage ? Ui.Title : Ui.Heading;
+            heading.Font = SettingsLayout.FontFor(this, shortPage ? Ui.Title : Ui.Heading);
             int headerHeight = Math.Max(heading.Font.Height + px(2), px(shortPage ? 30 : 46));
             heading.SetBounds(inset, px(shortPage ? 3 : 6), card.Width - 2 * inset, headerHeight);
             int bodyTop = headerHeight + px(shortPage ? 5 : 11);
@@ -226,7 +226,7 @@ namespace QuotaDesk
             var g = e.Graphics;
             g.Clear(BackColor);
             g.SmoothingMode = SmoothingMode.AntiAlias;
-            float scale = g.DpiX / 96f;
+            float scale = SettingsLayout.ScaleFor(this, g);
             Color ink = Checked ? Ui.ColorPair(0x3C4079, 0xE0E2FF) : Ui.Muted;
             Color fill = Checked ? Ui.ColorPair(0xE3E6F8, 0x353E5C) : hover ? Ui.Line : BackColor;
             if (SystemInformation.HighContrast)

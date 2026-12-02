@@ -17,7 +17,7 @@ namespace QuotaDesk
                 using (var fill = new SolidBrush(Ui.Pale))
                     e.Graphics.FillRectangle(fill, e.Bounds);
                 var rect = Rectangle.Inflate(e.Bounds, -6, 0);
-                TextRenderer.DrawText(e.Graphics, e.Header.Text, Ui.Small, rect, Ui.Muted,
+                TextRenderer.DrawText(e.Graphics, e.Header.Text, SettingsLayout.FontFor(list, Ui.Small), rect, Ui.Muted,
                     TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding);
             };
             list.DrawSubItem += (s, e) => DrawCell(list, e);
@@ -42,12 +42,12 @@ namespace QuotaDesk
                 g.FillRectangle(plain, b);
             if (e.Item.Selected)
             {
-                using (var path = Ui.Rounded(new RectangleF(0, b.Y + 1, list.ClientSize.Width - 1, b.Height - 2), 7 * g.DpiX / 96f))
+                using (var path = Ui.Rounded(new RectangleF(0, b.Y + 1, list.ClientSize.Width - 1, b.Height - 2), 7 * SettingsLayout.ScaleFor(list, g)))
                 using (var fill = new SolidBrush(Ui.ColorPair(0xE9ECF9, 0x35405B)))
                     g.FillPath(fill, path);
             }
 
-            float scale = g.DpiX / 96f;
+            float scale = SettingsLayout.ScaleFor(list, g);
             int inset = (int)Math.Round(6 * scale);
             if (e.ColumnIndex == 0)
             {
@@ -80,7 +80,7 @@ namespace QuotaDesk
             }
 
             var text = new Rectangle(b.Left + inset, b.Top, Math.Max(1, b.Width - inset - 3), b.Height);
-            TextRenderer.DrawText(g, e.SubItem.Text, e.ColumnIndex == 0 ? Ui.Body : Ui.Small, text, e.ColumnIndex == 0 ? Ui.Ink : Ui.Muted,
+            TextRenderer.DrawText(g, e.SubItem.Text, SettingsLayout.FontFor(list, e.ColumnIndex == 0 ? Ui.Body : Ui.Small), text, e.ColumnIndex == 0 ? Ui.Ink : Ui.Muted,
                 TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis);
             if (e.Item.Focused && list.Focused && e.ColumnIndex == 0)
                 ControlPaint.DrawFocusRectangle(g, Rectangle.Inflate(b, -1, -2), Ui.Ink, Ui.Pale);

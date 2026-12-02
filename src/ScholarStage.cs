@@ -13,13 +13,15 @@ namespace QuotaDesk
         private readonly ToolTip tip = new ToolTip();
         private readonly OverviewFonts fonts = new OverviewFonts();
         private bool initialized;
+        private readonly bool compact;
         internal Scholar Character { get; private set; }
         internal QuotaMood Mood { get; private set; }
         internal bool Playing { get { return timer.Enabled; } }
 
-        internal ScholarStage()
+        internal ScholarStage(bool compact = false)
         {
-            Name = "TheatrePreview"; TabStop = false;
+            this.compact = compact;
+            Name = compact ? "FloatingCharacter" : "TheatrePreview"; TabStop = false;
             AccessibleRole = AccessibleRole.Graphic; BackColor = Ui.Card;
             SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer |
                 ControlStyles.ResizeRedraw, true);
@@ -58,6 +60,12 @@ namespace QuotaDesk
         {
             if (Width < 3 || Height < 3) return;
             var g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
+            if (compact)
+            {
+                float frame = Playing ? Math.Min(1f, (float)elapsed.Elapsed.TotalMilliseconds / TheatreCue.DurationMs) : -1;
+                ScholarArt.Draw(g, ClientRectangle, Character, Mood, frame, true);
+                return;
+            }
             Color accent = Mood == QuotaMood.Low ? Color.FromArgb(255, 194, 137) :
                 Mood == QuotaMood.High ? Color.FromArgb(158, 232, 195) :
                 Mood == QuotaMood.Waiting ? Color.FromArgb(234, 205, 153) : Color.FromArgb(183, 203, 250);

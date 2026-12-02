@@ -35,7 +35,7 @@ namespace QuotaDesk
                 return;
             var g = e.Graphics;
             g.SmoothingMode = SmoothingMode.AntiAlias;
-            float s = Math.Min(g.DpiX / 96f, (Height - 2) / 20f);
+            float s = Math.Min(SettingsLayout.ScaleFor(this, g), (Height - 2) / 20f);
             float w = 32 * s, h = 18 * s, y = (Height - h) / 2;
             Color fill = !Enabled ? Ui.Pale : Checked ? Ui.ColorPair(0x585C99, 0xA9B2F7) : Ui.ColorPair(0xD9E0E9, 0x465369);
             Color knob = Checked && Ui.Dark ? Ui.ColorPair(0, 0x263251) : Color.White;
@@ -85,7 +85,7 @@ namespace QuotaDesk
         private void UpdateItemHeight()
         {
             using (var g = CreateGraphics())
-                ItemHeight = Math.Max(15, (int)Math.Ceiling(Font.GetHeight(g) + 4 * g.DpiY / 96f));
+                ItemHeight = Math.Max(15, (int)Math.Ceiling(Font.GetHeight(g) + 4 * SettingsLayout.ScaleFor(this, g)));
         }
 
         protected override void OnSelectedIndexChanged(EventArgs e)
@@ -118,7 +118,7 @@ namespace QuotaDesk
             g.Clear(Ui.Card);
             if (Width < 4 || Height < 4)
                 return;
-            float s = g.DpiX / 96f;
+            float s = SettingsLayout.ScaleFor(this, g);
             g.SmoothingMode = SmoothingMode.AntiAlias;
             Color ink = Enabled ? Ui.Ink : Ui.Muted;
             Color border = Focused ? Ui.ColorPair(0x6566A4, 0xABB4FF) : Ui.Line;
@@ -180,6 +180,8 @@ namespace QuotaDesk
     internal sealed class SettingsNumberField : Panel
     {
         private readonly NumericUpDown number;
+        internal int EditorHeight { get { return number.PreferredHeight; } }
+
         internal SettingsNumberField(NumericUpDown number)
         {
             this.number = number;
@@ -209,7 +211,7 @@ namespace QuotaDesk
             if (Width < 4 || Height < 4)
                 return;
             e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-            using (var path = Ui.Rounded(new RectangleF(1, 1, Width - 2, Height - 2), 8 * e.Graphics.DpiX / 96f))
+            using (var path = Ui.Rounded(new RectangleF(1, 1, Width - 2, Height - 2), 8 * SettingsLayout.ScaleFor(this, e.Graphics)))
             using (var p = new Pen(ContainsFocus ? Ui.Pine : Ui.Line))
                 e.Graphics.DrawPath(p, path);
         }
@@ -251,15 +253,15 @@ namespace QuotaDesk
                 return;
             var g = e.Graphics;
             g.SmoothingMode = SmoothingMode.AntiAlias;
-            float scale = g.DpiX / 96f;
+            float scale = SettingsLayout.ScaleFor(this, g);
             using (var path = Ui.Rounded(new RectangleF(1, 1, Width - 2, Height - 2), 13 * scale))
             using (var fill = new SolidBrush(Ui.ColorPair(0xF0F2FB, 0x2A324B)))
                 g.FillPath(fill, path);
             int inset = (int)(14 * scale), split = Width * 57 / 100;
             var flags = TextFormatFlags.NoPadding | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter;
-            TextRenderer.DrawText(g, "剩餘額度 · Codex", face.For(TextRole.Title), new Rectangle(inset, 0, Math.Max(1, split - inset), Height),
+            TextRenderer.DrawText(g, "剩餘額度 · Codex", SettingsLayout.FontFor(this, face.For(TextRole.Title)), new Rectangle(inset, 0, Math.Max(1, split - inset), Height),
                 Ui.Ink, flags | TextFormatFlags.EndEllipsis);
-            TextRenderer.DrawText(g, "86.00%", face.For(TextRole.Number), new Rectangle(split, 0, Math.Max(1, Width - split - inset), Height),
+            TextRenderer.DrawText(g, "86.00%", SettingsLayout.FontFor(this, face.For(TextRole.Number)), new Rectangle(split, 0, Math.Max(1, Width - split - inset), Height),
                 Ui.ColorPair(0x494D86, 0xCDD3FF), flags | TextFormatFlags.Right);
         }
     }

@@ -301,6 +301,9 @@ namespace QuotaDesk
                 row.Value = string.Join("  ·  ", available.Select(d => d.Unit + " " + d.ValueText));
                 row.State = insufficient || available.All(d => d.Amount <= 0) ? GlanceState.Empty :
                     available.Any(d => d.IsLow) ? GlanceState.Low : GlanceState.Ready;
+                if (appearance != null)
+                    row.ReportMood = GlanceReading.CombinedMood(available.Select(d =>
+                        TheatreCue.Classify(appearance, d.Unit, d.Amount, false, d.Disabled)));
                 note = row.State == GlanceState.Low ? "餘額偏低" : "可用餘額";
             }
             else
@@ -309,6 +312,8 @@ namespace QuotaDesk
                 var candidates = active.Count == 0 ? available : active;
                 var best = candidates.Where(d => d.Unit == "%").OrderBy(d => d.Amount).FirstOrDefault() ?? candidates[0];
                 row.Value = best.ValueText; note = best.Caption;
+                if (appearance != null)
+                    row.ReportMood = TheatreCue.Classify(appearance, best.Unit, best.Amount, active.Count == 0, best.Disabled);
                 if (active.Count == 0) note += " · 重設待更新";
                 else
                 {

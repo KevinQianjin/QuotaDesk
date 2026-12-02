@@ -8,7 +8,7 @@ namespace QuotaDesk
 {
     internal sealed class FloatingSettings : Panel
     {
-        private readonly ComboBox position, theme;
+        private readonly ComboBox position, theme, character;
         private readonly TrackBar transparency;
         private readonly CheckBox follow;
         private readonly List<CheckBox> services = new List<CheckBox>();
@@ -21,14 +21,23 @@ namespace QuotaDesk
         {
             Dock = DockStyle.Fill; Margin = Padding.Empty; lastPlacement = current.FloatPlacement;
             dashboardServices = new HashSet<string>(current.Order.Except(current.Hidden));
-            var root = Ui.Table(1, 2); Ui.Col(root, -100); Ui.Row(root, 43); Ui.Row(root, -1); Controls.Add(root);
+            var root = Ui.Table(1, 3); Ui.Col(root, -100); Ui.Row(root, 41); Ui.Row(root, 41); Ui.Row(root, -1); Controls.Add(root);
             var selector = Ui.Table(2, 1); Ui.Col(selector, -42); Ui.Col(selector, -58); Ui.Row(selector, -1);
             selector.Controls.Add(Ui.Label("顯示位置", Ui.Bold, Ui.Ink), 0, 0);
             position = Choice("FloatPlacement", "顯示位置", "關閉", "自由浮動", "時鐘旁（放進工作列）", "工作列上方");
             position.SelectedIndex = !current.Floating ? 0 : current.AtClock ? 2 : lastPlacement == DisplayOptions.DockPlacement ? 3 : 1;
             selector.Controls.Add(position, 1, 0); root.Controls.Add(selector, 0, 0);
 
-            var body = new Panel { Dock = DockStyle.Fill, Margin = Padding.Empty }; root.Controls.Add(body, 0, 1);
+            var portraits = Ui.Table(2, 1);
+            Ui.Col(portraits, -42); Ui.Col(portraits, -58); Ui.Row(portraits, -1);
+            portraits.Controls.Add(Ui.Label("懸浮窗人物", Ui.Bold, Ui.Ink), 0, 0);
+            character = Choice("FloatCharacter", "懸浮窗人物", "關閉");
+            character.Items.AddRange(ScholarArt.Names);
+            character.SelectedIndex = current.FloatCharacter.HasValue ? 1 + (int)current.FloatCharacter.Value : 0;
+            portraits.Controls.Add(character, 1, 0);
+            root.Controls.Add(portraits, 0, 1);
+
+            var body = new Panel { Dock = DockStyle.Fill, Margin = Padding.Empty }; root.Controls.Add(body, 0, 2);
             var strip = Ui.Table(2, 6); Ui.Col(strip, -42); Ui.Col(strip, -58);
             foreach (int h in new[] { 38, 26, 33, 26, 46, -1 }) Ui.Row(strip, h);
             body.Controls.Add(strip);
@@ -78,6 +87,7 @@ namespace QuotaDesk
             layout();
             position.SelectedIndexChanged += (s,e) => { layout(); Changed(); };
             follow.CheckedChanged += (s,e) => { SetServices(); Changed(); };
+            character.SelectedIndexChanged += (s,e) => Changed();
             theme.SelectedIndexChanged += (s,e) => Changed();
             transparency.ValueChanged += (s,e) => { value.Text = transparency.Value + "%"; Changed(); };
         }
@@ -116,6 +126,7 @@ namespace QuotaDesk
         {
             options.Floating = position.SelectedIndex != 0; options.FloatPlacement = lastPlacement;
             options.FloatTheme = theme.SelectedIndex == 2 ? "dark" : theme.SelectedIndex == 1 ? "light" : null;
+            options.FloatCharacter = character.SelectedIndex > 0 ? (Scholar?)(character.SelectedIndex - 1) : null;
             options.FloatTransparency = transparency.Value;
             options.ClockServices = follow.Checked ? null : services.Where(c => c.Checked).Select(c => (string)c.Tag).ToList();
         }

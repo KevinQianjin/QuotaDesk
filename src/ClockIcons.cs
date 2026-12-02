@@ -11,6 +11,7 @@ namespace QuotaDesk
     internal sealed class ClockIcons : IDisposable
     {
         private readonly Dictionary<string, NotifyIcon> icons = new Dictionary<string, NotifyIcon>();
+        private readonly NotifyIcon portrait;
         private bool dark;
         private int size;
 
@@ -19,11 +20,17 @@ namespace QuotaDesk
             // Allocate a stable slot per service. A quota update only changes that slot's image and tooltip.
             foreach (string id in Services.DefaultOrder)
             {
-                var icon = new NotifyIcon { ContextMenuStrip = menu };
-                icon.MouseClick += (s,e) => { if (e.Button == MouseButtons.Left) reveal(); };
-                icons.Add(id, icon);
+                icons.Add(id, CreateIcon(menu, reveal));
             }
+            portrait = CreateIcon(menu, reveal);
             RefreshAppearance();
+        }
+
+        private static NotifyIcon CreateIcon(ContextMenuStrip menu, Action reveal)
+        {
+            var icon = new NotifyIcon { ContextMenuStrip = menu };
+            icon.MouseClick += (s, e) => { if (e.Button == MouseButtons.Left) reveal(); };
+            return icon;
         }
 
         internal void RefreshAppearance()
@@ -35,11 +42,13 @@ namespace QuotaDesk
             foreach (var icon in icons.Values) icon.Tag = null;
         }
 
-        internal void Present(IEnumerable<GlanceReading> readings)
+        internal void Present(IEnumerable<GlanceReading> readings, Scholar? character = null)
         {
             var selected = new HashSet<string>();
+            var moods = character.HasValue ? new HashSet<QuotaMood>() : null;
             foreach (var reading in readings)
             {
+                if (moods != null) moods.Add(reading.Mood);
                 selected.Add(reading.Id);
                 var icon = icons[reading.Id];
                 var previous = icon.Tag as GlanceReading;
@@ -57,6 +66,26 @@ namespace QuotaDesk
                 if (!icon.Visible) icon.Visible = true;
             }
             foreach (var item in icons) if (!selected.Contains(item.Key)) Hide(item.Value);
+            if (character.HasValue) ShowPortrait(character.Value, GlanceReading.CombinedMood(moods));
+            else Hide(portrait);
+        }
+
+        private void ShowPortrait(Scholar character, QuotaMood mood)
+        {
+            string description = ScholarArt.Names[(int)character] + " · " + ScholarArt.MoodText(mood);
+            if (portrait.Icon == null || portrait.Text != description || portrait.Icon.Width != size)
+            {
+                using (var bitmap = new Bitmap(size, size, PixelFormat.Format32bppArgb))
+                {
+                    using (var g = Graphics.FromImage(bitmap))
+                        ScholarArt.Draw(g, new Rectangle(0, 0, size, size), character, mood, -1, true);
+                    var old = portrait.Icon;
+                    portrait.Icon = ToIcon(bitmap);
+                    if (old != null) old.Dispose();
+                }
+                portrait.Text = description;
+            }
+            if (!portrait.Visible) portrait.Visible = true;
         }
 
         private static void Hide(NotifyIcon icon)
@@ -67,7 +96,7 @@ namespace QuotaDesk
             icon.Tag = null;
         }
 
-        internal void Hide() { foreach (var icon in icons.Values) Hide(icon); }
+        internal void Hide() { foreach (var icon in icons.Values) Hide(icon); Hide(portrait); }
 
         private static Icon MakeIcon(GlanceReading reading, int size, bool dark)
         {
@@ -111,6 +140,7 @@ namespace QuotaDesk
             Hide();
             foreach (var icon in icons.Values) icon.Dispose();
             icons.Clear();
+            portrait.Dispose();
         }
     }
 }

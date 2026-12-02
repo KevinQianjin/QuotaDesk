@@ -74,10 +74,13 @@ namespace QuotaDesk
                         Application.DoEvents();
                         Check(links[0].Top == links[1].Top && links[0].Right <= links[1].Left, "compact settings keep all categories in one row");
                         var page = tabs.SelectedTab;
+                        var thresholdSection = (Button)dialog.Controls.Find("AppearanceLimits", true).Single();
+                        if (thresholdSection.Visible) thresholdSection.PerformClick();
                         var fields = Descendants(page).OfType<NumericUpDown>().ToList();
                         Check(fields.Count == 6 && fields.All(field => field.Visible && field.Height > 0 &&
                             page.ClientRectangle.Contains(page.RectangleToClient(field.RectangleToScreen(field.ClientRectangle)))),
                             "all six quota threshold fields fit the compact appearance page");
+                        if (thresholdSection.Visible) ((Button)dialog.Controls.Find("AppearanceLook", true).Single()).PerformClick();
                         var picker = (ComboBox)dialog.Controls.Find("Typeface", true).Single();
                         picker.Focus();
                         picker.DroppedDown = true;

@@ -102,6 +102,7 @@ namespace QuotaDesk
         [DataMember(EmitDefaultValue = false)] public string FloatPlacement;
         [DataMember(EmitDefaultValue = false)] public List<string> ClockServices;
         [DataMember(EmitDefaultValue = false)] public string FloatTheme;
+        [DataMember(EmitDefaultValue = false)] public Scholar? FloatCharacter;
         [DataMember(EmitDefaultValue = false)] public int? FloatTransparency;
         [DataMember(EmitDefaultValue = false)] public int? FloatX;
         [DataMember(EmitDefaultValue = false)] public int? FloatY;
@@ -216,7 +217,7 @@ namespace QuotaDesk
                 Characters = Characters == null ? null : new Dictionary<string, Scholar>(Characters),
                 QuotaCharacters = QuotaCharacters == null ? null : new Dictionary<QuotaTarget, Scholar>(QuotaCharacters),
                 Floating = Floating, FloatPlacement = FloatPlacement, ClockServices = ClockServices == null ? null : new List<string>(ClockServices),
-                FloatTheme = FloatTheme, FloatTransparency = FloatTransparency, FloatX = FloatX, FloatY = FloatY, Motion = Motion };
+                FloatTheme = FloatTheme, FloatCharacter = FloatCharacter, FloatTransparency = FloatTransparency, FloatX = FloatX, FloatY = FloatY, Motion = Motion };
         }
 
         internal bool IsLow(string unit, decimal? remaining)
@@ -265,6 +266,7 @@ namespace QuotaDesk
                     .ToDictionary(p => p.Key, p => p.Value);
             Typeface = InterfaceTypeface.Find(Typeface).Key;
             if (Theme != "light" && Theme != "dark") Theme = null;
+            if (FloatCharacter.HasValue && !Enum.IsDefined(typeof(Scholar), FloatCharacter.Value)) FloatCharacter = null;
             if (FloatTheme != "light" && FloatTheme != "dark") FloatTheme = null;
             if (FloatPlacement != ClockPlacement && FloatPlacement != DockPlacement) FloatPlacement = null;
             if (ClockServices != null) ClockServices = ClockServices.Where(known.Contains).Distinct().ToList();

@@ -82,7 +82,7 @@ namespace QuotaDesk
                             try
                             {
                                 if (args.Contains("--preview")) Preview(temp, args);
-                                else { Launching(); Desktop(temp); CodexDesktop(temp); CodexAccountDesktop(temp); AntigravityDesktop(temp); DisplayAndMoonshot(temp); PresentationDesktop(temp); TheatreDesktop(temp); QuotaToolsDesktop(temp); PlacementDesktop(temp); OverviewSizes(temp); TypefaceDesktop(temp); }
+                                else { Launching(); Desktop(temp); CodexDesktop(temp); CodexAccountDesktop(temp); AntigravityDesktop(temp); DisplayAndMoonshot(temp); PresentationDesktop(temp); TheatreDesktop(temp); QuotaToolsDesktop(temp); PlacementDesktop(temp); OverviewSizes(temp); TypefaceDesktop(temp); FittedSettings(); FloatingPortraits(temp); }
                             }
                             catch (Exception ex) { failure = ex; }
                             finally { loop.ExitThread(); }

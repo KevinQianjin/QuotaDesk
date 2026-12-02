@@ -140,7 +140,7 @@ namespace QuotaDesk
                 var options = previewDisplay ?? CurrentDisplay();
                 if (clockIcons != null && options.AtClock) PresentClockIcons(options, now);
                 if (floating != null && floating.Visible)
-                    floating.Present(FloatingReadings(now), motionAllowed);
+                    floating.Present(FloatingReadings(now), motionAllowed, options.FloatCharacter);
             };
             Shown += (s,e) => SyncFloating();
             Shown += async (s, e) => { if (writable) { timer.Start(); BindCodexWatch(); SyncAntigravity(true); await Task.WhenAll(SyncCodex(), RefreshBalance(deep), RefreshBalance(kimi)); } };
@@ -225,7 +225,8 @@ namespace QuotaDesk
 
         private void PresentClockIcons(DisplayOptions options, DateTime now)
         {
-            clockIcons.Present(options.ClockIds.Select(id => cards[id].Glance(now)));
+            bool workStrip = work.Active != null && CurrentDisplay().FocusMode && options.Transparency < 100;
+            clockIcons.Present(options.ClockIds.Select(id => cards[id].Glance(now)), workStrip ? null : options.FloatCharacter);
         }
 
         private void SetFloating(bool enabled)
@@ -283,7 +284,7 @@ namespace QuotaDesk
                 bool moved = dock != floating.Docked;
                 floating.SetDocked(dock);
                 floating.SetAppearance(options.FloatTheme, options.Transparency);
-                floating.Present(FloatingReadings(DateTime.UtcNow), motionAllowed);
+                floating.Present(FloatingReadings(DateTime.UtcNow), motionAllowed, options.FloatCharacter);
                 if (!floating.Visible || restorePosition || moved) floating.RestorePosition(options, Screen.FromControl(this));
                 if (!floating.Visible) floating.Show();
             }

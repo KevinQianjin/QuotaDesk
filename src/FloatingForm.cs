@@ -15,6 +15,21 @@ namespace QuotaDesk
         public string Id, Key, Title, Value, Detail;
         public decimal? Percent;
         public GlanceState State;
+        internal QuotaMood ReportMood;
+        internal QuotaMood Mood
+        {
+            get
+            {
+                if (State == GlanceState.Low || State == GlanceState.Empty) return QuotaMood.Low;
+                return State == GlanceState.Attention ? QuotaMood.Unknown : ReportMood;
+            }
+        }
+        private static readonly QuotaMood[] priority = { QuotaMood.Low, QuotaMood.Waiting, QuotaMood.Working, QuotaMood.High };
+        internal static QuotaMood CombinedMood(IEnumerable<QuotaMood> moods)
+        {
+            var present = new HashSet<QuotaMood>(moods);
+            return priority.FirstOrDefault(present.Contains);
+        }
         internal string Tooltip
         {
             get
@@ -138,6 +153,7 @@ namespace QuotaDesk
         private readonly ToolTip tips = new ToolTip { InitialDelay = 350, ShowAlways = true };
         private readonly ValueMotion motion;
         private readonly Action reveal;
+        private ScholarStage portrait;
         private readonly ToolStripItem closeItem;
         private string theme;
         private bool dark, pressed, dragging;
@@ -183,6 +199,7 @@ namespace QuotaDesk
             if (next == dark && BackColor == background && Ui.Body.Equals(menu.Font)) return;
             dark = next; BackColor = background;
             Ui.StyleMenu(menu, dark);
+            if (portrait != null) portrait.BackColor = background;
             foreach (var glyph in glyphs) glyph.SetTheme(dark, background);
             Invalidate(true);
         }
@@ -192,6 +209,7 @@ namespace QuotaDesk
             if (Docked == docked) return;
             Docked = docked; dragging = pressed = false;
             Cursor = docked ? Cursors.Hand : Cursors.SizeAll;
+            if (portrait != null) portrait.Cursor = Cursor;
             foreach (var glyph in glyphs) glyph.Cursor = Cursor;
         }
 
@@ -237,7 +255,7 @@ namespace QuotaDesk
             return base.ProcessCmdKey(ref msg, key);
         }
 
-        internal void Present(List<GlanceReading> readings, bool animate)
+        internal void Present(List<GlanceReading> readings, bool animate, Scholar? character = null)
         {
             if (!IsHandleCreated) CreateHandle();
             if (!animate) motion.Stop();
@@ -266,8 +284,26 @@ namespace QuotaDesk
                 if (tips.GetToolTip(glyph) != tip) tips.SetToolTip(glyph, tip);
             }
             foreach (var old in byId.Values) { tips.SetToolTip(old, null); old.Dispose(); }
+            if (character.HasValue)
+            {
+                bool created = portrait == null;
+                if (created)
+                {
+                    portrait = new ScholarStage(true) { BackColor = BackColor, Cursor = Cursor };
+                    BindPointer(portrait);
+                    Controls.Add(portrait);
+                }
+                var mood = GlanceReading.CombinedMood(readings.Select(r => r.Mood));
+                bool changed = !created && portrait.Character == character.Value && portrait.Mood != mood;
+                portrait.Present(character.Value, mood, animate, changed && Visible);
+            }
+            else if (portrait != null)
+            {
+                portrait.Dispose();
+                portrait = null;
+            }
             var screen = (Docked ? Screen.PrimaryScreen : Screen.FromControl(this)).WorkingArea;
-            int count = Math.Max(1, glyphs.Count);
+            int count = Math.Max(1, glyphs.Count + (portrait == null ? 0 : 1));
             float s = Math.Min(scale, screen.Width / (float)(10 + 28 * count + 4 * (count-1)));
             int tile = Math.Max(1, (int)Math.Round(28*s)), gap = (int)Math.Round(4*s);
             int px = (int)Math.Round(5*s), py = (int)Math.Round(3*s);
@@ -281,6 +317,7 @@ namespace QuotaDesk
                 }
             }
             for (int i = 0; i < glyphs.Count; i++) glyphs[i].SetBounds(px + i*(tile+gap), py, tile, tile);
+            if (portrait != null) portrait.SetBounds(px + glyphs.Count * (tile + gap), py, tile, tile);
             AccessibleDescription = glyphs.Count == 0 ? "尚未選擇卡片。右鍵開啟設定。" :
                 Docked ? "固定在工作列上方，點一下開啟總覽。" : "拖曳可移動，連按兩下開啟總覽。";
             if (Docked) AnchorToTaskbar();
@@ -296,7 +333,7 @@ namespace QuotaDesk
             var g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
             using (var path = Ui.Rounded(new RectangleF(.65f,.65f,Width-1.3f,Height-1.3f),Height/2f))
             using (var pen = new Pen(Ui.ColorPair(0xC7D0DD, 0x46536A, dark), Math.Max(1f, scale))) g.DrawPath(pen, path);
-            if (glyphs.Count == 0)
+            if (glyphs.Count == 0 && portrait == null)
             {
                 float a = Math.Max(2, Height*.105f);
                 using (var brush = new SolidBrush(Ui.ColorPair(0x8493A7, 0x9BA9BD, dark)))
@@ -306,7 +343,9 @@ namespace QuotaDesk
 
         protected override void OnVisibleChanged(EventArgs e)
         {
-            base.OnVisibleChanged(e); if (!Visible && motion != null) motion.Stop();
+            base.OnVisibleChanged(e);
+            if (!Visible && motion != null) motion.Stop();
+            if (!Visible && portrait != null) portrait.Settle();
         }
 
         internal void RestorePosition(DisplayOptions options, Screen origin)

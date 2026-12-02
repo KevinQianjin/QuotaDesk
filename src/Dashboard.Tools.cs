@@ -242,6 +242,7 @@ namespace QuotaDesk
                     Title = item.Target.ToString(),
                     Value = p == null ? "—" : QuotaPoint.Value(p.Amount, item.Target.Unit),
                     State = waiting ? GlanceState.Waiting : p.Amount <= 0 ? GlanceState.Empty : options.IsLow(item.Target.Unit, p.Amount) ? GlanceState.Low : GlanceState.Ready,
+                    ReportMood = p == null ? QuotaMood.Unknown : TheatreCue.Classify(options, item.Target.Unit, p.Amount, waiting, false),
                     Percent = waiting || item.Target.Unit != "%" ? null : (decimal?)p.Amount,
                     Detail = "工作至 " + LocalTime.Display(work.Active.End) + "  ·  " +
                         (waiting ? "等候可用回報。" : work.Estimate(s, work.Active.Minutes, now))

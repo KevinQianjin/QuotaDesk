@@ -8,6 +8,10 @@ namespace QuotaDesk
 {
     internal sealed class DisplayForm : Form
     {
+        private static readonly Size DesignSize = new Size(852, 556);
+        internal SettingsLayout LayoutMetrics { get; private set; }
+        private float deviceScale;
+        private bool fitting;
         private readonly ListView list;
         private readonly CheckBox usd;
         private readonly SettingsShell shell;
@@ -23,9 +27,9 @@ namespace QuotaDesk
 
         public DisplayForm(DisplayOptions current, bool showFloating, IEnumerable<QuotaTarget> quotas = null, QuotaTarget quotaTarget = null)
         {
-            Ui.ConfigureForm(this, "顯示設定", new Size(824, 514));
-            StartPosition = FormStartPosition.CenterParent; MinimizeBox = MaximizeBox = false; ShowInTaskbar = false;
-            FormBorderStyle = FormBorderStyle.FixedDialog;
+            Ui.ConfigureForm(this, "顯示設定", DesignSize, manualScale: true);
+            StartPosition = FormStartPosition.CenterParent; MinimizeBox = false; MaximizeBox = true; ShowInTaskbar = false;
+            FormBorderStyle = FormBorderStyle.Sizable;
             var outer = Ui.Table(1, 2); outer.Padding = new Padding(14, 12, 14, 10); Ui.Col(outer, -100); Ui.Row(outer, -1); Ui.Row(outer, 48);
             var tabs = new TabControl { Dock = DockStyle.Fill, Margin = Padding.Empty, AccessibleName = "顯示設定類別" };
             var layoutTab = new TabPage("卡片與排序") { BackColor = Ui.Card, Padding = Padding.Empty };
@@ -50,14 +54,10 @@ namespace QuotaDesk
             list = new ListView { View = View.Details, FullRowSelect = true, CheckBoxes = true, MultiSelect = false,
                 HideSelection = false, Dock = DockStyle.Fill, HeaderStyle = ColumnHeaderStyle.Nonclickable,
                 AccessibleName = "卡片順序與顯示", BorderStyle = BorderStyle.None, Margin = Padding.Empty };
-            int logoSize;
-            using (var g = CreateGraphics()) logoSize = (int)Math.Round(23 * g.DpiX / 96f);
-            logos.ImageSize = new Size(logoSize,logoSize);
             list.SmallImageList = logos;
             list.Columns.Add("顯示卡片"); list.Columns.Add("啟用後的更新頻率");
             foreach (string id in current.Order)
             {
-                logos.Images.Add(id, QuotaRing.Mark(id == Services.Other ? Services.Antigravity : id));
                 var item = new ListViewItem(Services.Caption(id)) { ImageKey = id, Name = id, Tag = id, Checked = !current.Hidden.Contains(id) };
                 item.SubItems.Add(Services.Frequency(id)); list.Items.Add(item);
             }
@@ -98,34 +98,39 @@ namespace QuotaDesk
             usd = new SettingsSwitch { Name = "ShowUsd", Text = "顯示 DeepSeek 的美元餘額（USD）", Checked = current.ShowDeepSeekUsd,
                 Dock = DockStyle.Fill, AutoSize = false, UseMnemonic = false, Margin = Padding.Empty };
             grid.Controls.Add(usd, 0, 3);
-            var appearance = Ui.Table(3, 10); Ui.Col(appearance, -44); Ui.Col(appearance, -28); Ui.Col(appearance, -28);
-            foreach (int weight in new[] { 34, 34, 54, 31, 32, 27, 24, 32, 32, 32 })
-                appearance.RowStyles.Add(new RowStyle(SizeType.Percent, weight));
+            var look = Ui.Table(3, 4);
+            var limits = Ui.Table(3, 6);
+            foreach (var group in new[] { look, limits })
+            {
+                Ui.Col(group, -44); Ui.Col(group, -28); Ui.Col(group, -28);
+                for (int i = 0; i < group.RowCount; i++) Ui.Row(group, -1);
+            }
+            var appearance = new AppearanceSections(look, limits);
             themeTab.Controls.Add(appearance);
-            appearance.Controls.Add(Ui.Label("色彩主題", Ui.Bold, Ui.Ink), 0, 0);
+            look.Controls.Add(Ui.Label("色彩主題", Ui.Bold, Ui.Ink), 0, 0);
             var theme = new SettingsChoice { Name = "Theme", AccessibleName = "色彩主題", DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Top };
             theme.Items.AddRange(new[] { "跟隨 Windows", "淺色", "深色" });
             theme.SelectedIndex = current.Theme == "dark" ? 2 : current.Theme == "light" ? 1 : 0;
-            appearance.Controls.Add(theme, 1, 0); appearance.SetColumnSpan(theme, 2);
-            appearance.Controls.Add(Ui.Label("介面字體", Ui.Bold, Ui.Ink), 0, 1);
+            look.Controls.Add(theme, 1, 0); look.SetColumnSpan(theme, 2);
+            look.Controls.Add(Ui.Label("介面字體", Ui.Bold, Ui.Ink), 0, 1);
             var fonts = new SettingsChoice { Name = "Typeface", AccessibleName = "介面字體", DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Top };
             fonts.Items.AddRange(InterfaceTypeface.ForPicker(current.Typeface));
             fonts.SelectedItem = InterfaceTypeface.Find(current.Typeface);
-            appearance.Controls.Add(fonts, 1, 1); appearance.SetColumnSpan(fonts, 2);
+            look.Controls.Add(fonts, 1, 1); look.SetColumnSpan(fonts, 2);
             var sample = new TypefacePreview((InterfaceTypeface)fonts.SelectedItem);
-            fonts.SelectedIndexChanged += (s,e) => sample.Face = (InterfaceTypeface)fonts.SelectedItem;
-            appearance.Controls.Add(sample, 0, 2); appearance.SetColumnSpan(sample, 3);
+            fonts.SelectedIndexChanged += (s,e) => { sample.Face = (InterfaceTypeface)fonts.SelectedItem; appearance.PerformLayout(); };
+            look.Controls.Add(sample, 0, 2); look.SetColumnSpan(sample, 3);
             var motion = new SettingsSwitch { Name = "Motion", Text = "額度變動動畫", Checked = current.MotionEnabled };
-            appearance.Controls.Add(motion, 0, 3); appearance.SetColumnSpan(motion, 3);
+            look.Controls.Add(motion, 0, 3); look.SetColumnSpan(motion, 3);
             var thresholdTitle = Ui.Label("額度門檻", Ui.Title, Ui.Ink);
-            appearance.Controls.Add(thresholdTitle, 0, 4); appearance.SetColumnSpan(thresholdTitle, 3);
+            limits.Controls.Add(thresholdTitle, 0, 0); limits.SetColumnSpan(thresholdTitle, 3);
             var hint = Ui.Label("填 0 可關閉該門檻。小劇場依可用餘額判斷金額。", Ui.Small, Ui.Muted);
-            hint.AutoEllipsis = false; appearance.Controls.Add(hint, 0, 5); appearance.SetColumnSpan(hint, 3);
-            appearance.Controls.Add(Ui.Label("偏低（含以下）", Ui.Small, Ui.Muted), 1, 6);
-            appearance.Controls.Add(Ui.Label("充裕（含以上）", Ui.Small, Ui.Muted), 2, 6);
-            var percent = Threshold(appearance, 7, "剩餘百分比（%）", 0, 100, current.PercentThreshold, current.HighPercentThreshold);
-            var cny = Threshold(appearance, 8, "人民幣可用餘額（CNY）", 2, DisplayOptions.MaxMoneyThreshold, current.LowCny, current.HighCny);
-            var dollars = Threshold(appearance, 9, "美元可用餘額（USD）", 2, DisplayOptions.MaxMoneyThreshold, current.LowUsd, current.HighUsd);
+            hint.AutoEllipsis = false; limits.Controls.Add(hint, 0, 1); limits.SetColumnSpan(hint, 3);
+            limits.Controls.Add(Ui.Label("偏低（含以下）", Ui.Small, Ui.Muted), 1, 2);
+            limits.Controls.Add(Ui.Label("充裕（含以上）", Ui.Small, Ui.Muted), 2, 2);
+            var percent = Threshold(limits, 3, "剩餘百分比（%）", 0, 100, current.PercentThreshold, current.HighPercentThreshold);
+            var cny = Threshold(limits, 4, "人民幣可用餘額（CNY）", 2, DisplayOptions.MaxMoneyThreshold, current.LowCny, current.HighCny);
+            var dollars = Threshold(limits, 5, "美元可用餘額（USD）", 2, DisplayOptions.MaxMoneyThreshold, current.LowUsd, current.HighUsd);
 
             var placement = new FloatingSettings(current);
             floatTab.Controls.Add(placement);
@@ -158,7 +163,7 @@ namespace QuotaDesk
                 foreach (var pair in new[] { percent, cny, dollars })
                 {
                     if (pair.Item2.Value == 0 || pair.Item2.Value > pair.Item1.Value) continue;
-                    tabs.SelectedTab = themeTab; pair.Item2.Focus();
+                    tabs.SelectedTab = themeTab; appearance.SelectSection(true); pair.Item2.Focus();
                     MessageBox.Show(this, pair.Item2.AccessibleName + "須高於偏低門檻，填 0 可關閉。", "額度門檻");
                     return;
                 }
@@ -170,9 +175,68 @@ namespace QuotaDesk
             foreach (var b in new[] { save, cancel }) { b.AutoSize = false; b.Size = new Size(84, 35); }
             buttons.Controls.Add(save); buttons.Controls.Add(cancel); outer.Controls.Add(buttons, 0, 1);
             Controls.Add(outer); AcceptButton = save; CancelButton = cancel;
+            LayoutMetrics = new SettingsLayout(this);
             if (quotaTarget != null) tabs.SelectedTab = theatreTab;
             else if (showFloating) tabs.SelectedTab = floatTab;
             Shown += (s,e) => { list.Items[0].Selected = true; list.Items[0].Focused = true; if (showFloating) placement.FocusPosition(); else if (quotaTarget != null) theatre.SelectNextControl(null, true, true, true, false); else list.Focus(); UpdateButtons(); };
+        }
+
+        protected override void OnLoad(EventArgs e)
+        {
+            base.OnLoad(e);
+            var owner = Owner != null && Owner.Visible ? Owner : null;
+            Rectangle work = Screen.FromControl(owner ?? (Control)this).WorkingArea;
+            float dpi;
+            using (var g = CreateGraphics()) dpi = g.DpiX / 96f;
+            FitToWorkArea(work, dpi, owner == null ? work : owner.Bounds);
+        }
+
+        internal void FitToWorkArea(Rectangle work, float dpi, Rectangle center)
+        {
+            deviceScale = dpi;
+            Size border = Size - ClientSize;
+            MinimumSize = new Size(Math.Min(work.Width, 570 + border.Width), Math.Min(work.Height, 370 + border.Height));
+            ClientSize = new Size(Math.Max(1, Math.Min(work.Width - border.Width, (int)Math.Round(DesignSize.Width * dpi))),
+                Math.Max(1, Math.Min(work.Height - border.Height, (int)Math.Round(DesignSize.Height * dpi))));
+            var point = new Point(center.Left + (center.Width - Width) / 2, center.Top + (center.Height - Height) / 2);
+            Location = FloatingForm.FitToScreen(point, Size, work);
+            FitContents();
+        }
+
+        protected override void OnClientSizeChanged(EventArgs e)
+        {
+            base.OnClientSizeChanged(e);
+            FitContents();
+        }
+
+        private void FitContents()
+        {
+            if (fitting || LayoutMetrics == null || deviceScale <= 0 || ClientSize.IsEmpty || WindowState == FormWindowState.Minimized) return;
+            fitting = true;
+            SuspendLayout();
+            try
+            {
+                if (LayoutMetrics.Fit(ClientSize, deviceScale))
+                {
+                    int side = Math.Max(1, (int)Math.Round(23 * LayoutMetrics.Scale));
+                    if (logos.Images.Count == 0 || logos.ImageSize.Width != side)
+                    {
+                        logos.Images.Clear();
+                        logos.ImageSize = new Size(side, side);
+                        foreach (ListViewItem item in list.Items)
+                        {
+                            string id = (string)item.Tag;
+                            logos.Images.Add(id, QuotaRing.Mark(id == Services.Other ? Services.Antigravity : id));
+                        }
+                    }
+                }
+            }
+            finally
+            {
+                ResumeLayout(true);
+                shell.PerformLayout();
+                fitting = false;
+            }
         }
 
         protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
@@ -187,7 +251,11 @@ namespace QuotaDesk
         protected override void Dispose(bool disposing)
         {
             base.Dispose(disposing);
-            if (disposing) logos.Dispose();
+            if (disposing)
+            {
+                logos.Dispose();
+                if (LayoutMetrics != null) LayoutMetrics.Dispose();
+            }
         }
 
         private static Tuple<NumericUpDown,NumericUpDown> Threshold(TableLayoutPanel grid, int row, string label,

@@ -3,7 +3,7 @@ using System.IO;
 using System.Reflection;
 
 [assembly: AssemblyTitle("QuotaDesk Antigravity status line")]
-[assembly: AssemblyVersion("2.12.0.0")]
+[assembly: AssemblyVersion("2.13.0.0")]
 
 namespace QuotaDesk
 {

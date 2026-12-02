@@ -145,11 +145,11 @@ namespace QuotaDesk
             catch (Exception) { MessageBox.Show(owner, "請在瀏覽器開啟 " + url, "官方查詢入口"); }
         }
 
-        public static void ConfigureForm(Form form, string title, Size size, bool fitOverview = false)
+        public static void ConfigureForm(Form form, string title, Size size, bool fitOverview = false, bool manualScale = false)
         {
             form.Text = title;
             form.Font = Body;
-            if (fitOverview) form.AutoScaleMode = AutoScaleMode.None;
+            if (fitOverview || manualScale) form.AutoScaleMode = AutoScaleMode.None;
             else
             {
                 form.AutoScaleDimensions = new SizeF(96, 96);

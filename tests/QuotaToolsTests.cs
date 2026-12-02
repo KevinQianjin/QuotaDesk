@@ -152,6 +152,9 @@ namespace QuotaDesk
             data.Display.Replay = false;
             data.Display.Ask = false;
             data.Display.Diagnostics = false;
+            data.Display.Floating = true;
+            data.Display.FloatPlacement = DisplayOptions.ClockPlacement;
+            data.Display.FloatCharacter = Scholar.Turing;
             var sample = new ManualSnapshot
             {
                 RecordedUtc = now.AddMinutes(-12),
@@ -220,6 +223,9 @@ namespace QuotaDesk
                     Btn(dialog, "開始工作").PerformClick();
                 });
                 var floating = Application.OpenForms.OfType<FloatingForm>().Single();
+                var clockPortrait = PrivateField<NotifyIcon>(PrivateField<ClockIcons>(form, "clockIcons"), "portrait");
+                Check(!clockPortrait.Visible && floating.Controls.OfType<ScholarStage>().Single().Character == Scholar.Turing,
+                    "work mode transfers the single character from the clock to the work strip");
                 var glyphs = Descendants(floating).OfType<FloatingGlyph>().ToList();
                 Check(floating.Visible && glyphs.Count == 2 && glyphs.Select(g => g.Name).Distinct().Count() == 2 && glyphs.Any(g => g.AccessibleName.Contains("每週")), "focus float has two independently named glyphs of the same service");
                 var boundary = DateTime.UtcNow.AddSeconds(-5);
@@ -242,6 +248,8 @@ namespace QuotaDesk
                         ((CheckBox)dialog.Controls.Find(name, true).Single()).Checked = false;
                     Btn(dialog, "套用").PerformClick();
                 });
+                Check(clockPortrait.Visible && clockPortrait.Text.Contains("圖靈"),
+                    "ending work returns the single character to the clock");
                 Check(!floating.Visible && !more.ContextMenuStrip.Items.Cast<ToolStripItem>().Single(i => i.Text == "開工模式…").Available && !ring().ContextMenuStrip.Items.Cast<ToolStripItem>().Single(i => i.Text == "問這個額度…").Available,
                     "turning the features off closes the temporary float and removes their entry points");
             }

@@ -1,12 +1,12 @@
-# 剩餘額度 · QuotaDesk 2.12.0
+# 剩餘額度 · QuotaDesk 2.13.0
 
 在同一個視窗查看 Codex、DeepSeek、Antigravity 的 Gemini 與 Kimi 額度，也可以把選定服務的圖示放在工作列時鐘旁。介面採繁體中文，適用於具備 .NET Framework 4.7.2 或更新版本的 Windows 10、11。
 
-[下載 Windows 完整包（ZIP）](https://github.com/KevinQianjin/QuotaDesk/releases/download/v2.12.0/QuotaDesk-Windows-2.12.0.zip) · [只下載執行檔（EXE）](https://github.com/KevinQianjin/QuotaDesk/releases/download/v2.12.0/QuotaDesk-2.12.0.exe) · [版本說明](https://github.com/KevinQianjin/QuotaDesk/releases/tag/v2.12.0)
+[下載 Windows 完整包（ZIP）](https://github.com/KevinQianjin/QuotaDesk/releases/download/v2.13.0/QuotaDesk-Windows-2.13.0.zip) · [只下載執行檔（EXE）](https://github.com/KevinQianjin/QuotaDesk/releases/download/v2.13.0/QuotaDesk-2.13.0.exe) · [版本說明](https://github.com/KevinQianjin/QuotaDesk/releases/tag/v2.13.0)
 
 ## 開啟面板
 
-直接開啟 `QuotaDesk-2.12.0.exe`，或將 ZIP 解壓縮至新資料夾後開啟其中的同名程式。標題列與系統匣圖示會顯示「額度總覽 2.12.0」。如已在執行另一版本，啟動視窗會等候切換。先儲存舊版正在編輯的記錄，再到 Windows 系統匣對舊版圖示按右鍵，選「結束程式」，新版就會自動開啟。兩版共用本機記錄及 Windows 認證管理員中的 DeepSeek 與 Kimi 連線。
+直接開啟 `QuotaDesk-2.13.0.exe`，或將 ZIP 解壓縮至新資料夾後開啟其中的同名程式。標題列與系統匣圖示會顯示「額度總覽 2.13.0」。如已在執行另一版本，啟動視窗會等候切換。先儲存舊版正在編輯的記錄，再到 Windows 系統匣對舊版圖示按右鍵，選「結束程式」，新版就會自動開啟。兩版共用本機記錄及 Windows 認證管理員中的 DeepSeek 與 Kimi 連線。
 
 按視窗右上角的關閉按鈕會收合至系統匣，已啟用的同步會繼續運作。點通知區的「天才雲集」圖示（牛頓、愛因斯坦和高斯）可開啟面板，右鍵選「結束程式」可完全退出。
 
@@ -20,13 +20,15 @@
 
 ## 介面字體
 
-開啟「顯示設定 → 外觀與提示 → 介面字體」。選取字體後，預覽區會用「剩餘額度 · Codex」和「86.00%」展示中文、英文與數字。按「套用」會立即更新總覽的標題、額度數字和選單，並記住選擇。「取消」會保留原來的字體。
+開啟「顯示設定 → 外觀與提示 → 介面字體」。視窗會依 Windows 縮放和螢幕工作區調整，也能手動拉大或最大化。空間較小時，點「字體與動畫」調整外觀，點「額度門檻」調整百分比、人民幣和美元門檻。選取字體後，預覽區會用「剩餘額度 · Codex」和「86.00%」展示中文、英文與數字。按「套用」會立即更新總覽的標題、額度數字和選單，並記住選擇。「取消」會保留原來的字體。
 
 選單固定提供「QuotaDesk 預設」和「Windows 系統字體」。其他選項依電腦已安裝的字體列出，包括微軟正黑體、新細明體、標楷體、Segoe UI、Arial、思源黑體和思源宋體。若移除曾選用的字體，介面會暫用預設字體，選單仍會標示原來的選擇。
 
 ## 懸浮窗、外觀與低額度提示
 
 開啟「顯示設定 → 懸浮窗 → 顯示位置」，選擇位置後按「套用」。切換時可預覽效果，「取消」會恢復原先的位置及設定。新安裝預設關閉，從舊版升級會沿用原先的開關與自由浮動位置。
+
+在「顯示設定 → 懸浮窗 → 懸浮窗人物」選一位人物或「關閉」，再按「套用」。人物預設關閉。自由浮動、工作列上方與開工浮窗會在額度圖示旁加一個頭像。「時鐘旁」會加一個 Windows 通知區人物圖示。開工浮窗與時鐘圖示同時顯示時，人物只出現在一處。切換時可預覽，按「取消」會恢復原先的角色。六位角色的表情依正在顯示的額度變化，並沿用既有回報。
 
 | 顯示位置 | 操作 |
 |---|---|
