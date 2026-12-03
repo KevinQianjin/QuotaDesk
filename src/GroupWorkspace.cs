@@ -26,7 +26,9 @@ namespace QuotaDesk
         private readonly Dictionary<string,string> drafts=new Dictionary<string,string>();
         private GroupSettings settings=Defaults();
         private string projectId,job,lastView,quote,quoteId;
-        private bool binding,preparing,share;
+        private bool binding,preparing,share,outputDark;
+        private string versionSource;
+        private ReplyDocument versionPage;
         private RelayProject Current{get{return projectId==null?null:hub.Store.Get(projectId);}}
 
         private static ComboBox Pick(string name,string label)
@@ -142,7 +144,7 @@ namespace QuotaDesk
                 var pairs=new[]{new[]{0xF5F5F7,0x151619},new[]{0xFFFFFF,0x222327},new[]{0xF1F2F5,0x2D2F34},
                     new[]{0x202127,0xF5F5F7},new[]{0x595D68,0xBBC0CC},new[]{0x125BC6,0xB5D4FF},new[]{0xE4EEFF,0x263A58}};
                 var map=pairs.ToDictionary(v=>Ui.ColorPair(v[0],v[1],!Ui.Dark).ToArgb(),v=>Ui.ColorPair(v[0],v[1]));
-                Recolor(this,map);history.RefreshAppearance();Ui.StyleTitleBar(this);
+                Recolor(this,map);history.RefreshAppearance();ShowVersion();Ui.StyleTitleBar(this);
             }
             Invalidate(true);
         }
@@ -428,7 +430,12 @@ namespace QuotaDesk
         private void ShowVersion()
         {
             var t=SelectedVersion;
-            output.Text=t==null?"選「一起做出成果」後，每一輪的最終成稿會保存在這裡。":t.Reply;
+            string source=t==null?"選「一起做出成果」後，每一輪的最終成稿會保存在這裡。":t.Reply;
+            if(versionPage==null || versionSource!=source || outputDark!=Ui.Dark)
+            {
+                if(versionPage==null || versionSource!=source)versionPage=ReplyDocument.Parse(source);
+                versionSource=source;outputDark=Ui.Dark;versionPage.Show(output,0,versionPage.Text);
+            }
             compare.Enabled=t!=null && t.Revision!=null;export.Enabled=t!=null;
         }
         private void Inspect(string revision)
@@ -446,7 +453,8 @@ namespace QuotaDesk
                 if(dialog.ShowDialog(this)==DialogResult.OK)
                 {
                     bool created=!File.Exists(dialog.FileName);
-                    byte[] bytes=RelayJson.Utf8.GetBytes(t.Reply);
+                    bool plain=string.Equals(Path.GetExtension(dialog.FileName),".txt",StringComparison.OrdinalIgnoreCase);
+                    byte[] bytes=RelayJson.Utf8.GetBytes(plain?versionPage.Text:t.Reply);
                     LocalFiles.Write(dialog.FileName,stream=>stream.Write(bytes,0,bytes.Length),!created);
                     hub.DataFiles.TrackExport(p,dialog.FileName,created);
                 }

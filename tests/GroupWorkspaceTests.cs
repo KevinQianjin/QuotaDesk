@@ -85,7 +85,7 @@ namespace QuotaDesk
                 dashboard.Hide();
             }
             var p=FlowProject(folder);string exe=ExampleCli(folder,p.Root,"card");
-            File.WriteAllText(Path.Combine(Path.GetDirectoryName(exe),"card-reply"),"結論\n先安排三位使用者試用。\n\n依據\n先收集操作紀錄，可找出最費時的步驟。\n\n下一步\n建立三項驗收任務並記錄完成時間。");
+            File.WriteAllText(Path.Combine(Path.GetDirectoryName(exe),"card-reply"),"## 結論\n先安排 **三位使用者** 試用。\n\n## 依據\n先收集操作紀錄，可找出最費時的步驟。\n\n## 下一步\n* 建立三項驗收任務\n* 記錄每項的完成時間");
             var http=new CardApiFixture();
             using(var hub=new RelayController(Path.Combine(folder,"work"),s=>new Connection("fixture","solo"),()=>exe,()=>null,s=>null,http,null,null,()=>exe))
             {
@@ -103,6 +103,10 @@ namespace QuotaDesk
                     SaveDialogShot(group,shots,"QuotaDesk-2.22.0-welcome");send.PerformClick();
                     Until(()=>hub.Store.Projects().Count==1 && !hub.Busy(hub.Store.Projects()[0].Id) && ((ComboBox)group.Controls.Find("GroupVersions",true)[0]).Items.Count==1,"fresh standalone workspace completes a version");
                     var proj=hub.Store.Projects().Single();
+                    var article=(RichTextBox)group.Controls.Find("GroupOutput",true).Single();
+                    Check(article.Text.Contains("三位使用者") && !article.Text.Contains("**") && !article.Text.Contains("##") && hub.Cards.Read(proj).Turns.Last().Reply.Contains("**"),"published version renders Markdown and retains its original for handoffs");
+                    var pages=(SegmentedBar)group.Controls.Find("GroupPages",true).Single();
+                    pages.SelectedIndex=1;Application.DoEvents();SaveDialogShot(group,shots,"QuotaDesk-2.22.0-reading");pages.SelectedIndex=0;
                     var explain=(Button)group.Controls.Find("ExplainReply",true).Last();explain.PerformClick();
                     Check(input.Text.Contains("詳細說明") && hub.Cards.Read(proj).Turns.Count==3,"detail action only prepares an editable follow-up");
                     SaveDialogShot(group,shots,"QuotaDesk-2.22.0-workspace");

@@ -48,6 +48,7 @@ namespace QuotaDesk
         }
         private static void ReadLongConversation()
         {
+            CheckReplyFormatting();
             var now=DateTime.Now.Date.AddHours(12);
             var turns=Enumerable.Range(0,20).Select(i=>new CardTurn{Target=Services.Codex,Message="核對第 "+i+" 項",State="已完成",Note="已回覆",
                 Time=now.AddDays(i<10?-1:0).AddMinutes(i).ToUniversalTime().Ticks,Reply=string.Join("\n",Enumerable.Repeat("這是用來核對的完整說明。",70))}).ToList();
@@ -59,7 +60,10 @@ namespace QuotaDesk
                 var scroll=Descendants(history).OfType<VScrollBar>().Single();
                 Check(scroll.Visible && scroll.Value>0 && Descendants(history).Count(c=>c.Name=="ReplyBubble")<turns.Count,
                     "long conversations open on the latest reply with native controls only for the visible rows");
+                Check(Descendants(history).OfType<RichTextBox>().Any(b=>ReplyDocument.Normalize(b.Text)==turns.Last().Reply),"latest long answer opens in full at its beginning");
                 scroll.Value=0;Application.DoEvents();
+                var excerpt=Descendants(history).OfType<RichTextBox>().Select(b=>b.Text).First(s=>s.Contains("完整說明"));
+                Check(excerpt.Split('\n').Length>=18 && excerpt.Length<turns[0].Reply.Length,"earlier replies show a longer readable excerpt");
                 var days=history.Transcript.Split('\n').Count(line=>line.EndsWith(" 日"));
                 Check(days==2 && history.Controls.Find("ConversationDay",true).Length==1,"date markers follow local days");
                 var more=Descendants(history).OfType<Button>().First(b=>b.Name=="ReadFull");
