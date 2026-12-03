@@ -104,8 +104,10 @@ namespace QuotaDesk
             accountAction.Enabled = writable;
             footer.Name = "Footer";
             if (writable) footer.Text = DefaultFooter;
-            var tasks = Ui.Button("目前工作", false, (s,e) => OpenRelay()); tasks.Enabled = writable;
-            overview = new OverviewPanel(icon, refresh, display, footer, cards, tasks);
+            var handoff = Ui.Button("工作交接", false, (s,e) => OpenRelay());
+            var studio = Ui.Button("多模型工作區", false, (s,e) => OpenStudio());
+            handoff.Name="OpenHandoff";studio.Name="OpenStudio";handoff.Enabled=studio.Enabled=writable;
+            overview = new OverviewPanel(icon, refresh, display, footer, cards, handoff, studio);
             Controls.Add(overview);
             trayMenu = new ContextMenuStrip();
             trayMenu.Items.Add("顯示額度總覽", null, (s, e) => Reveal());
@@ -113,7 +115,8 @@ namespace QuotaDesk
             trayFloating = (ToolStripMenuItem)trayMenu.Items.Add("顯示懸浮窗", null, (s,e) => SetFloating(!CurrentDisplay().Floating));
             trayFloating.Enabled = writable;
             trayMenu.Items.Add("懸浮窗設定…", null, (s,e) => ConfigureDisplay(true)).Enabled = writable;
-            trayMenu.Items.Add("目前工作…", null, (s,e) => OpenRelay()).Enabled = writable;
+            trayMenu.Items.Add("多模型工作區…", null, (s,e) => OpenStudio()).Enabled = writable;
+            trayMenu.Items.Add("工作交接…", null, (s,e) => OpenRelay()).Enabled = writable;
             trayWork = (ToolStripMenuItem)trayMenu.Items.Add("開工模式…", null, (s, e) => OpenWork(Services.Codex));
             ApplyQuotaTools(CurrentDisplay());
             trayMenu.Items.Add(new ToolStripSeparator());
@@ -703,7 +706,7 @@ namespace QuotaDesk
             {
                 resourcesDisposed = true;
                 closing = true; lifetime.Cancel(); timer.Dispose(); codexTimer.Dispose(); codexChanges.Dispose(); antigravityTimer.Dispose(); clockTimer.Dispose();
-                relayTimer.Dispose(); if (relay!=null) relay.Dispose(); if(workbench!=null) workbench.Dispose();
+                relayTimer.Dispose();if(studio!=null)studio.Dispose();if(workbench!=null)workbench.Dispose();if(relay!=null)relay.Dispose();
                 if (codexWatch != null) codexWatch.Dispose();
                 if (floating != null) floating.Dispose();
                 if (clockIcons != null) clockIcons.Dispose();

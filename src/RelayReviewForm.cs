@@ -32,7 +32,7 @@ namespace QuotaDesk
         private readonly Label info=Ui.Label("",Ui.Small,Ui.Ink), cost=Ui.Label("",Ui.Small,Ui.Ink);
         private readonly NumericUpDown budget=new NumericUpDown {Dock=DockStyle.Fill,Minimum=.01m,Maximum=1000000,DecimalPlaces=2,Increment=1m};
         private readonly Button action,nativeShortcut,modelButton;
-        private readonly Dictionary<string,string> models=new Dictionary<string,string>();
+        private readonly Dictionary<string,string> models=new Dictionary<string,string>(),efforts=new Dictionary<string,string>();
         private readonly TableLayoutPanel destinationRow;
         private readonly Timer debounce=new Timer {Interval=120};
         private readonly TableLayoutPanel priceRow,grid;
@@ -46,6 +46,7 @@ namespace QuotaDesk
         internal RelayReviewForm(RelayController controller,RelayProject project,CodexFileSuggestions suggestions,Func<string,IWin32Window,Task> connectAccount,bool forceFree=false,string preferredTarget=null)
         {
             hub=controller;original=project;connect=connectAccount;
+            foreach(var choice in hub.Cards.Read(project).EffortChoices)efforts[choice.Key]=choice.Value;
             foreach(var choice in hub.Cards.Read(project).ModelChoices)models[choice.Key]=choice.Value;
             grid=QuotaToolUi.Layout(this,"確認交接",new Size(820,580),65,39,-1,36,38,38,46);
             FormBorderStyle=FormBorderStyle.Sizable;MinimumSize=new Size(490,400);
@@ -112,6 +113,7 @@ namespace QuotaDesk
             debounce.Tick+=(s,e)=>{debounce.Stop();RefreshPreview();};
             var last=RelayStore.LastHandoff(hub.Store.Entries(project.Job));
             Destinations(forceFree?"":preferredTarget??(last!=null && last.Failed?"":null));loading=false;
+            destinationRow.SizeChanged+=(s,e)=>FitDestinations(destination.SelectedItem as Destination);
             Shown+=(s,e)=>{if(goal.TextLength==0)goal.Focus();else tabs.Focus();goal.DeselectAll();InvalidatePreview();};
         }
         private static TableLayoutPanel Caption(string label,Control child)
@@ -155,8 +157,9 @@ namespace QuotaDesk
         {
             var target=destination.SelectedItem as Destination;if(target==null || !TaskRoutes.ServicesList.Contains(target.Service))return;
             string current;models.TryGetValue(target.Service,out current);
-            using(var dialog=new CardModelDialog(hub,SelectedProject(target),target.Service,files.CheckedItems.Count>0,current))
-                if(dialog.ShowDialog(this)==DialogResult.OK){models[target.Service]=dialog.SelectedId;InvalidatePreview();}
+            string strength;efforts.TryGetValue(target.Service,out strength);
+            using(var dialog=new CardModelDialog(hub,SelectedProject(target),target.Service,files.CheckedItems.Count>0,current,strength))
+                if(dialog.ShowDialog(this)==DialogResult.OK){models[target.Service]=dialog.SelectedId;efforts[target.Service]=dialog.SelectedEffort;InvalidatePreview();}
         }
         private void AddFiles(CodexFileSuggestions suggestions)
         {
@@ -194,16 +197,24 @@ namespace QuotaDesk
             }
             return p;
         }
+        private void FitDestinations(Destination target)
+        {
+            if(target==null || nativeShortcut==null || modelButton==null)return;
+            bool model=target.Service==Services.Codex || target.Service==Services.Antigravity || target.Service==Services.DeepSeek;
+            int shortcutWidth=Math.Max(135,TextRenderer.MeasureText(nativeShortcut.Text,nativeShortcut.Font).Width+18);
+            int modelWidth=Math.Max(94,TextRenderer.MeasureText(modelButton.Text,modelButton.Font).Width+18);
+            bool shortcut=nativeShortcut.Tag!=null && (string)nativeShortcut.Tag!=target.Service &&
+                destinationRow.Width>shortcutWidth+modelWidth+TextRenderer.MeasureText("Antigravity CLI 選擇接手工具",destination.Font).Width+85;
+            nativeShortcut.Visible=shortcut;modelButton.Visible=model;
+            destinationRow.ColumnStyles[2].Width=shortcut?shortcutWidth:0;destinationRow.ColumnStyles[3].Width=model?modelWidth:0;
+        }
         private async void RefreshPreview()
         {
             var target=destination.SelectedItem as Destination;if(target==null || IsDisposed)return;
             bool paid=target.Rates!=null;bool native=target.Service==Services.Codex || target.Service==Services.Antigravity;
             string model=null;if(target.Service!=null)models.TryGetValue(target.Service,out model);
             bool cardRoute=native || (target.Service==Services.DeepSeek && model!=null);
-            modelButton.Visible=native || target.Service==Services.DeepSeek;
-            destinationRow.ColumnStyles[3].Width=modelButton.Visible?Math.Max(94,modelButton.PreferredSize.Width+6):0;
-            nativeShortcut.Visible=nativeShortcut.Tag!=null && (string)nativeShortcut.Tag!=target.Service;
-            destinationRow.ColumnStyles[2].Width=nativeShortcut.Visible?Math.Max(140,nativeShortcut.PreferredSize.Width+8):0;
+            FitDestinations(target);
             grid.RowStyles[5].Height=paid?Math.Max(38,budget.PreferredHeight+7):0;
             priceRow.Visible=paid;cost.Text=paid?target.Currency+" · "+(original.Rates.Any(r=>r.Model==target.Rates[0].Model)?"沿用所設費率":(target.Service==Services.DeepSeek?"以官方高峰價估算":"以官方標準價估算")):"";
             bool fromThread=original.OriginalProvider==Services.Codex && !string.IsNullOrWhiteSpace(original.Thread);
@@ -221,10 +232,10 @@ namespace QuotaDesk
             {
                 if(cardRoute && string.IsNullOrWhiteSpace(p.Goal))throw new RelayRefused("請在「工作目標」寫下要交給 "+target.Service+" 的事。");
                 var parts=new List<RelayPacketPart>();
-                CardPreview card=null;
+                CardPreview card=null;string strength=null;if(target.Service!=null)efforts.TryGetValue(target.Service,out strength);
                 string body=await Task.Run(()=>{
                     if(!cardRoute)return RelayFiles.Packet(p,hub.Store,true,parts);
-                    var request=new CardRequest{Target=target.Service,Model=model,Edit=p.Files.Length>0,Message=p.Goal};
+                    var request=new CardRequest{Target=target.Service,Model=model,Effort=strength,Edit=p.Files.Length>0,Message=p.Goal};
                     card=hub.Cards.Prepare(p,hub.Cards.Read(p),request,parts);
                     parts.Add(new RelayPacketPart{Title="本輪原文",Kind="任務對話",Body=card.Body});
                     return card.Body;
@@ -233,7 +244,7 @@ namespace QuotaDesk
                 if(card!=null)
                 {
                     sourceMark.Image=QuotaRing.Mark(card.Source);
-                    route.Text=card.Source+"  →  "+target.Service+" · "+(card.Rate==null?CardModels.Label(card.Request.Model):card.Rate.Model)+"　·　"+p.Files.Length+" 個檔案"+
+                    route.Text=card.Source+"  →  "+target.Service+" · "+(card.Rate==null?CardModels.Label(card.Request.Model):card.Rate.Model)+CardModels.EffortLabel(card.Request.Effort)+"　·　"+p.Files.Length+" 個檔案"+
                         (card.Fallback==null?"":"　·　額度用完可轉 "+card.Fallback);
                 }
                 CardSelection=card;Selection=p;Packet=body;preview.Text=body;

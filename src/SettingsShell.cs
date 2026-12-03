@@ -145,11 +145,13 @@ namespace QuotaDesk
                 using (var g = CreateGraphics())
                     scale = SettingsLayout.ScaleFor(this, g);
             Func<int, int> px = n => (int)Math.Round(n * scale);
-            bool wide = Width >= px(706);
+            int widest=TextRenderer.MeasureText("外觀與提示",SettingsLayout.FontFor(this,Ui.Bold)).Width;
+            bool wide=Width>=Math.Max(px(706),px(515)+widest+px(48));
             int gap = px(12), brandLeft = px(48);
             int brandWidth = brand.GetPreferredSize(Size.Empty).Width + px(8);
-            int rightStart = wide ? Math.Max(px(168), brandLeft + brandWidth + gap) : 0;
-            int top = wide ? 0 : px(43);
+            int rightStart=wide?Math.Max(Math.Max(px(168),widest+px(62)),brandLeft+brandWidth+gap):0;
+            int navHeight=Math.Max(px(41),SettingsLayout.FontFor(this,Ui.Bold).Height+px(14));
+            int top=wide?0:navHeight+px(4);
             rail.SetBounds(0, 0, wide ? rightStart - gap : Width, wide ? Height : top);
             brand.Visible = mark.Visible = wide;
             if (wide)
@@ -164,7 +166,7 @@ namespace QuotaDesk
                 Control link=i==3?(Control)more:links[i];
                 if(i<3)links[i].Compact = !wide;
                 if (wide)
-                    link.SetBounds(0, px(70 + i * 48), rail.Width, px(41));
+                    link.SetBounds(0,px(70)+i*(navHeight+px(7)),rail.Width,navHeight);
                 else
                 {
                     int start = i * Width / 4;

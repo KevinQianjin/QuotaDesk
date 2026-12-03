@@ -11,6 +11,22 @@ namespace QuotaDesk
         private readonly Timer relayTimer=new Timer { Interval=6500 };
         private RelayWorkbench workbench;
         private bool relayBalloon;
+        private GroupWorkspace studio;
+        private void OpenStudio()
+        {
+            if(!writable || closing)return;
+            try
+            {
+                LoadRelay();
+                if(studio==null || studio.IsDisposed)studio=new GroupWorkspace(relay,(service,owner)=>ManageKey(service==Services.Kimi?kimi:deep,owner),(project,turn)=>{
+                    OpenRelay();if(workbench!=null && !workbench.IsDisposed)workbench.TakeGroupResult(project,turn);
+                });
+                if(!studio.Visible)studio.Show(this);
+                if(studio.WindowState==FormWindowState.Minimized)studio.WindowState=FormWindowState.Normal;
+                studio.Activate();
+            }
+            catch(Exception ex){MessageBox.Show(this,ex.Message,"多模型工作區");}
+        }
         internal Action PendingLocalReset;
 
         private DateTime? ConfirmedEmpty(string service)

@@ -22,15 +22,18 @@ namespace QuotaDesk
 
     internal sealed class CardTurn
     {
-        public string Id,Source,Target,Model,Message,Quote,Reply,State,Flow,Note,TransferNote,Revision,Discussion,Phase,ContinueTo,ContinueModel;
-        public bool OpensDiscussion;
+        public string Id,Source,Target,Model,Message,Quote,Reply,State,Flow,Note,TransferNote,Revision,Discussion,Phase,ContinueTo,ContinueModel,Effort,ContinueEffort;
+        public bool OpensDiscussion,Artifact,GroupFinal;
+        public string ReplyHash;
+        public int ReplyBytes;
         public long Time;
         public bool Edit;
         public override string ToString(){return Target+"  ·  "+(Edit?"修訂":"問答")+"  ·  "+Message;}
     }
     internal sealed class CardRequest
     {
-        public string Target,Model,Message,Quote,SummaryTurnId;
+        public string Target,Model,Effort,Message,Quote,SummaryTurnId;
+        internal string OmitDiscussion;
         public bool Edit;
         internal CardRequest Copy(){return (CardRequest)MemberwiseClone();}
     }
@@ -48,7 +51,9 @@ namespace QuotaDesk
         public List<CardTurn> Turns=new List<CardTurn>();
         public Dictionary<string,string> AutoTo=new Dictionary<string,string>();
         public Dictionary<string,string> ModelChoices=new Dictionary<string,string>();
-        public string AutoScope;
+        public Dictionary<string,string> EffortChoices=new Dictionary<string,string>();
+        public GroupSettings Group;
+        public string AutoScope,GroupInput,GroupQuoteTurn;
     }
     internal sealed class CardPreview
     {
@@ -72,19 +77,31 @@ namespace QuotaDesk
     {
         internal const string Record="task-card.record";
         private const int HistoryBytes=3*1024*1024;
-        internal const string Question="Answer the user's follow-up directly, in their language. Use the supplied task history and file excerpts as reference. Only answer the question. Do not edit files or invoke tools.";
+        internal const string Question="Answer the user's follow-up directly, in their language. Use the supplied task history and file excerpts as reference. Keep short answers direct. For substantive replies, give the conclusion, supporting evidence and next step in the user\u0027s language. Preserve code, lists and tables. Do not edit files or invoke tools.";
         internal readonly RelayStore Store;
         private long generation;
         internal TaskCardRecords(RelayStore store){Store=store;}
         internal long Version{get{return System.Threading.Interlocked.Read(ref generation);}}
         internal static string Hash(string value){return RelayJson.Hash(Encoding.UTF8.GetBytes(value));}
-        internal TaskCardRecord Read(RelayProject p)
+        internal static bool AnswerFile(string name)
+        {return name!=null && name.Length==71 && name.EndsWith(".answer",StringComparison.Ordinal) && name.Substring(0,64).All(c=>(c>='a' && c<='f') || (c>='0' && c<='9'));}
+        internal TaskCardRecord Read(RelayProject p,bool full=true)
         {
             lock(Store.Gate)
             {
                 var state=RelayJson.Load<TaskCardRecord>(Path.Combine(Store.JobDir(p.Job),Record));
                 if(state!=null && state.Job!=p.Job)throw new IOException("任務卡識別不符。");
-                if(state!=null)return state;
+                if(state!=null)
+                {
+                    if(full)foreach(var t in state.Turns.Where(t=>t.ReplyHash!=null))
+                    {
+                        string name=t.ReplyHash+".answer";if(!AnswerFile(name))throw new IOException("回覆檔案識別不符。");
+                        string path=Path.Combine(Store.JobDir(p.Job),name);var info=new FileInfo(path);
+                        if(info.Exists && info.Length==t.ReplyBytes && info.Length<=16*1024*1024)t.Reply=File.ReadAllText(path,RelayJson.Utf8);
+                        else t.Reply+="\n〔全文檔案已清除或變更〕";
+                    }
+                    return state;
+                }
                 var flow=Store.Flows.Read(p);
                 string owner=flow!=null && flow.Receipts.Count>0 && TaskRoutes.ServicesList.Contains(flow.Service)?flow.Service:p.OriginalProvider;
                 if(!TaskRoutes.ServicesList.Contains(owner))owner=Services.Codex;
@@ -104,16 +121,33 @@ namespace QuotaDesk
         {
             lock(Store.Gate)
             {
-                if(card.Turns.Count>80)card.Turns.RemoveRange(0,card.Turns.Count-80);
-                int bytes=0;
-                for(int i=card.Turns.Count-1;i>=0;i--)
+                var originals=new Dictionary<CardTurn,string>();
+                var dir=Store.JobDir(card.Job);
+                var resources=new HashSet<string>(card.Turns.Where(t=>t.ReplyHash!=null).Select(t=>t.ReplyHash));
+                try
                 {
-                    bytes+=Encoding.UTF8.GetByteCount(RelayJson.Encode(card.Turns[i]))+1;
-                    if(bytes<=HistoryBytes)continue;
-                    card.Turns.RemoveRange(0,i+1);
-                    break;
+                    foreach(var turn in card.Turns.Where(t=>t.Reply!=null && t.Reply.Length>32000))
+                    {
+                        byte[] content=RelayJson.Utf8.GetBytes(turn.Reply);
+                        if(content.Length>16*1024*1024)throw new IOException("單則回覆超過 16 MB 的本機上限。");
+                        string hash=RelayJson.Hash(content);string path=Path.Combine(dir,hash+".answer");
+                        if(!File.Exists(path))LocalFiles.Write(path,dest=>dest.Write(content,0,content.Length),false);
+                        originals.Add(turn,turn.Reply);turn.ReplyHash=hash;turn.ReplyBytes=content.Length;
+                        turn.Reply=RelayJson.Short(turn.Reply,6000);resources.Add(hash);
+                    }
+                    if(card.Turns.Count>80)card.Turns.RemoveRange(0,card.Turns.Count-80);
+                    int bytes=0;long external=0;
+                    for(int i=card.Turns.Count-1;i>=0;i--)
+                    {
+                        bytes+=Encoding.UTF8.GetByteCount(RelayJson.Encode(card.Turns[i]))+1;external+=card.Turns[i].ReplyBytes;
+                        if(bytes<=HistoryBytes && external<=24L*1024*1024)continue;
+                        card.Turns.RemoveRange(0,i+1);break;
+                    }
+                    RelayJson.Save(Path.Combine(dir,Record),card);
                 }
-                RelayJson.Save(Path.Combine(Store.JobDir(card.Job),Record),card);
+                finally{foreach(var pair in originals)pair.Key.Reply=pair.Value;}
+                resources.ExceptWith(card.Turns.Select(t=>t.ReplyHash));
+                foreach(string hash in resources)if(AnswerFile(hash+".answer"))File.Delete(Path.Combine(dir,hash+".answer"));
                 System.Threading.Interlocked.Increment(ref generation);
             }
         }
@@ -143,6 +177,7 @@ namespace QuotaDesk
         {
             TaskRoutes.Check(state.Owner,request.Target);
             request=request.Copy();request.Model=CardModels.ModelId(request.Model);
+            request.Effort=CardModels.CheckEffort(request.Target,request.Model,request.Effort);
             if(string.IsNullOrWhiteSpace(request.Message) || request.Message.Length>6000)throw new RelayRefused("請輸入 1 到 6,000 字的下一步。");
             if(RelayFiles.HasCredential(request.Message) || RelayFiles.HasCredential(request.Quote??""))throw new RelayRefused("內容含有疑似憑證，請先移除。");
             if(request.Edit && p.Files.Length==0)throw new RelayRefused("請先在交接畫面或「專案」選擇可修訂的檔案。");
@@ -162,12 +197,12 @@ namespace QuotaDesk
                 }
             }
             message.AppendLine("\n## 任務進度");
-            var recent=state.Turns.Where(t=>(request.SummaryTurnId==null || t.Id!=request.SummaryTurnId) && (!string.IsNullOrEmpty(t.Reply) || t.State=="已記錄")).Reverse().Take(12).Reverse().ToArray();
+            var recent=state.Turns.Where(t=>(request.OmitDiscussion==null || t.Discussion!=request.OmitDiscussion) && (request.SummaryTurnId==null || t.Id!=request.SummaryTurnId) && (!string.IsNullOrEmpty(t.Reply) || t.State=="已記錄")).Reverse().Take(12).Reverse().ToArray();
             foreach(var t in recent)
                 message.AppendLine(t.Target+" · "+RelayJson.Short(t.Message,950)).AppendLine(RelayJson.Short(t.Reply,2400)).AppendLine(RelayJson.Short(t.Note,400));
             if(!string.IsNullOrEmpty(request.SummaryTurnId))
             {
-                var summary=state.Turns.LastOrDefault(t=>t.Id==request.SummaryTurnId && t.Discussion!=null && t.Phase=="討論總結" && t.State=="已完成");
+                var summary=state.Turns.LastOrDefault(t=>t.Id==request.SummaryTurnId && t.Discussion!=null && (t.GroupFinal || t.Phase=="討論總結") && t.State=="已完成");
                 if(summary==null || string.IsNullOrWhiteSpace(summary.Reply))throw new RelayRefused("這份討論總結已不在任務卡，請重新選擇。");
                 message.AppendLine("\n## 跟進的討論總結").AppendLine(summary.Target+" · "+CardModels.Label(summary.Model)).AppendLine(summary.Reply);
             }
@@ -183,7 +218,7 @@ namespace QuotaDesk
             if(state.AutoScope==result.Scope && state.AutoTo.TryGetValue(request.Target,out next) && next!=request.Target &&
                 TaskRoutes.Allowed(request.Target,next) && TaskRoutes.Allowed(state.Owner,next))result.Fallback=next;
             result.FallbackSession=Session(state,result.Fallback);
-            result.Stamp=Hash(RelayJson.Encode(new {result.Source,result.SourceSession,result.Session,result.Scope,result.Instruction,result.Body,result.Fallback,result.FallbackSession,request.Target,request.Model,request.SummaryTurnId,result.Rate,p.PausedAt}));
+            result.Stamp=Hash(RelayJson.Encode(new {result.Source,result.SourceSession,result.Session,result.Scope,result.Instruction,result.Body,result.Fallback,result.FallbackSession,request.Target,request.Model,request.Effort,request.SummaryTurnId,result.Rate,p.PausedAt}));
             return result;
         }
     }

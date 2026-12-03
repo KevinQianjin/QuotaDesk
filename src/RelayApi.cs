@@ -62,7 +62,7 @@ namespace QuotaDesk
             return true;
         }
         internal async Task<RelayAnswer> Send(RelayProject p,RelayRate rate,string source,string step,object[] messages,int max,
-            Func<string,Task> stream,CancellationToken cancel,string scriptHash=null,RelayFlow flow=null,bool confirmedCardRate=false)
+            Func<string,Task> stream,CancellationToken cancel,string scriptHash=null,RelayFlow flow=null,bool confirmedCardRate=false,string effort=null)
         {
             if (rate==null || (rate.Service!=Services.Kimi && rate.Service!=Services.DeepSeek)) throw new RelayRefused("請選擇已設定的官方模型。",400);
             var key=credential(rate.Service);
@@ -81,6 +81,12 @@ namespace QuotaDesk
             bool liveOutput=flow!=null && !kimi;
             bool streaming=liveOutput || stream!=null;
             var body=new Dictionary<string,object> { {"model",rate.Model},{"messages",clean},{"stream",streaming} };
+            if(effort!=null)
+            {
+                effort=CardModels.CheckEffort(rate.Service,rate.Model,effort);
+                body.Add("thinking",new {type=effort=="off"?"disabled":"enabled"});
+                if(effort!="off")body.Add("reasoning_effort",effort);
+            }
             body.Add(kimi?"max_completion_tokens":"max_tokens",max);
             if (streaming) body.Add("stream_options",new { include_usage=true });
             string json=RelayJson.Encode(body);

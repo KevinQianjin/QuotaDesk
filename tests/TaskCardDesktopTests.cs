@@ -63,10 +63,9 @@ namespace QuotaDesk
                 var days=history.Transcript.Split('\n').Count(line=>line.EndsWith(" 日"));
                 Check(days==2 && history.Controls.Find("ConversationDay",true).Length==1,"date markers follow local days");
                 var more=Descendants(history).OfType<Button>().First(b=>b.Name=="ReadFull");
-                InDialog<Form>(more.PerformClick,d=>{
-                    Check(Descendants(d).OfType<RichTextBox>().Single().Text.Replace("\r\n","\n")==turns[0].Reply,
-                        "long replies open in full with selectable text");d.Close();
-                });
+                var forms=Application.OpenForms.Count;more.PerformClick();Application.DoEvents();
+                Check(Application.OpenForms.Count==forms && Descendants(history).OfType<RichTextBox>().Any(body=>body.Text.Replace("\r\n","\n")==turns[0].Reply) &&
+                    Descendants(history).OfType<Button>().Any(b=>b.Text=="收合"),"long replies expand inline with selectable text");
                 turns[19].Reply="已補充資料。";
                 history.Bind(turns,"",false,new System.Collections.Generic.HashSet<string>(),null,false);
                 Check(scroll.Value==0 && history.Transcript.Contains("已補充資料。"),"incoming replies do not displace someone reading earlier messages");
@@ -94,14 +93,14 @@ namespace QuotaDesk
                     var history=(CardConversation)dark.Controls.Find("CardHistory",true)[0];
                     Check(history.Transcript==conversation && history.BackColor==Ui.Page && dark.Controls.Find("ReplyDraft",true).Length==1,
                         "dark mode shows the same project, instructions and contextual draft");
-                    SaveDialogShot(dark,shots,"QuotaDesk-2.21.0-task-dark");
+                    SaveDialogShot(dark,shots,"QuotaDesk-2.22.0-task-dark");
                 }
             }
             finally{Ui.UseTheme(wasDark?"dark":"light");}
         }
         private static void TaskCardDesktop(string temp,string shots)
         {
-            ReadLongConversation();FreshAntigravityCard(temp);DiscussionDesktop(temp,shots);
+            GroupDesktop(temp,shots);ReadLongConversation();FreshAntigravityCard(temp);DiscussionDesktop(temp,shots);
             var dir=Directory.CreateDirectory(Path.Combine(temp,"card-ui")).FullName;var p=FlowProject(dir);var http=new CardApiFixture();
             string cli=ExampleCli(dir,p.Root,"card"),nativeFile=Path.Combine(Path.GetDirectoryName(cli),"card-reply");
             File.WriteAllText(nativeFile,EditText(p.Files[0],"18 件","21 件"));
@@ -141,7 +140,7 @@ namespace QuotaDesk
                         Until(()=>d.Controls.Find("ModelUseSuggestion",true)[0].Enabled,"DeepSeek picker shows a suggestion");
                         ((Button)d.Controls.Find("ModelUseSuggestion",true)[0]).PerformClick();
                         Check(d.Controls.Find("ModelPricing",true)[0].Text.Contains("deepseek-v4-pro"),"recommended model and estimated price are visible before confirming");
-                        SaveDialogShot(d,shots,"QuotaDesk-2.21.0-models");((Button)d.Controls.Find("ModelApply",true)[0]).PerformClick();
+                        SaveDialogShot(d,shots,"QuotaDesk-2.22.0-models");((Button)d.Controls.Find("ModelApply",true)[0]).PerformClick();
                     });
                     Check(model.AccessibleDescription.Contains("deepseek-v4-pro") && http.Packets.Count==0,"choosing a model in the composer never dispatches");
                     agy.PerformClick();kind.SelectedIndex=0;
@@ -173,12 +172,13 @@ namespace QuotaDesk
                     InDialog<CardConfirmDialog>(send.PerformClick,d=>((Button)d.Controls.Find("ConfirmCardTurn",true)[0]).PerformClick());
                     Until(()=>!hub.Busy(p.Id) && agy.Enabled && codex.Checked && history.Transcript.Contains("共 21 件"),"Antigravity directly hands a question to Codex");
                     agy.PerformClick();kind.SelectedIndex=1;composer.Text="把兩組的明細補進月報。";
+                    Descendants(history).OfType<VScrollBar>().Single().Value=0;Application.DoEvents();
                     Check(history.Controls.Find("ConversationDay",true).Length==1 && history.Controls.Find("ReplyDraft",true).Length==1 && !card.Controls.Find("CardContext",true)[0].Visible,
                         "one day marker, a draft on its own reply and no duplicate global action");
                     var draftLink=history.Controls.Find("ReplyDraft",true).Single();var timeLabel=draftLink.Parent.Controls["Time"];
                     Check(timeLabel.Width>=TextRenderer.MeasureText(timeLabel.Text,timeLabel.Font).Width && timeLabel.Right<=draftLink.Left,
                         "the full time fits next to the draft action on Windows");
-                    SaveDialogShot(view,shots,"QuotaDesk-2.21.0-task");
+                    SaveDialogShot(view,shots,"QuotaDesk-2.22.0-task");
                     CaptureDarkCard(hub,shots,composer.Text,history.Transcript);
                     File.WriteAllText(nativeFile,EditText(p.Files[0],"數字待核對。","產品 12 件、營運 9 件。"));
                     InDialog<CardConfirmDialog>(send.PerformClick,d=>{
@@ -187,7 +187,7 @@ namespace QuotaDesk
                         var detail=(Button)d.Controls.Find("CardPreviewDetails",true)[0];
                         detail.PerformClick();
                         var raw=d.Controls.Find("CardDoc",true)[0];Check(raw.Visible && raw.Text.Contains(RelayRunner.HandoffInstruction) && raw.Text.Contains("目前草稿") && raw.Text.Contains(ExampleThread),"one detail toggle shows actual instructions, draft and bound session");
-                        detail.PerformClick();SaveDialogShot(d,shots,"QuotaDesk-2.21.0-approval");
+                        detail.PerformClick();SaveDialogShot(d,shots,"QuotaDesk-2.22.0-approval");
                         ((Button)d.Controls.Find("ConfirmCardTurn",true)[0]).PerformClick();
                     });
                     Until(()=>!hub.Busy(p.Id) && agy.Checked && deep.Enabled && codex.Enabled && history.Transcript.Contains("已更新月報 · 產品 12 件、營運 9 件。"),"Codex directly hands the same draft back to Antigravity");
@@ -196,6 +196,7 @@ namespace QuotaDesk
                     codex.PerformClick();kind.SelectedIndex=0;composer.Focus();
                     var turns=hub.Cards.Read(p).Turns;var first=turns[0].Revision;var latest=turns[2].Revision;
                     Check(first!=null && latest!=null && first!=latest,"successive edits persist their own revision");
+                    var bottom=Descendants(history).OfType<VScrollBar>().Single();bottom.Value=Math.Max(0,bottom.Maximum-bottom.LargeChange+1);Application.DoEvents();
                     InDialog<CardVersionDialog>(()=>Descendants(history).OfType<Button>().Single(b=>(string)b.Tag==latest).PerformClick(),d=>{
                         Check(d.Controls.Find("CardVersionDiff",true)[0].Text.Contains("+產品 12 件"),"contextual draft comparison shows the real change");
                         d.Close();

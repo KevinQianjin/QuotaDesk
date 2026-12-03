@@ -86,7 +86,7 @@ namespace QuotaDesk
                 if(request.Target!=flow.Service || !TaskRoutes.Allowed(card.Owner,request.Target))throw new RelayRefused("跨工具交接請等目前這一輪結束，再核對傳送內容。");
                 if(string.IsNullOrWhiteSpace(request.Message) || request.Message.Length>6000 || RelayFiles.HasCredential(request.Message+request.Quote))
                     throw new RelayRefused("請輸入 1 到 6,000 字，並移除疑似憑證。");
-                request=request.Copy();request.Model=CardModels.ModelId(request.Model);
+                request=request.Copy();request.Model=CardModels.ModelId(request.Model);request.Effort=CardModels.CheckEffort(request.Target,request.Model,request.Effort);
                 if(request.Target==Services.DeepSeek)CardModels.Rate(p,request.Target,request.Model);
                 card.Queue=new CardQueue{Id=Guid.NewGuid().ToString("N"),Request=request.Copy(),Owner=flow.Service,Parent=flow.Id,Paused=p.PausedAt,Scope=TaskCardRecords.Scope(p),FilesStamp=TaskCardRecords.FileStamp(p)};
                 Cards.Save(card);
@@ -151,12 +151,14 @@ namespace QuotaDesk
                         if(state.Queue==null || state.Queue.Id!=queueId)throw new RelayRefused("排隊的指示已被撤回。");
                         state.Queue=null;
                     }
-                    turn=new CardTurn{Id=Guid.NewGuid().ToString("N"),Source=current.Source,Target=current.Request.Target,Model=current.Rate==null?current.Request.Model:current.Rate.Model,Message=current.Request.Message.Trim(),
+                    turn=new CardTurn{Id=Guid.NewGuid().ToString("N"),Source=current.Source,Target=current.Request.Target,Effort=current.Request.Effort,Model=current.Rate==null?current.Request.Model:current.Rate.Model,Message=current.Request.Message.Trim(),
                         Quote=RelayJson.Short(current.Request.Quote,4000),Edit=current.Request.Edit,Time=DateTime.UtcNow.Ticks,State="處理中"};
                     if(observed==null)
                     {
                         if(current.Request.Model==null)state.ModelChoices.Remove(current.Request.Target);
                         else state.ModelChoices[current.Request.Target]=current.Request.Model;
+                        if(current.Request.Effort==null)state.EffortChoices.Remove(current.Request.Target);
+                        else state.EffortChoices[current.Request.Target]=current.Request.Effort;
                     }
                     state.Managed=true;state.Turns.Add(turn);Cards.Save(state);
                 }
@@ -175,12 +177,12 @@ namespace QuotaDesk
             lock(Store.Gate)
             {
                 var latest=Store.Get(p.Id);if(latest==null || latest.Job!=p.Job)return;
-                var rec=Cards.Read(latest);var turn=rec.Turns.LastOrDefault(t=>t.Id==id);if(turn==null)return;
+                var rec=Cards.Read(latest,false);var turn=rec.Turns.LastOrDefault(t=>t.Id==id);if(turn==null)return;
                 turn.State=status;
                 if(revision!=null)turn.Revision=revision;
                 if(note!=null)turn.Note=RelayJson.Short(RelayFiles.Scrub(note),4000);
                 if(status=="處理中" && note!=null)turn.TransferNote=turn.Note;
-                if(reply!=null)turn.Reply=RelayJson.Short(RelayFiles.Scrub(reply),16000);
+                if(reply!=null)turn.Reply=RelayFiles.Scrub(reply);
                 if(flow!=null)turn.Flow=flow;
                 if(owner!=null)
                 {
@@ -265,14 +267,14 @@ namespace QuotaDesk
                     Store.Flows.Stop(flow,ex,false);
                     if(!first || string.IsNullOrEmpty(next))throw;
                     TaskRoutes.Check(preview.Request.Target,next);TaskRoutes.Check(preview.Source,next);
-                    var request=preview.Request.Copy();request.Target=next;request.Model=null;
+                    var request=preview.Request.Copy();request.Target=next;request.Model=null;request.Effort=null;
                     var candidate=Cards.Prepare(CardProject(p.Id),Cards.Read(p),request);
                     if(candidate.Body!=preview.Body || candidate.Session!=preview.FallbackSession || candidate.Project.PausedAt!=p.PausedAt || candidate.Scope!=preview.Scope)
                         throw new RelayRefused("接手資料已變更，請重新確認自動交接。");
                     FinishCard(p,turn.Id,null,null,"處理中",ex.Message+" 已依設定轉交 "+next+"。",null,flow.Id);
                     lock(Store.Gate)
                     {
-                        var record=Cards.Read(p);var active=record.Turns.Last(t=>t.Id==turn.Id);active.Target=next;
+                        var record=Cards.Read(p);var active=record.Turns.Last(t=>t.Id==turn.Id);active.Target=next;active.Effort=null;
                         active.Model=candidate.Rate==null?candidate.Request.Model:candidate.Rate.Model;Cards.Save(record);
                     }
                     preview=candidate;first=false;
@@ -288,7 +290,7 @@ namespace QuotaDesk
                 var wire=new object[]{new Dictionary<string,object>{{"role","system"},{"content",preview.Instruction}},
                     new Dictionary<string,object>{{"role","user"},{"content",preview.Body}}};
                 RelayAnswer reply;
-                try{reply=await Api.Send(preview.Project,preview.Rate,"QuotaDesk",step,wire,preview.Project.MaxOutput,null,cancel,null,flow,true).ConfigureAwait(false);}
+                try{reply=await Api.Send(preview.Project,preview.Rate,"QuotaDesk",step,wire,preview.Project.MaxOutput,null,cancel,null,flow,true,preview.Request.Effort).ConfigureAwait(false);}
                 catch(RelayRefused ex){if(ex.Code==402 && ex.Message==Services.DeepSeek+" HTTP 402")throw new CardQuotaEmpty(service);throw;}
                 if(reply.FinishReason=="content_filter")throw new RelayRefused("平台已依內容政策停止本輪。請調整議題。");
                 if(reply.FinishReason!="stop")throw new RelayRefused("平台未回傳完整結果，請查看本次用量及完成原因。");

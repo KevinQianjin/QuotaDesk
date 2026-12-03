@@ -54,6 +54,7 @@ namespace QuotaDesk
             var turnArgs=new Dictionary<string,object>{{"threadId",actual},{"input",new[]{new {type="text",text=input}}},
                 {"approvalPolicy","never"},{"sandboxPolicy",new {type="readOnly",networkAccess=false}}};
             if(preview.Request.Model!=null)turnArgs.Add("model",preview.Request.Model);
+            if(preview.Request.Effort!=null)turnArgs.Add("effort",CardModels.CheckEffort(Services.Codex,preview.Request.Model,preview.Request.Effort));
             var result=Call("turn/start",turnArgs,e=>{
                     if((earlyBytes+=RelayJson.Encode(e).Length)>RelayJson.MaxBytes)throw new IOException("Codex 的事件超過讀取上限。");
                     early.Add(e);
@@ -127,6 +128,7 @@ namespace QuotaDesk
             var settings=new {toolPermission="strict",permissions=new {deny=new[]{"command(*)","unsandboxed(*)","read_file(*)","write_file(*)","read_url(*)","execute_url(*)","mcp(*)"}}};
             string args="--mode plan --sandbox --disable-slash-commands --input-format stream-json --output-format stream-json --settings "+Quote(RelayJson.Encode(settings));
             if(preview.Request.Model!=null)args+=" --model "+Quote(CardModels.ModelId(preview.Request.Model));
+            if(preview.Request.Effort!=null)args+=" --effort "+Quote(CardModels.CheckEffort(Services.Antigravity,preview.Request.Model,preview.Request.Effort));
             if(!string.IsNullOrEmpty(preview.Session))args+=" --conversation "+RelayCodex.ThreadId(preview.Session);
             var start=new ProcessStartInfo(exe,args){WorkingDirectory=preview.Project.Root,UseShellExecute=false,CreateNoWindow=true,
                 RedirectStandardInput=true,RedirectStandardOutput=true,RedirectStandardError=true,StandardOutputEncoding=Encoding.UTF8,StandardErrorEncoding=Encoding.UTF8};

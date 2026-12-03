@@ -24,10 +24,10 @@ namespace QuotaDesk
         private readonly List<Band> bands = new List<Band>();
         private readonly Panel hidden = new Panel { Visible = false };
         private readonly Surface masthead = new Surface { Dock = DockStyle.None, CornerRadius = 23, BackColor = Ui.Card };
-        private readonly OverviewLabel title = new OverviewLabel("剩餘額度", TextRole.Large, Ui.Ink), footer;
+        private readonly OverviewLabel title = new OverviewLabel("額度總覽", TextRole.Large, Ui.Ink), footer;
         private readonly OverviewLabel summary = new OverviewLabel("", TextRole.Small, Ui.Muted) { Name = "OverviewSummary" };
         private readonly OverviewLabel empty = new OverviewLabel("目前沒有顯示卡片。可在「顯示設定」選擇服務。", TextRole.Body, Ui.Muted, true, true);
-        private readonly Button refresh, settings, workButton;
+        private readonly Button refresh, settings, workButton, studioButton;
         private readonly PictureBox icon;
         private Dictionary<QuotaTarget, TheatreCue> cues = new Dictionary<QuotaTarget, TheatreCue>();
         private readonly List<QuotaRing> playing = new List<QuotaRing>();
@@ -43,9 +43,9 @@ namespace QuotaDesk
             return visibleIds == null ? new List<GlanceReading>() : visibleIds.Select(id => cards[id].Glance(now)).ToList();
         }
 
-        public OverviewPanel(Icon appIcon, Button refresh, Button settings, OverviewLabel footer, Dictionary<string, ServiceCard> cards, Button workButton = null)
+        public OverviewPanel(Icon appIcon, Button refresh, Button settings, OverviewLabel footer, Dictionary<string, ServiceCard> cards, Button workButton = null, Button studioButton = null)
         {
-            this.workButton=workButton;
+            this.workButton=workButton;this.studioButton=studioButton;
             this.refresh = refresh; this.settings = settings; this.footer = footer; this.cards = cards;
             Dock = DockStyle.Fill; DoubleBuffered = true; BackColor = Ui.Page;
             foreach (var button in new[] { refresh, settings }) { button.AutoSize = false; button.Margin = button.Padding = Padding.Empty; }
@@ -55,7 +55,8 @@ namespace QuotaDesk
             theatreTimer.Tick += (s,e) => AdvanceTheatre();
             masthead.Controls.AddRange(new Control[] { icon, title, summary, settings, refresh });
             Controls.AddRange(new Control[] { masthead, footer, empty, hidden });
-            if(workButton!=null) { workButton.AutoSize=false; workButton.Padding=Padding.Empty; Controls.Add(workButton); }
+            foreach(var button in new[]{workButton,studioButton}.Where(b=>b!=null))
+            { button.AutoSize=false;button.Padding=Padding.Empty;((SoftButton)button).Pill=true;Controls.Add(button); }
             foreach (var card in cards.Values) { hidden.Controls.Add(card); card.ContentChanged += Reflow; }
             ready = true;
         }
@@ -297,9 +298,14 @@ namespace QuotaDesk
                 summary.Place(fonts, new Rectangle(titleX, titleY + titleH, titleWidth, Math.Max(0, mastHeight - 2 * titleY - titleH)), 12 * s);
                 settings.SetBounds(buttonX, (mastHeight - bh) / 2, bw, bh); refresh.SetBounds(width - px - bw, (mastHeight - bh) / 2, bw, bh);
                 settings.Font = refresh.Font = fonts.At(Ui.Bold, 14 * s);
-                int workWidth=workButton==null?0:(int)(90*s);
-                footer.Place(fonts, new Rectangle(margin, h - foot, width-workWidth, foot), 12 * s);
-                if(workButton!=null) { workButton.SetBounds(w-margin-workWidth,h-foot,workWidth,foot-1);workButton.Font=fonts.At(Ui.Bold,12*s); }
+                int edge=w-margin;
+                foreach(var button in new[]{workButton,studioButton}.Where(b=>b!=null))
+                {
+                    button.Font=fonts.At(Ui.Bold,13*s);
+                    int size=TextRenderer.MeasureText(button.Text,button.Font).Width+2*px;
+                    edge-=size;button.SetBounds(edge,h-foot,size,foot-1);edge-=gap;
+                }
+                footer.Place(fonts,new Rectangle(margin,h-foot,Math.Max(1,edge-margin),foot),12*s);
                 if (count == 0) { empty.Place(fonts, new Rectangle(margin, head, width, Math.Max(1,h-head-foot)), 16 * s); return; }
 
                 int groupTitle = (int)Math.Ceiling(33 * s), groupPad = groupTitle + (int)Math.Ceiling(5 * s) + 1;

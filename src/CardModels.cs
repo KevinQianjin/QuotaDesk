@@ -12,7 +12,8 @@ namespace QuotaDesk
 {
     internal sealed class CardModel
     {
-        internal string Id, Name;
+        internal string Id, Name,DefaultEffort;
+        internal string[] Efforts=new string[0];
         internal bool IsDefault, HighEffort;
         internal RelayRate Rate;
         public override string ToString(){return string.IsNullOrEmpty(Name) || Name==Id?Id:Name+"  ·  "+Id;}
@@ -29,6 +30,39 @@ namespace QuotaDesk
             return id;
         }
         internal static string Label(string id){return id??"沿用預設";}
+        internal static readonly string[] CodexLevels={"none","minimal","low","medium","high","xhigh"};
+        private static readonly string[] agyLevels={"low","medium","high","xhigh","max"};
+        internal static string[] DeepSeekEfforts(string model)
+        {
+            return model=="deepseek-flash" || model=="deepseek-v4-pro"?new[]{"off","low","high","max"}:new string[0];
+        }
+        internal static string EffortName(string value)
+        {
+            switch(value)
+            {
+                case "off":case "none":return "關閉";
+                case "minimal":return "最低";
+                case "low":return "低";
+                case "medium":return "中";
+                case "high":return "高";
+                case "xhigh":return "極高";
+                case "max":return "最高";
+                default:return "平台預設";
+            }
+        }
+        internal static string EffortLabel(string effort){return effort==null?"":" · 推理"+EffortName(effort);}
+        internal static string AgyEffort(string id)
+        {return id==null?null:agyLevels.FirstOrDefault(v=>id.EndsWith("-"+v,StringComparison.Ordinal));}
+        internal static string Family(string id)
+        {string level=AgyEffort(id);return level==null?id:id.Substring(0,id.Length-level.Length-1);}
+        internal static string CheckEffort(string service,string model,string value)
+        {
+            if(string.IsNullOrEmpty(value))return null;
+            if(model!=null && ((service==Services.DeepSeek && DeepSeekEfforts(model).Contains(value)) ||
+                (service==Services.Codex && CodexLevels.Contains(value)) ||
+                (service==Services.Antigravity && value==AgyEffort(model))))return value;
+            throw new RelayRefused("這個型號與推理強度無法搭配。請重新選擇型號與強度。");
+        }
         internal static List<RelayRate> Rates(RelayProject project,string service)
         {
             var rates=project.Rates.Where(r=>r.Service==service && r.Valid && r.Currency==project.Currency).ToList();
@@ -83,6 +117,11 @@ namespace QuotaDesk
                 if(id.Length>128 || result.Any(m=>m.Id==id))continue;
                 result.Add(new CardModel{Id=id,Name=row.Groups["name"].Value.Trim(),HighEffort=High(id)});
             }
+            foreach(var m in result)
+            {
+                m.DefaultEffort=AgyEffort(m.Id);
+                m.Efforts=result.Where(s=>Family(s.Id)==Family(m.Id)).Select(s=>AgyEffort(s.Id)).Where(e=>e!=null).Distinct().ToArray();
+            }
             return result;
         }
         internal static List<CardModel> Agy(string executable,string root,CancellationToken token)
@@ -123,8 +162,9 @@ namespace QuotaDesk
                     string id=RelayJson.Str(row,"model");if(id.Length==0)id=RelayJson.Str(row,"id");
                     try{id=CardModels.ModelId(id);}catch(RelayRefused){continue;}
                     if(id==null || list.Any(m=>m.Id==id))continue;
-                    list.Add(new CardModel{Id=id,Name=RelayJson.Str(row,"displayName"),IsDefault=object.Equals(RelayJson.Get(row,"isDefault"),true),
-                        HighEffort=RelayJson.List(row,"supportedReasoningEfforts").Any(e=>new[]{"high","xhigh"}.Contains(RelayJson.Str(e,"reasoningEffort")))});
+                    var levels=RelayJson.List(row,"supportedReasoningEfforts").Select(e=>RelayJson.Str(e,"reasoningEffort")).Where(CardModels.CodexLevels.Contains).Distinct().ToArray();
+                    list.Add(new CardModel{Efforts=levels,DefaultEffort=RelayJson.Str(row,"defaultReasoningEffort"),Id=id,Name=RelayJson.Str(row,"displayName"),IsDefault=object.Equals(RelayJson.Get(row,"isDefault"),true),
+                        HighEffort=levels.Any(e=>e=="high" || e=="xhigh")});
                 }
                 cursor=RelayJson.Str(page,"nextCursor");
             }while(cursor.Length>0 && cursors.Add(cursor) && cursors.Count<50);
@@ -139,7 +179,7 @@ namespace QuotaDesk
             if(service==Services.Antigravity)return CardModels.Agy(antigravityCli(),project.Root,token);
             if(service!=Services.DeepSeek && service!=Services.Kimi)throw new RelayRefused("請選擇接手工具。");
             return CardModels.Rates(project,service).Select((r,index)=>new CardModel{Id=r.Model,Name=r.Model,Rate=r,
-                IsDefault=index==0,HighEffort=CardModels.High(r.Model)}).ToList();
+                IsDefault=index==0,Efforts=service==Services.DeepSeek?CardModels.DeepSeekEfforts(r.Model):new string[0],HighEffort=CardModels.High(r.Model)}).ToList();
         }
     }
 }

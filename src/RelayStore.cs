@@ -37,7 +37,12 @@ namespace QuotaDesk
             using (var rng = RandomNumberGenerator.Create()) rng.GetBytes(bytes);
             return Convert.ToBase64String(bytes).TrimEnd('=').Replace('+','-').Replace('/','_');
         }
-        internal static string Short(string s,int size) { return string.IsNullOrEmpty(s) ? "" : s.Substring(0,Math.Min(size,s.Length)); }
+        internal static string Short(string s,int size)
+        {
+            if(string.IsNullOrEmpty(s) || size<=0)return "";
+            if(s.Length<=size)return s;
+            return s.Substring(0,char.IsHighSurrogate(s[size-1])?size-1:size);
+        }
         internal static IDictionary<string,object> Map(object obj) { return obj as IDictionary<string,object> ?? new Dictionary<string,object>(); }
         internal static object Get(object obj,string key) { object v; return Map(obj).TryGetValue(key,out v) ? v : null; }
         internal static string Str(object obj,string key) { return Get(obj,key) as string ?? ""; }
@@ -76,7 +81,7 @@ namespace QuotaDesk
         public string[] SkippedFiles=new string[0];
         public string Verify, Reproduce, Scratch = Path.GetTempPath(), Currency = "CNY";
         public long ScratchMb = 1024, Updated, PausedAt, LastOpened;
-        public bool HiddenFromList;
+        public bool HiddenFromList,GroupWorkspace;
         public bool DiffOnly, Watch, Paid, Auto, Apply, Closed, AllowGateway, SourceStopped, ShareContext;
         public int Failures = 3, MaxOutput = 4096;
         public decimal Budget = 5;
@@ -96,6 +101,7 @@ namespace QuotaDesk
     }
     internal sealed class RelayIndex
     {
+        public string LastGroupProject;
         public List<RelayProject> Projects = new List<RelayProject>();
         public List<RelayBalance> Balances=new List<RelayBalance>();
         public List<RelayBalance> BalanceChanges=new List<RelayBalance>();

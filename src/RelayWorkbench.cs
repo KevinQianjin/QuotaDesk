@@ -63,7 +63,7 @@ namespace QuotaDesk
         internal RelayWorkbench(RelayController controller,Func<string,IWin32Window,Task> connectAccount=null)
         {
             hub=controller;connect=connectAccount;
-            Ui.ConfigureForm(this,"目前工作",new Size(640,370),true);
+            Ui.ConfigureForm(this,"工作交接",new Size(640,370),true);
             MinimumSize=new Size(540,390);StartPosition=FormStartPosition.CenterParent;
             var main=Grid(1,42,-1,44);main.Padding=new Padding(12);
             var top=Ui.Table(3,1);Ui.Col(top,135);Ui.Col(top,-1);Ui.Col(top,140);Ui.Row(top,-1);
@@ -226,9 +226,9 @@ namespace QuotaDesk
         {
             var p=Editable();
             if(!hub.BeginReview(p.Id))throw new RelayRefused("這項工作正在處理或另一個視窗正在檢查草稿。");
-            try{InspectDraft(p);}finally{hub.EndReview(p.Id);}
+            try{InspectDraft(this,hub,p);}finally{hub.EndReview(p.Id);}
         }
-        private void InspectDraft(RelayProject p)
+        internal static void InspectDraft(IWin32Window owner,RelayController hub,RelayProject p)
         {
             var manifest=hub.Runner.Manifest(p);var d=RelayJson.Load<RelayDraft>(manifest);
             if(d==null)throw new IOException("尚無修訂草稿。");
@@ -241,7 +241,11 @@ namespace QuotaDesk
                 summary.Text=d.Summary+Environment.NewLine+d.Verification+Environment.NewLine+string.Join(Environment.NewLine,d.After.Keys.Select(rel=>
                     rel+Environment.NewLine+RelayFiles.Difference(RelayFiles.Content(RelayFiles.At(p.Root,rel)),RelayFiles.Content(RelayFiles.At(d.Folder,rel)))));
                 grid.Controls.Add(summary,0,1);
-                grid.Controls.Add(Line(Button("另存修訂檔…",()=>{
+                Func<string,Action,bool,Button> option=(caption,action,primary)=>{
+                    var button=Ui.Button(caption,primary,(s,e)=>{try{action();}catch(Exception ex){MessageBox.Show(dialog,ex.Message,"修訂草稿");}});
+                    button.AutoSize=false;button.Dock=DockStyle.Fill;button.Padding=Padding.Empty;return button;
+                };
+                grid.Controls.Add(Line(option("另存修訂檔…",()=>{
                     using(var f=new FolderBrowserDialog()) if(f.ShowDialog(dialog)==DialogResult.OK)
                     {
                         foreach(var rel in d.After.Keys)
@@ -255,9 +259,9 @@ namespace QuotaDesk
                         }
                         hub.Runner.Discard(p,"修訂已另存。");hub.Runner.Record(p,"修訂已另存。");dialog.Close();
                     }
-                }),Button("套用到原專案",()=>{hub.Runner.Deliver(p,true);dialog.Close();},true),
-                Button("捨棄草稿",()=>{ if(MessageBox.Show(dialog,"捨棄此工作副本？","修訂草稿",MessageBoxButtons.OKCancel)==DialogResult.OK){hub.Runner.Discard(p);dialog.Close();} })),0,2);
-                dialog.ShowDialog(this);
+                },false),option("套用到原專案",()=>{hub.Runner.Deliver(p,true);dialog.Close();},true),
+                option("捨棄草稿",()=>{ if(MessageBox.Show(dialog,"捨棄此工作副本？","修訂草稿",MessageBoxButtons.OKCancel)==DialogResult.OK){hub.Runner.Discard(p);dialog.Close();} },false)),0,2);
+                dialog.ShowDialog(owner);
             }
         }
         private string Input(string title,string initial,bool multi)

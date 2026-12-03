@@ -22,13 +22,16 @@ namespace QuotaDesk
         private readonly Button use,refresh;
         private CardModel suggested;
         private bool loading;
-        internal string SelectedId;
+        private string requestedEffort;
+        private readonly ComboBox effort=new SettingsChoice{Name="ModelEffort",AccessibleName="推理強度",Anchor=AnchorStyles.Left|AnchorStyles.Right,DropDownStyle=ComboBoxStyle.DropDownList};
+        private string[] levels=new string[0];
+        internal string SelectedId,SelectedEffort;
 
-        internal CardModelDialog(RelayController controller,RelayProject scope,string tool,bool modify,string current)
+        internal CardModelDialog(RelayController controller,RelayProject scope,string tool,bool modify,string current,string currentEffort=null)
         {
-            hub=controller;project=scope.Copy();service=tool;edit=modify;initial=current;
+            hub=controller;project=scope.Copy();service=tool;edit=modify;initial=current;requestedEffort=currentEffort;
             native=tool==Services.Codex || tool==Services.Antigravity;
-            var grid=QuotaToolUi.Layout(this,tool+" 型號",new Size(580,native?396:354),48,47,native?45:0,44,-1,45);
+            var grid=QuotaToolUi.Layout(this,tool+" 型號",new Size(630,native?474:432),48,47,native?45:0,48,46,-1,48);
             var title=Ui.Label(tool+"  ·  選擇型號",Ui.Heading,Ui.Ink);grid.Controls.Add(title,0,0);
             var row=Ui.Table(3,1);Ui.Col(row,76);Ui.Col(row,-1);Ui.Col(row,81);Ui.Row(row,-1);
             choices.AccessibleName="可選型號";choices.DropDownStyle=ComboBoxStyle.DropDownList;choices.DropDownWidth=400;
@@ -38,7 +41,9 @@ namespace QuotaDesk
             var entry=Ui.Table(2,1);Ui.Col(entry,116);Ui.Col(entry,-1);Ui.Row(entry,-1);
             entry.Controls.Add(Ui.Label("自訂 CLI 型號",Ui.Small,Ui.Muted),0,0);custom.AccessibleName="自訂 CLI 型號代號";entry.Controls.Add(custom,1,0);
             entry.Visible=native;grid.Controls.Add(entry,0,2);
-            source.Name="ModelSource";source.AccessibleName="型號清單來源";grid.Controls.Add(source,0,3);
+            var strength=Ui.Table(2,1);Ui.Col(strength,116);Ui.Col(strength,-1);Ui.Row(strength,-1);
+            strength.Controls.Add(Ui.Label("推理強度",Ui.Body,Ui.Ink),0,0);strength.Controls.Add(effort,1,0);grid.Controls.Add(strength,0,3);
+            source.Name="ModelSource";source.AccessibleName="型號清單來源";grid.Controls.Add(source,0,4);
             var panel=new Surface{Padding=new Padding(15,7,15,9),CornerRadius=17,Margin=new Padding(0,1,0,6)};
             var note=Ui.Table(2,3);Ui.Col(note,-1);Ui.Col(note,103);Ui.Row(note,37);Ui.Row(note,-1);Ui.Row(note,29);
             recommendation.Name="ModelRecommendation";advice.Name="ModelReason";pricing.Name="ModelPricing";
@@ -46,13 +51,17 @@ namespace QuotaDesk
                 if(suggested!=null){custom.Clear();choices.SelectedItem=suggested;ShowPrice();}
             });use.Enabled=false;note.Controls.Add(use,1,0);
             note.Controls.Add(advice,0,1);note.SetColumnSpan(advice,2);note.Controls.Add(pricing,0,2);note.SetColumnSpan(pricing,2);
-            panel.Controls.Add(note);grid.Controls.Add(panel,0,4);
+            panel.Controls.Add(note);grid.Controls.Add(panel,0,5);
             var actions=Ui.Table(3,1);Ui.Col(actions,-1);Ui.Col(actions,86);Ui.Col(actions,122);Ui.Row(actions,-1);
             var cancel=ActionButton("取消","ModelCancel",false,Close);CancelButton=cancel;actions.Controls.Add(cancel,1,0);
-            var apply=ActionButton("使用此型號","ModelApply",true,ApplySelection);AcceptButton=apply;actions.Controls.Add(apply,2,0);grid.Controls.Add(actions,0,5);
+            var apply=ActionButton("使用此型號","ModelApply",true,ApplySelection);AcceptButton=apply;actions.Controls.Add(apply,2,0);grid.Controls.Add(actions,0,6);
+            ReadingLayout.PinActions(this,grid,5,126);
             if(native)custom.Text=initial??"";
             choices.SelectionChangeCommitted+=(s,e)=>{custom.Clear();ShowPrice();};
-            choices.SelectedIndexChanged+=(s,e)=>ShowPrice();
+            choices.SelectedIndexChanged+=(s,e)=>{ShowPrice();SetEfforts();};
+            custom.TextChanged+=(s,e)=>SetEfforts();
+            effort.SelectionChangeCommitted+=(s,e)=>requestedEffort=ChosenEffort();
+            SetEfforts();
             Shown+=(s,e)=>LoadChoices();
         }
         private static Button ActionButton(string text,string name,bool primary,Action action)
@@ -65,12 +74,31 @@ namespace QuotaDesk
             if(native && custom.Text.Trim().Length>0)return CardModels.ModelId(custom.Text);
             var item=choices.SelectedItem as CardModel;return item==null?null:item.Id;
         }
+        private string ChosenEffort(){return effort.SelectedIndex<=0?null:levels[effort.SelectedIndex-1];}
+        private void SetEfforts()
+        {
+            string typed=custom.Text.Trim();
+            var selected=typed.Length==0?choices.SelectedItem as CardModel:choices.Items.OfType<CardModel>().FirstOrDefault(m=>m.Id==typed);
+            levels=selected==null?new string[0]:selected.Efforts;
+            effort.BeginUpdate();
+            try
+            {
+                effort.Items.Clear();
+                string inherited=selected==null?null:selected.DefaultEffort;
+                effort.Items.Add(string.IsNullOrEmpty(inherited)?"平台預設":"平台預設（"+CardModels.EffortName(inherited)+"）");
+                foreach(string level in levels)effort.Items.Add(CardModels.EffortName(level)+" · "+level);
+                effort.SelectedIndex=Array.IndexOf(levels,requestedEffort)+1;effort.Enabled=levels.Length>0;
+            }
+            finally{effort.EndUpdate();}
+        }
         private void ApplySelection()
         {
             try
             {
-                if(!native && loading)return;
-                SelectedId=Selection();DialogResult=DialogResult.OK;
+                if(loading && (!native || (requestedEffort!=null && (custom.Text.Length==0 || custom.Text==initial)))){source.Text="正在核對此型號的推理選項…";return;}
+                SelectedId=Selection();SelectedEffort=ChosenEffort();
+                if(service==Services.Antigravity && SelectedEffort!=null)SelectedId=CardModels.Family(SelectedId)+"-"+SelectedEffort;
+                CardModels.CheckEffort(service,SelectedId,SelectedEffort);DialogResult=DialogResult.OK;
             }
             catch(RelayRefused ex){source.Text=ex.Message;custom.Focus();}
         }
@@ -108,7 +136,7 @@ namespace QuotaDesk
                 finally{choices.EndUpdate();}
                 string from=service==Services.Codex?"Codex CLI · model/list":service==Services.Antigravity?"Antigravity CLI · agy models":"專案費率及官方公開費率";
                 source.Text=from+"  ·  "+models.Count+" 個型號"+(models.Count==0 && native?"。可填入官方型號代號。":"");
-                DisplaySuggestion(models);
+                SetEfforts();DisplaySuggestion(models);
             }
             catch(Exception ex)
             {

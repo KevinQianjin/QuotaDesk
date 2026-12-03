@@ -18,6 +18,7 @@ namespace QuotaDesk
         private sealed class CardApiFixture : HttpMessageHandler
         {
             internal readonly List<string> Packets=new List<string>(),Models=new List<string>();
+            internal readonly List<object> Requests=new List<object>();
             internal string Answer="產品 12 件，加上營運 9 件，共 21 件。";
             internal HttpStatusCode Code=HttpStatusCode.OK;
             internal string Refusal;
@@ -26,7 +27,7 @@ namespace QuotaDesk
             {
                 var call=RelayJson.Decode<object>(await req.Content.ReadAsStringAsync().ConfigureAwait(false));
                 if(req.RequestUri.AbsoluteUri!="https://api.deepseek.com/chat/completions")throw new Exception("unexpected destination");
-                lock(Packets){Packets.Add(RelayJson.Str(RelayJson.List(call,"messages").Last(),"content"));Models.Add(RelayJson.Str(call,"model"));}
+                lock(Packets){Requests.Add(call);Packets.Add(RelayJson.Str(RelayJson.List(call,"messages").Last(),"content"));Models.Add(RelayJson.Str(call,"model"));}
                 var wait=Wait;Wait=null;if(wait!=null)using(cancel.Register(()=>wait.TrySetCanceled()))await wait.Task.ConfigureAwait(false);
                 var body=new {id="card-local",choices=new[]{new {finish_reason="stop",message=new {content=Answer,refusal=Refusal}}},usage=new {prompt_tokens=38,completion_tokens=16}};
                 return new HttpResponseMessage(Code){Content=new StringContent(RelayJson.Encode(body),Encoding.UTF8,"application/json")};
@@ -47,6 +48,7 @@ namespace QuotaDesk
                 msg=RelayJson.Decode<object>(input.ReadToEnd().TrimStart('\uFEFF','\n','\r'));
             if(argv.Contains("--print") || argv.Contains("-p") || !argv.Contains("--output-format") || argv[argv.IndexOf("--output-format")+1]!="stream-json" ||
                 argv[argv.IndexOf("--input-format")+1]!="stream-json" || RelayJson.List(RelayJson.Get(msg,"message"),"content").Length==0)return 8;
+            File.AppendAllText(Path.Combine(dir,"agy-efforts"),(argv.Contains("--effort")?argv[argv.IndexOf("--effort")+1]:"inherit")+"\n");
             File.AppendAllText(Path.Combine(dir,"agy-models"),(argv.Contains("--model")?argv[argv.IndexOf("--model")+1]:"inherit")+"\n");
             if(!argv.Contains("--sandbox") || !argv.Contains("plan") || !argv.Contains("--disable-slash-commands") || argv.Contains("--dangerously-skip-permissions") ||
                 !argv[argv.IndexOf("--settings")+1].Contains("command(*)") || RelayJson.Str(msg,"event")!="user")return 7;
@@ -112,6 +114,7 @@ namespace QuotaDesk
                 else if(method=="turn/start")
                 {
                     if(!known || RelayJson.Str(RelayJson.Get(param,"sandboxPolicy"),"type")!="readOnly")return 13;
+                    File.AppendAllText(Path.Combine(folder,"codex-efforts"),RelayJson.Str(param,"effort")+"\n");
                     File.AppendAllText(Path.Combine(folder,"codex-models"),method+" "+RelayJson.Str(param,"model")+"\n");
                     var text=File.ReadAllText(Path.Combine(folder,"card-reply"));
                     output.WriteLine(RelayJson.Encode(new {method="item/completed",@params=new {threadId=tid,turnId="next",item=new {type="agentMessage",text}}}));
@@ -169,6 +172,7 @@ namespace QuotaDesk
         }
         private static void CardsScenario(string temp)
         {
+            GroupRules(temp);
             ExternalCardCheckpoint(temp);CardDiffBaseline(temp);CardModelScenario(temp);DiscussionScenario(temp);
             var root=Directory.CreateDirectory(Path.Combine(temp,"task-cards")).FullName;
             var p=FlowProject(root);p.Thread=ExampleThread;

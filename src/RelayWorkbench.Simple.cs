@@ -52,6 +52,10 @@ namespace QuotaDesk
             actions.Controls.Add(settingsButton,3,0);actions.Controls.Add(closeHome,4,0);
             grid.Controls.Add(actions,0,2);Controls.Add(grid);home=grid;ShowAdvanced(false);
         }
+        internal void TakeGroupResult(string project,string turn)
+        {
+            Reload(project);ShowTaskCard(null);if(taskCard!=null)taskCard.FollowDiscussion(turn);
+        }
         private void ShowTaskCard(string quote)
         {
             var p=Current;if(p==null || p.Closed)return;

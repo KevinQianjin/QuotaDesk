@@ -37,7 +37,7 @@ namespace QuotaDesk
                 string direction=transfer?view.Source+"  →  "+targetName:"繼續與 "+targetName+" 對話";
                 var title=Ui.Label(direction,Ui.Heading,Ui.Ink);title.Name="ConfirmDirection";labels.Controls.Add(title,0,0);
                 string account=view.Rate==null?CardModels.Label(view.Request.Model)+" · CLI 帳戶額度":view.Rate.Model+" · API 預算 "+view.Project.Budget.ToString("0.00")+" "+view.Project.Currency;
-                labels.Controls.Add(Ui.Label((view.Request.Edit?"修改草稿":"問一句")+"　·　"+account,Ui.Small,Ui.Muted),0,1);
+                labels.Controls.Add(Ui.Label((view.Request.Edit?"修改草稿":"問一句")+"　·　"+account+CardModels.EffortLabel(view.Request.Effort),Ui.Small,Ui.Muted),0,1);
                 line.Controls.Add(labels,1,0);header.Controls.Add(line);grid.Controls.Add(header,0,0);
 
                 if(view.Fallback!=null)
@@ -56,7 +56,7 @@ namespace QuotaDesk
                     raw.BackColor=Ui.Card;raw.ForeColor=Ui.Ink;
                     WriteSection(raw,"傳送原文",view.Body);
                     WriteSection(raw,"模型指示",view.Instruction);
-                    WriteSection(raw,"本輪型號",view.Rate==null?CardModels.Label(view.Request.Model):view.Rate.Model);
+                    WriteSection(raw,"本輪型號",(view.Rate==null?CardModels.Label(view.Request.Model):view.Rate.Model)+CardModels.EffortLabel(view.Request.Effort));
                     if(view.Session!=null)WriteSection(raw,"接手對話識別碼",view.Session);
                     if(view.FallbackSession!=null)WriteSection(raw,"備用對話識別碼",view.FallbackSession);
                     raw.Select(0,0);raw.ScrollToCaret();
@@ -151,7 +151,11 @@ namespace QuotaDesk
         }
         private void Versions(string preferred=null)
         {
-            var p=hub.Store.Get(projectId);RelayDraft active=null;string activeId=null;
+            BrowseVersions(this,hub,hub.Store.Get(projectId),preferred,review);RefreshState(true);
+        }
+        internal static void BrowseVersions(IWin32Window owner,RelayController hub,RelayProject p,string preferred,Action review)
+        {
+            RelayDraft active=null;string activeId=null;
             var picks=new List<VersionChoice>{new VersionChoice{Label="目前專案檔案"}};
             bool reviewing=hub.BeginReview(p.Id);
             try
@@ -191,7 +195,8 @@ namespace QuotaDesk
                     {if(line.StartsWith("+") || line.StartsWith("-")){body.Select(offset,line.Length);body.SelectionColor=line[0]=='+'?Ui.ColorPair(0x19694F,0x8CDAB8):Ui.Error;}offset+=line.Length+1;}
                     body.Select(0,0);
                 };
-                left.SelectedIndexChanged+=(s,e)=>Guard(show);right.SelectedIndexChanged+=(s,e)=>Guard(show);
+                Action update=()=>{try{show();}catch(Exception ex){body.Text=ex.Message;}};
+                left.SelectedIndexChanged+=(s,e)=>update();right.SelectedIndexChanged+=(s,e)=>update();
                 int selected=picks.Count-1;
                 if(preferred!=null)
                 {
@@ -208,9 +213,8 @@ namespace QuotaDesk
                 var apply=MakeButton("檢查並套用…","ReviewCurrentVersion",()=>{form.DialogResult=DialogResult.Yes;},true);Action updateApply=()=>{var item=right.SelectedItem as VersionChoice;apply.Enabled=activeId!=null && item!=null && item.Version!=null && item.Version.Id==activeId && !hub.Busy(p.Id);};
                 right.SelectedIndexChanged+=(s,e)=>updateApply();updateApply();
                 actions.Controls.Add(apply,2,0);grid.Controls.Add(actions,0,3);
-                if(form.ShowDialog(this)==DialogResult.Yes)review();
+                if(form.ShowDialog(owner)==DialogResult.Yes)review();
             }
-            RefreshState(true);
         }
     }
 }
