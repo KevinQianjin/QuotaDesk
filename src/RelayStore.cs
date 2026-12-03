@@ -215,7 +215,7 @@ namespace QuotaDesk
         }
         internal static decimal Held(IEnumerable<RelayReceipt> rows)
         { return rows.Sum(r=>r.Status=="已送出" || r.Status=="待核對" ? r.Reserved : r.Cost); }
-        internal RelayReceipt Reserve(RelayProject expected,RelayRate rate,string source,string step,int bytes,int max,string account=null,string scriptHash=null)
+        internal RelayReceipt Reserve(RelayProject expected,RelayRate rate,string source,string step,int bytes,int max,string account=null,string scriptHash=null,bool confirmedCardRate=false)
         {
             lock(Gate)
             {
@@ -229,6 +229,8 @@ namespace QuotaDesk
                         throw new RelayRefused("此腳本識別碼已停用。",403);
                 }
                 var activeRate = p.Rates.FirstOrDefault(a=>a.Service==rate.Service && a.Model==rate.Model);
+                if(activeRate==null && confirmedCardRate && scriptHash==null && source=="QuotaDesk" && (step=="任務卡" || step=="模型討論") && rate.Service==Services.DeepSeek)
+                    activeRate=CardModels.Rate(p,rate.Service,rate.Model);
                 if (activeRate==null || RelayJson.Encode(activeRate)!=RelayJson.Encode(rate) || !rate.Valid || p.Currency!=rate.Currency)
                     throw new RelayRefused("請確認此模型的幣別與費率。");
                 if (max<=0 || max>p.MaxOutput) throw new RelayRefused("輸出長度超過工作設定。");

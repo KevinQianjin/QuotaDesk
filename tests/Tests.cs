@@ -63,6 +63,7 @@ namespace QuotaDesk
         {
             if (args.Length == 2 && args[0] == "--measure-relay") return MeasureRelay(args[1]);
             if (args.Length == 1 && args[0] == "--verify-relay-fixture") return VerifyRelayFixture();
+            if(args.Length==1 && args[0]=="models")return ServeAgyModels();
             if(args.Contains("--input-format") && args.Contains("stream-json"))return ServeCardAgy(args);
             if (args.Length == 1 && args[0] == "app-server") return ServeCodexFixture();
             string temp = Path.Combine(Path.GetTempPath(), "quota-test-" + Guid.NewGuid().ToString("N"));
@@ -89,7 +90,8 @@ namespace QuotaDesk
                         Check(rpc.Find(temp).Count==0,"official CLI lists empty isolated project");
                         Check(rpc.Browse(null,"example").Threads.Count==0,"official CLI accepts scoped conversation picker request");
                     }
-                    Console.WriteLine("Verified official Codex CLI initialize and thread/list.");return 0;
+                    OfficialLongCard(args[1],temp);
+                    Console.WriteLine("Verified official Codex CLI listing, model discovery and metadata-only resume of a long conversation.");return 0;
                 }
                 if(args.Contains("--work-protocol"))
                 {

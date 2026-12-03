@@ -1,12 +1,12 @@
-# 剩餘額度 · QuotaDesk 2.20.0
+# 剩餘額度 · QuotaDesk 2.21.0
 
 在同一個視窗查看 Codex、DeepSeek、Antigravity 的 Gemini 與 Kimi 額度，也可以把選定服務的圖示放在工作列時鐘旁。介面採繁體中文，適用於具備 .NET Framework 4.7.2 或更新版本的 Windows 10、11。
 
-[下載 Windows 執行檔](https://github.com/KevinQianjin/QuotaDesk/releases/download/v2.20.0/QuotaDesk-2.20.0.exe) · [下載 ZIP（含程式、說明、MIT 授權與原始碼）](https://github.com/KevinQianjin/QuotaDesk/releases/download/v2.20.0/QuotaDesk-Windows-2.20.0.zip)
+[下載 Windows 執行檔](https://github.com/KevinQianjin/QuotaDesk/releases/download/v2.21.0/QuotaDesk-2.21.0.exe) · [下載 ZIP（含程式、說明、MIT 授權與原始碼）](https://github.com/KevinQianjin/QuotaDesk/releases/download/v2.21.0/QuotaDesk-Windows-2.21.0.zip)
 
 ## 開啟面板
 
-直接開啟 `QuotaDesk-2.20.0.exe`，或將 ZIP 解壓縮至新資料夾後開啟其中的同名程式。標題列與系統匣圖示會顯示「額度總覽 2.20.0」。如已在執行另一版本，啟動視窗會等候切換。先儲存舊版正在編輯的記錄，再到 Windows 系統匣對舊版圖示按右鍵，選「結束程式」，新版就會自動開啟。兩版共用本機記錄及 Windows 認證管理員中的 DeepSeek 與 Kimi 連線。
+直接開啟 `QuotaDesk-2.21.0.exe`，或將 ZIP 解壓縮至新資料夾後開啟其中的同名程式。標題列與系統匣圖示會顯示「額度總覽 2.21.0」。如已在執行另一版本，啟動視窗會等候切換。先儲存舊版正在編輯的記錄，再到 Windows 系統匣對舊版圖示按右鍵，選「結束程式」，新版就會自動開啟。兩版共用本機記錄及 Windows 認證管理員中的 DeepSeek 與 Kimi 連線。
 
 按視窗右上角的關閉按鈕會收合至系統匣，已啟用的同步會繼續運作。點通知區的「天才雲集」圖示（牛頓、愛因斯坦和高斯）可開啟面板，右鍵選「結束程式」可完全退出。
 
@@ -34,7 +34,21 @@
 
 在 **目前工作 → 任務對話**，專案名稱旁的圖示和標題下方的文字會顯示目前的處理工具。你的指示靠右，工具的回覆靠左，同一天的訊息共用一個日期。輸入框上方的「本輪交給」並列 **Codex、Antigravity、DeepSeek** 三個按鈕。點選目的地後，輸入框上方會顯示交接方向，例如 **Codex → Antigravity**。按 **預覽交接** 核對檔案、下一步與帳戶額度，再按 **送給 Antigravity**。交回時點 **Codex** 即可。三組工具都支援雙向交接。
 
-同一份月報的三個操作畫面可在發行版查看。[淺色對話](https://github.com/KevinQianjin/QuotaDesk/releases/download/v2.20.0/QuotaDesk-2.20.0-task.png) · [深色對話](https://github.com/KevinQianjin/QuotaDesk/releases/download/v2.20.0/QuotaDesk-2.20.0-task-dark.png) · [交接確認](https://github.com/KevinQianjin/QuotaDesk/releases/download/v2.20.0/QuotaDesk-2.20.0-approval.png)
+任務卡可在發行版預覽。[淺色對話](https://github.com/KevinQianjin/QuotaDesk/releases/download/v2.21.0/QuotaDesk-2.21.0-task.png) · [深色對話](https://github.com/KevinQianjin/QuotaDesk/releases/download/v2.21.0/QuotaDesk-2.21.0-task-dark.png) · [交接確認](https://github.com/KevinQianjin/QuotaDesk/releases/download/v2.21.0/QuotaDesk-2.21.0-approval.png)
+
+### 自選型號
+
+在第一次交接按 **選型號**，或在任務卡選工具後按 **型號**。Codex 從本機 CLI 的 `model/list` 讀取可見型號，Antigravity 使用 `agy models`。你可選清單、填入 CLI 型號代號，或沿用預設。DeepSeek 提供專案已設費率的型號，以及 `deepseek-flash` 和 `deepseek-v4-pro`。**採用建議** 會依問答或修訂用途選出一個候選，顯示理由。付費問答會用同一組輸入、輸出 token 比較費用。確認後記住這項工作在該工具選的型號。[型號選擇畫面](https://github.com/KevinQianjin/QuotaDesk/releases/download/v2.21.0/QuotaDesk-2.21.0-models.png) · [DeepSeek 官方費率](https://api-docs.deepseek.com/quick_start/pricing/)
+
+### 讓模型一起討論
+
+1. 開啟 **任務卡 → 模型討論**，輸入一個議題。選 2 至 3 位參與者，可選不同工具，也可在同一工具指定不同型號。
+2. 選 1 至 3 輪。每輪依畫面順序發言，下一位會看到前面的意見。第一位最後整理共識、分歧和下一步。例如，兩位模型討論一輪，包含總結共呼叫三次。
+3. **預覽討論** 顯示順序、最多呼叫次數、DeepSeek 預算及共享原文。預設只分享議題與本場發言。勾選 **附上此任務的交接內容** 才加入工作資料；可在原文頁先核對所選檔案、草稿及歷史。按 **開始討論** 後，任務卡逐則顯示發言；按 **停止討論** 會取消當前請求及後續輪次。已送出的 API 請求依平台實際用量計費。[討論設定畫面](https://github.com/KevinQianjin/QuotaDesk/releases/download/v2.21.0/QuotaDesk-2.21.0-discussion.png)
+
+討論只產生文字。CLI 使用這場討論專屬的工作目錄與對話，任務原本綁定的對話可繼續交接。參與者要求停止、平台回報錯誤或預算不足時，討論即結束，已完成的發言可繼續查看。跨模型只轉交可見回覆。模型的私有推理內容不會加入討論紀錄。
+
+**舊對話需要處理時**，按訊息下方的 **查看完整錯誤**。Codex 現在只取得最近一輪的狀態及恢復對話所需的資料。若 CLI 指出原對話不可用，可到 **更多 → 接手設定 → Codex → 改用新對話 → 儲存**，再預覽下一輪。
 
 第一次開啟可選 **選 Codex 對話** 或 **選 Antigravity 專案**。已有工作時，這兩個入口在 **切換來源**。從 Codex 對話開始，可在確認交接畫面按 **改選 Antigravity**。從 Antigravity 的專案資料夾開始，預覽預選 Codex。填寫工作目標即可問答，要修檔時在「選擇檔案」勾選工作檔。選資料夾會帶入你選定的檔案。若想帶入原本的 Antigravity 聊天內容，可從任務卡的 **更多 → 接手設定 → 從指定對話帶入摘要** 連結那段對話。
 
@@ -268,6 +282,19 @@ DeepSeek 查詢使用官方 `GET https://api.deepseek.com/user/balance`。金鑰
 - [Gemini 聊天版用量限制](https://support.google.com/gemini/answer/16275805?hl=zh-Hant)
 - [Antigravity 官方 CLI 狀態列](https://antigravity.google/docs/cli/statusline) · [Antigravity 的 /usage 指令](https://antigravity.google/docs/cli/commands/usage)
 - [DeepSeek 查詢餘額 API](https://api-docs.deepseek.com/zh-cn/api/get-user-balance/)
+
+## 官方介面與使用條件
+
+以下按 2026 年 12 月 3 日公開文件核對。QuotaDesk 是供本人在 Windows 上執行的開源工具。參與者可看到實際交給它的資料。請依自己的帳戶方案、組織規定及所在地的資料處理要求選擇接收平台。
+
+| 服務 | QuotaDesk 的使用方式與範圍 |
+| --- | --- |
+| Codex | 使用本機官方 App Server。帳戶驗證由 CLI 處理。OpenAI 允許既有本機或開源應用繼續使用這種驗證方式，商業或託管服務須使用適用的授權途徑。平台條款限制批量擷取、規避限額及以輸出開發競爭模型。[App Server 驗證](https://developers.openai.com/codex/app-server/#authentication) · [使用條款](https://openai.com/policies/terms-of-use/) |
+| Antigravity | 使用原版 CLI 及公開的狀態列、模型清單和 headless 介面。討論時委派具體的審閱或總結工作。帳戶憑證留在官方執行環境。第 6 條允許透過支援介面呼叫原版 CLI 或子代理，並禁止帳戶共用及把它改作外部的原始模型代理。本機腳本入口僅接受 API 平台。[服務條款](https://antigravity.google/terms) · [官方 FAQ](https://antigravity.google/docs/faq/) · [Headless 模式](https://antigravity.google/docs/cli/headless/) |
+| DeepSeek | 以使用者自己的 API 金鑰查餘額和傳送確認的文字。金鑰儲存在 Windows 認證管理員。討論中的登入失敗、拒絕、限流及額度錯誤會停止後續呼叫。[開放平台條款](https://cdn.deepseek.com/policies/en-US/deepseek-open-platform-terms-of-service.html) · [官方 API](https://api-docs.deepseek.com/) |
+| Kimi | 所選地區的 Moonshot API 金鑰只送往對應官方端點，既有工作流程的付費呼叫受工作預算約束。聊天訂閱和開放平台餘額分開處理。[中國站餘額 API](https://platform.kimi.com/docs/api/balance) · [國際站餘額 API](https://platform.kimi.ai/docs/api/balance) |
+
+工作內容及討論紀錄可在 **清理程式檔案** 查看及清除。刪除本機檔案只影響這台電腦；各平台自行管理已收到的資料。MIT 涵蓋的範圍見下節。
 
 ## 授權
 

@@ -12,7 +12,8 @@ namespace QuotaDesk
         private sealed class Entry
         {
             internal string Author, Time, Body, Preview, Revision;
-            internal bool User, Day, Empty;
+            internal bool User, Day, Empty, Error;
+            internal bool HasFull { get { return Error || Preview != Body.Replace("\r\n", "\n"); } }
             internal int Top, Height, Width, BodyHeight;
         }
 
@@ -75,9 +76,11 @@ namespace QuotaDesk
                     lastDay = local.Date;
                 }
                 string time = local.ToString("HH:mm");
-                next.Add(new Entry { User = true, Author = "你", Time = time, Body = turn.Message ?? "" });
+                if (turn.Discussion == null || turn.OpensDiscussion)
+                    next.Add(new Entry { User = true, Author = "你", Time = time, Body = (turn.OpensDiscussion ? "模型討論\n" : "") + (turn.Message ?? "") });
                 string state = turn.State == "處理中" && !busy ? "上次交接中斷，請核對" : turn.State;
                 var parts = new List<string>();
+                if (turn.Discussion != null && !string.IsNullOrEmpty(turn.Phase)) parts.Add(turn.Phase);
                 if (!string.IsNullOrWhiteSpace(turn.Reply)) parts.Add(turn.Reply);
                 if (!string.IsNullOrEmpty(turn.TransferNote) && turn.TransferNote != turn.Note) parts.Add(turn.TransferNote);
                 if (!string.IsNullOrEmpty(turn.Note) && turn.Note != "已回覆" && turn.Note != "草稿待確認") parts.Add(turn.Note);
@@ -85,7 +88,8 @@ namespace QuotaDesk
                 if (version == null && turn.Edit && legacyFlow != null && turn.Flow == legacyFlow) version = "";
                 string status = state == "已完成" ? time : time + "  ·  " + state;
                 if (parts.Count == 0) parts.Add(state == "處理中" ? "正在準備回覆…" : state ?? "");
-                next.Add(new Entry { Author = turn.Target, Time = status, Body = string.Join("\n", parts), Revision = version });
+                if (!string.IsNullOrWhiteSpace(turn.Model)) status += "  ·  " + turn.Model;
+                next.Add(new Entry { Error = state == "需處理", Author = turn.Target, Time = status, Body = string.Join("\n", parts), Revision = version });
             }
             if (next.Count == 0)
                 next.Add(new Entry { Empty = true, Author = string.IsNullOrWhiteSpace(goal) ? "任務對話" : "工作目標",
@@ -118,7 +122,8 @@ namespace QuotaDesk
                     int max = Math.Min(width, Math.Max(Px(166), width * 79 / 100));
                     int inset = Px(16);
                     string normalized = entry.Body.Replace("\r\n", "\n");
-                    entry.Preview = normalized.Length <= 850 ? normalized : normalized.Substring(0, 850);
+                    entry.Preview = entry.Error ? normalized.Split('\n')[0] : normalized;
+                    entry.Preview = RelayJson.Short(entry.Preview, entry.Error ? 105 : 850);
                     var measured = TextRenderer.MeasureText(entry.Preview, Ui.Body, new Size(Math.Max(1, max - 2 * inset - 7), int.MaxValue), wrap);
                     int maxBody = Math.Max(Px(90), Ui.Body.Height * 5);
                     // Limit the excerpt at a line boundary where possible and always offer the original.
@@ -129,7 +134,7 @@ namespace QuotaDesk
                         measured = TextRenderer.MeasureText(entry.Preview, Ui.Body, new Size(Math.Max(1, max - 2 * inset - 7), int.MaxValue), wrap);
                     }
                     if (entry.Preview.Length < normalized.Length) entry.Preview = entry.Preview.TrimEnd() + "…";
-                    bool full = normalized != entry.Preview;
+                    bool full = entry.HasFull;
                     int header = AuthorWidth(entry.Author) + Px(6) + TextRenderer.MeasureText(entry.Time ?? "", Ui.Small).Width + Px(7);
                     if (!entry.User && !entry.Empty) header += Math.Min(LineHeight, Px(24)) + Px(7);
                     if (entry.Revision != null) header += DraftWidth + Px(4);
@@ -185,7 +190,7 @@ namespace QuotaDesk
                 {
                     Control row;
                     if (visibleRows.TryGetValue(e, out row) && !e.Day &&
-                        ((row.Controls["ReadFull"] != null) != (e.Preview != e.Body.Replace("\r\n", "\n"))))
+                        ((row.Controls["ReadFull"] != null) != e.HasFull))
                     { row.Dispose(); visibleRows.Remove(e); }
                     if (!visibleRows.TryGetValue(e, out row))
                     {
@@ -224,9 +229,9 @@ namespace QuotaDesk
                 link.Name = "ReplyDraft"; link.Tag = entry.Revision; link.Pill = true; link.SetColors(ButtonTone.Quiet);
                 link.AutoSize = false; link.Font = Ui.Small; link.Padding = Padding.Empty; row.Controls.Add(link);
             }
-            if (entry.Preview != entry.Body.Replace("\r\n", "\n"))
+            if (entry.HasFull)
             {
-                var full = Ui.Button("閱讀全文", false, (s, e) => ReadFull(entry));
+                var full = Ui.Button(entry.Error ? "查看完整錯誤" : "閱讀全文", false, (s, e) => ReadFull(entry));
                 full.Name = "ReadFull"; full.Font = Ui.Small; full.Padding = Padding.Empty; full.AutoSize = false; row.Controls.Add(full);
             }
             row.MouseWheel += Wheel;
@@ -249,14 +254,14 @@ namespace QuotaDesk
             if (body.Text != entry.Preview) body.Text = entry.Preview;
             body.SetBounds(pad, y + LineHeight + Px(4), Math.Max(1, row.Width - 2 * pad), entry.BodyHeight);
             var full = row.Controls["ReadFull"];
-            if (full != null) full.SetBounds(pad, body.Bottom + Px(2), Px(86), Px(27));
+            if (full != null) full.SetBounds(pad, body.Bottom + Px(2), Math.Max(Px(95), TextRenderer.MeasureText(full.Text, full.Font).Width + Px(18)), Px(27));
         }
 
         private void ReadFull(Entry entry)
         {
             using (var dialog = new Form())
             {
-                var grid = QuotaToolUi.Layout(dialog, entry.Author + "的完整訊息", new Size(610, 405), -1, 43);
+                var grid = QuotaToolUi.Layout(dialog, entry.Author + (entry.Error ? "的完整錯誤" : "的完整訊息"), new Size(610, 405), -1, 43);
                 var body = new RichTextBox { Text = entry.Body, Dock = DockStyle.Fill, BorderStyle = BorderStyle.None,
                     ReadOnly = true, DetectUrls = false, Font = Ui.Body, BackColor = Ui.Card, ForeColor = Ui.Ink };
                 grid.Controls.Add(body, 0, 0);

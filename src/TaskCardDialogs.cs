@@ -36,14 +36,15 @@ namespace QuotaDesk
                 var labels=Ui.Table(1,2);Ui.Col(labels,-1);Ui.Row(labels,-1);Ui.Row(labels,24);
                 string direction=transfer?view.Source+"  →  "+targetName:"繼續與 "+targetName+" 對話";
                 var title=Ui.Label(direction,Ui.Heading,Ui.Ink);title.Name="ConfirmDirection";labels.Controls.Add(title,0,0);
-                string account=view.Rate==null?"使用 "+targetName+" 的 CLI 帳戶額度":view.Rate.Model+" · API 預算 "+view.Project.Budget.ToString("0.00")+" "+view.Project.Currency;
+                string account=view.Rate==null?CardModels.Label(view.Request.Model)+" · CLI 帳戶額度":view.Rate.Model+" · API 預算 "+view.Project.Budget.ToString("0.00")+" "+view.Project.Currency;
                 labels.Controls.Add(Ui.Label((view.Request.Edit?"修改草稿":"問一句")+"　·　"+account,Ui.Small,Ui.Muted),0,1);
                 line.Controls.Add(labels,1,0);header.Controls.Add(line);grid.Controls.Add(header,0,0);
 
                 if(view.Fallback!=null)
                 {
                     string backup="額度耗盡時可再轉給 "+view.Fallback+" 一次";
-                    if(view.Fallback==Services.DeepSeek)backup+=" · API 預算 "+view.Project.Budget.ToString("0.00")+" "+view.Project.Currency;
+                    if(view.Fallback==Services.DeepSeek)backup+=" · "+CardModels.Rate(view.Project,Services.DeepSeek,null).Model+" · API 預算 "+view.Project.Budget.ToString("0.00")+" "+view.Project.Currency;
+                    if(view.Fallback!=Services.DeepSeek)backup+=" · 沿用 CLI 預設";
                     var notice=Ui.Label(backup,Ui.Bold,Ui.Warning);notice.Name="PreviewFallback";grid.Controls.Add(notice,0,1);
                 }
                 var pages=new Panel{Dock=DockStyle.Fill,Margin=new Padding(0,6,0,3),BackColor=Ui.Page};
@@ -55,6 +56,7 @@ namespace QuotaDesk
                     raw.BackColor=Ui.Card;raw.ForeColor=Ui.Ink;
                     WriteSection(raw,"傳送原文",view.Body);
                     WriteSection(raw,"模型指示",view.Instruction);
+                    WriteSection(raw,"本輪型號",view.Rate==null?CardModels.Label(view.Request.Model):view.Rate.Model);
                     if(view.Session!=null)WriteSection(raw,"接手對話識別碼",view.Session);
                     if(view.FallbackSession!=null)WriteSection(raw,"備用對話識別碼",view.FallbackSession);
                     raw.Select(0,0);raw.ScrollToCaret();
@@ -95,11 +97,13 @@ namespace QuotaDesk
                 string old=null;auto.SelectedIndex=state.AutoScope==TaskCardRecords.Scope(p) && state.AutoTo.TryGetValue(owner,out old)?Math.Max(0,auto.Items.IndexOf(old)):0;
                 grid.Controls.Add(auto,0,2);
                 grid.Controls.Add(Ui.Label("CLI 對話可綁定識別碼，或清空以建立新對話。Antigravity 桌面對話可先在官方 CLI 的 /resume 選單匯入。",Ui.Body,Ui.Muted),0,3);
-                var binding=Columns(149,-1);var provider=Choice();provider.Items.AddRange(new[]{Services.Codex,Services.Antigravity});
+                var binding=Columns(132,-1,134);var provider=Choice();provider.Items.AddRange(new[]{Services.Codex,Services.Antigravity});
                 var value=new TextBox{Dock=DockStyle.Top,Font=Ui.Body,Name="CardSessionId"};string first=null;
                 provider.SelectedIndexChanged+=(s,e)=>{first=provider.SelectedItem as string==Services.Codex?state.CodexThread:state.AgyThread;value.Text=first??"";};
                 provider.SelectedItem=target==Services.Antigravity?Services.Antigravity:Services.Codex;
-                binding.Controls.Add(provider,0,0);binding.Controls.Add(value,1,0);grid.Controls.Add(binding,0,4);
+                binding.Controls.Add(provider,0,0);binding.Controls.Add(value,1,0);
+                var fresh=MakeButton("改用新對話","CardNewSession",()=>value.Clear());fresh.Enabled=value.TextLength>0;
+                value.TextChanged+=(s,e)=>fresh.Enabled=value.TextLength>0;binding.Controls.Add(fresh,2,0);grid.Controls.Add(binding,0,4);
                 var middle=Columns(230,-1);var feedback=Ui.Label(p.Files.Length+" 個工作檔　·　DeepSeek 預算 "+p.Budget.ToString("0.00")+" "+p.Currency,Ui.Small,Ui.Muted);
                 middle.Controls.Add(MakeButton("從指定對話帶入摘要…","ImportCardSummary",()=>{
                     try

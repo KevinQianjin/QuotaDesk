@@ -80,11 +80,14 @@ namespace QuotaDesk
             lock(Store.Gate)
             {
                 var p=CardProject(id);var card=Cards.Read(p);var flow=Store.Flows.Read(p);
+                if(Discussing(id))throw new RelayRefused("模型討論進行中。結束後可以追問或交接。");
                 if(p.Job!=job || flow==null || flow.Ended || !Busy(id))throw new RelayRefused("這一輪已結束，可從任務卡預覽並送出。");
                 if((card.Queue==null?null:card.Queue.Id)!=replace)throw new RelayRefused("排隊的指示已變更。");
                 if(request.Target!=flow.Service || !TaskRoutes.Allowed(card.Owner,request.Target))throw new RelayRefused("跨工具交接請等目前這一輪結束，再核對傳送內容。");
                 if(string.IsNullOrWhiteSpace(request.Message) || request.Message.Length>6000 || RelayFiles.HasCredential(request.Message+request.Quote))
                     throw new RelayRefused("請輸入 1 到 6,000 字，並移除疑似憑證。");
+                request=request.Copy();request.Model=CardModels.ModelId(request.Model);
+                if(request.Target==Services.DeepSeek)CardModels.Rate(p,request.Target,request.Model);
                 card.Queue=new CardQueue{Id=Guid.NewGuid().ToString("N"),Request=request.Copy(),Owner=flow.Service,Parent=flow.Id,Paused=p.PausedAt,Scope=TaskCardRecords.Scope(p),FilesStamp=TaskCardRecords.FileStamp(p)};
                 Cards.Save(card);
             }
@@ -110,11 +113,11 @@ namespace QuotaDesk
             }
             catch(Exception ex){Signal("待辦指示 · "+RelayFiles.Scrub(ex.Message));}
         }
-        private void AllowDeepSeek(CardPreview preview)
+        private void AllowDeepSeek(RelayProject approved)
         {
             if(!Api.ConnectedRegion(Services.DeepSeek).HasValue)throw new RelayRefused("請先從 DeepSeek 額度卡連接 API 金鑰。");
-            var p=CardProject(preview.Project.Id);
-            if(p.Job!=preview.Project.Job || p.PausedAt!=preview.Project.PausedAt)throw new RelayRefused("這次付費確認已失效。");
+            var p=CardProject(approved.Id);
+            if(p.Job!=approved.Job || p.PausedAt!=approved.PausedAt)throw new RelayRefused("這次付費確認已失效。");
             if(!p.Paid){p.Auto=p.Apply=p.AllowGateway=false;p.Paid=true;}
             if(!p.Rates.Any(r=>r.Service==Services.DeepSeek && r.Valid && r.Currency==p.Currency))
                 p.Rates.Add(RelayReviewForm.StandardRate(Services.DeepSeek,p.Currency));
@@ -135,7 +138,7 @@ namespace QuotaDesk
                 if(queueId!=null || observed!=null)current.Fallback=null;
                 if(current.Request.Target==Services.DeepSeek || current.Fallback==Services.DeepSeek)
                 {
-                    AllowDeepSeek(current);
+                    AllowDeepSeek(current.Project);
                     p=CardProject(id);current=Cards.Prepare(p,state,approved.Request);
                     if(current.Stamp!=approved.Stamp)throw new RelayRefused("工作內容或接手設定已改變，請重新預覽。");
                     current.Fallback=queueId==null && observed==null?approved.Fallback:null;
@@ -148,8 +151,13 @@ namespace QuotaDesk
                         if(state.Queue==null || state.Queue.Id!=queueId)throw new RelayRefused("排隊的指示已被撤回。");
                         state.Queue=null;
                     }
-                    turn=new CardTurn{Id=Guid.NewGuid().ToString("N"),Source=current.Source,Target=current.Request.Target,Message=current.Request.Message.Trim(),
+                    turn=new CardTurn{Id=Guid.NewGuid().ToString("N"),Source=current.Source,Target=current.Request.Target,Model=current.Rate==null?current.Request.Model:current.Rate.Model,Message=current.Request.Message.Trim(),
                         Quote=RelayJson.Short(current.Request.Quote,4000),Edit=current.Request.Edit,Time=DateTime.UtcNow.Ticks,State="處理中"};
+                    if(observed==null)
+                    {
+                        if(current.Request.Model==null)state.ModelChoices.Remove(current.Request.Target);
+                        else state.ModelChoices[current.Request.Target]=current.Request.Model;
+                    }
                     state.Managed=true;state.Turns.Add(turn);Cards.Save(state);
                 }
                 completed=await Task.Run(()=>ExecuteCard(current,turn,cancel.Token),cancel.Token).ConfigureAwait(false);
@@ -170,7 +178,7 @@ namespace QuotaDesk
                 var rec=Cards.Read(latest);var turn=rec.Turns.LastOrDefault(t=>t.Id==id);if(turn==null)return;
                 turn.State=status;
                 if(revision!=null)turn.Revision=revision;
-                if(note!=null)turn.Note=RelayJson.Short(RelayFiles.Scrub(note),750);
+                if(note!=null)turn.Note=RelayJson.Short(RelayFiles.Scrub(note),4000);
                 if(status=="處理中" && note!=null)turn.TransferNote=turn.Note;
                 if(reply!=null)turn.Reply=RelayJson.Short(RelayFiles.Scrub(reply),16000);
                 if(flow!=null)turn.Flow=flow;
@@ -201,7 +209,7 @@ namespace QuotaDesk
             while(true)
             {
                 TaskRoutes.Check(preview.Source,preview.Request.Target);
-                var flow=Store.Flows.Begin(p,preview.Source,preview.Request.Target,preview.Rate!=null?preview.Rate.Model:preview.Request.Target+" CLI");
+                var flow=Store.Flows.Begin(p,preview.Source,preview.Request.Target,preview.Rate!=null?preview.Rate.Model:preview.Request.Model??preview.Request.Target+" CLI");
                 try
                 {
                     if(RelayRunner.LowMemory())throw new RelayRefused("可用記憶體偏低，請稍後再試。");
@@ -213,45 +221,28 @@ namespace QuotaDesk
                     cancel.ThrowIfCancellationRequested();
                     if(first && preview.Source==Services.Codex && preview.Request.Target!=Services.Codex && !string.IsNullOrEmpty(preview.SourceSession))
                     {
-                        var original=Read(preview.SourceSession);
+                        RelayThread original;
+                        using(var rpc=new RelayCodex(cli(),profile(),cancel))original=rpc.Read(preview.SourceSession,false,true);
                         if(!original.Terminal || !RelayCodex.SameDir(original.Directory,p.Root))throw new RelayRefused("請等原 Codex 對話停筆，再交接。");
                     }
                     Store.Flows.Step(flow,FlowStage.Prepare,FlowState.Done,"已核對本輪指示、工作版本與接手方向。");
                     Store.Flows.Step(flow,FlowStage.Model,FlowState.Running,"正在連接 "+preview.Request.Target+"。");
-                    string service=preview.Request.Target,answer,session=null;
+                    string service=preview.Request.Target;
                     if(first && service==preview.Source && service==Services.Antigravity && next!=null && !string.IsNullOrEmpty(preview.Session))
                     {
                         var empty=depleted(service);
                         if(empty.HasValue && empty.Value>=DateTime.UtcNow.AddMinutes(-3) && empty.Value<=DateTime.UtcNow.AddSeconds(5) &&
                             Cards.Read(p).Turns.Any(t=>t.Target==service && t.State=="已完成"))throw new CardQuotaEmpty(service);
                     }
-                    if(service==Services.DeepSeek)
-                    {
-                        var msgs=new object[]{new Dictionary<string,object>{{"role","system"},{"content",preview.Instruction}},
-                            new Dictionary<string,object>{{"role","user"},{"content",preview.Body}}};
-                        RelayAnswer response;
-                        try{response=await Api.Send(p,preview.Rate,"QuotaDesk","任務卡",msgs,p.MaxOutput,null,cancel,null,flow).ConfigureAwait(false);}
-                        catch(RelayRefused ex){if(ex.Code==402 && ex.Message==Services.DeepSeek+" HTTP 402")throw new CardQuotaEmpty(service);throw;}
-                        if(response.FinishReason!="stop")throw new RelayRefused("平台未回傳完整結果，請查看本次用量及完成原因。");
-                        answer=response.Content;
-                    }
-                    else
-                    {
-                        Action<string> activity=s=>Store.Flows.Step(flow,FlowStage.Model,FlowState.Running,s);
-                        Action<string> accepted=binding=>{
-                            Store.Flows.Dispatch(flow,null,preview.Body,preview.Instruction);
-                            lock(Store.Gate)
-                            {
-                                var record=Cards.Read(p);var active=record.Turns.Last(t=>t.Id==turn.Id);active.Flow=flow.Id;
-                                if(service==Services.Codex)record.CodexThread=binding;else record.AgyThread=binding;
-                                Cards.Save(record);
-                            }
-                        };
-                        CardNativeAnswer result;
-                        if(service==Services.Codex){using(var rpc=new RelayCodex(cli(),profile(),cancel))result=rpc.CardTurn(preview,accepted,activity,cancel);}
-                        else result=TaskAntigravity.Run(antigravityCli(),preview,accepted,activity,cancel);
-                        session=result.Session;answer=result.Text;
-                    }
+                    var response=await InvokeCard(preview,flow,"任務卡",binding=>{
+                        lock(Store.Gate)
+                        {
+                            var record=Cards.Read(p);var active=record.Turns.Last(t=>t.Id==turn.Id);active.Flow=flow.Id;
+                            if(service==Services.Codex)record.CodexThread=binding;else record.AgyThread=binding;
+                            Cards.Save(record);
+                        }
+                    },cancel).ConfigureAwait(false);
+                    string answer=response.Text,session=response.Session;
                     if(string.IsNullOrWhiteSpace(answer))throw new RelayRefused("接手工具回覆空白。");
                     Store.Flows.Step(flow,FlowStage.Model,FlowState.Done,"已收到 "+service+" 的本輪回覆。");
                     string summary=answer,revision=null;cancel.ThrowIfCancellationRequested();
@@ -274,15 +265,43 @@ namespace QuotaDesk
                     Store.Flows.Stop(flow,ex,false);
                     if(!first || string.IsNullOrEmpty(next))throw;
                     TaskRoutes.Check(preview.Request.Target,next);TaskRoutes.Check(preview.Source,next);
-                    var request=preview.Request.Copy();request.Target=next;
+                    var request=preview.Request.Copy();request.Target=next;request.Model=null;
                     var candidate=Cards.Prepare(CardProject(p.Id),Cards.Read(p),request);
                     if(candidate.Body!=preview.Body || candidate.Session!=preview.FallbackSession || candidate.Project.PausedAt!=p.PausedAt || candidate.Scope!=preview.Scope)
                         throw new RelayRefused("接手資料已變更，請重新確認自動交接。");
                     FinishCard(p,turn.Id,null,null,"處理中",ex.Message+" 已依設定轉交 "+next+"。",null,flow.Id);
+                    lock(Store.Gate)
+                    {
+                        var record=Cards.Read(p);var active=record.Turns.Last(t=>t.Id==turn.Id);active.Target=next;
+                        active.Model=candidate.Rate==null?candidate.Request.Model:candidate.Rate.Model;Cards.Save(record);
+                    }
                     preview=candidate;first=false;
                 }
                 catch(Exception ex){Store.Flows.Stop(flow,ex,cancel.IsCancellationRequested);throw;}
             }
+        }
+        private async Task<CardNativeAnswer> InvokeCard(CardPreview preview,RelayFlow flow,string step,Action<string> bind,CancellationToken cancel)
+        {
+            string service=preview.Request.Target;
+            if(service==Services.DeepSeek)
+            {
+                var wire=new object[]{new Dictionary<string,object>{{"role","system"},{"content",preview.Instruction}},
+                    new Dictionary<string,object>{{"role","user"},{"content",preview.Body}}};
+                RelayAnswer reply;
+                try{reply=await Api.Send(preview.Project,preview.Rate,"QuotaDesk",step,wire,preview.Project.MaxOutput,null,cancel,null,flow,true).ConfigureAwait(false);}
+                catch(RelayRefused ex){if(ex.Code==402 && ex.Message==Services.DeepSeek+" HTTP 402")throw new CardQuotaEmpty(service);throw;}
+                if(reply.FinishReason=="content_filter")throw new RelayRefused("平台已依內容政策停止本輪。請調整議題。");
+                if(reply.FinishReason!="stop")throw new RelayRefused("平台未回傳完整結果，請查看本次用量及完成原因。");
+                return new CardNativeAnswer{Text=reply.Content};
+            }
+            Action<string> accepted=session=>{
+                Store.Flows.Dispatch(flow,null,preview.Body,preview.Instruction);
+                if(bind!=null)bind(session);
+            };
+            Action<string> activity=note=>Store.Flows.Step(flow,FlowStage.Model,FlowState.Running,note);
+            if(service==Services.Codex)
+                using(var rpc=new RelayCodex(cli(),profile(),cancel))return rpc.CardTurn(preview,accepted,activity,cancel);
+            return TaskAntigravity.Run(antigravityCli(),preview,accepted,activity,cancel);
         }
         private string StageCardDraft(CardPreview preview,RelayFlow flow,string answer,CancellationToken cancel,out string revision)
         {

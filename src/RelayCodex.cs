@@ -29,6 +29,7 @@ namespace QuotaDesk
     {
         private readonly Process process;
         private readonly CancellationTokenSource deadline;
+        private readonly CancellationToken caller;
         private readonly StreamWriter writer;
         private readonly CancellationTokenRegistration registration;
         private int sequence;
@@ -39,7 +40,7 @@ namespace QuotaDesk
                 RedirectStandardInput=true, RedirectStandardOutput=true, RedirectStandardError=true, StandardOutputEncoding=Encoding.UTF8 };
             if (!string.IsNullOrWhiteSpace(profile)) start.EnvironmentVariables["CODEX_HOME"]=profile;
             process=Process.Start(start);
-            deadline=CancellationTokenSource.CreateLinkedTokenSource(cancel); deadline.CancelAfter(45000);
+            caller=cancel;deadline=CancellationTokenSource.CreateLinkedTokenSource(cancel); deadline.CancelAfter(45000);
             registration=deadline.Token.Register(()=>{
                 try { if (!process.HasExited) process.Kill(); } catch (InvalidOperationException) { } catch (System.ComponentModel.Win32Exception) { }
             });
@@ -58,9 +59,11 @@ namespace QuotaDesk
             writer.WriteLine(RelayJson.Encode(new { id,method,@params=args }));
             for (;;)
             {
-                deadline.Token.ThrowIfCancellationRequested();
+                CheckDeadline(method);
                 string line=process.StandardOutput.ReadLine();
-                if (line==null || line.Length>RelayJson.MaxBytes) throw new IOException("Codex CLI 未完成 "+method+"，請重新連接或匯入 Markdown。");
+                CheckDeadline(method);
+                if(line==null)throw new IOException("Codex CLI 已中斷連線。請先核對原對話，再決定是否重送。\n"+method+" · CLI 未回傳結果。");
+                if(line.Length>RelayJson.MaxBytes)throw new IOException("Codex 回報的資料超過單筆讀取上限。\n"+method+" · 可在「更多 → 接手設定」改用新對話。");
                 var obj=RelayJson.Decode<object>(line);
                 if(RelayJson.Str(obj,"method").Length>0)
                 {
@@ -69,9 +72,15 @@ namespace QuotaDesk
                     continue;
                 }
                 if (RelayJson.Count(obj,"id")!=id) continue;
-                if (RelayJson.Get(obj,"error")!=null) throw new InvalidDataException("此版本的 Codex 未能讀取 "+method+"。");
+                var error=RelayJson.Get(obj,"error");
+                if(error!=null)throw new InvalidDataException("Codex 無法完成 "+method+"。\n"+RelayJson.Short(RelayFiles.Scrub(RelayJson.Str(error,"message")),560));
                 return RelayJson.Get(obj,"result");
             }
+        }
+        private void CheckDeadline(string method)
+        {
+            caller.ThrowIfCancellationRequested();
+            if(deadline.IsCancellationRequested)throw new TimeoutException("等待 Codex CLI 回覆逾時。請先核對原對話，再決定是否重送。\n"+method);
         }
         private static RelayThread ThreadItem(object thread)
         {
@@ -105,7 +114,7 @@ namespace QuotaDesk
             if (!Guid.TryParse(value,out id)) throw new IOException("請貼上本機 Codex 對話連結或識別碼。");
             return id.ToString();
         }
-        internal RelayThread Read(string id,bool discover=false)
+        internal RelayThread Read(string id,bool discover=false,bool statusOnly=false)
         {
             id=ThreadId(id);
             var meta=Call("thread/read",new { threadId=id });
@@ -113,7 +122,7 @@ namespace QuotaDesk
             if(t.Id!=id)throw new IOException("Codex 回報的對話識別碼不一致。");
             if(discover)t.Suggestions=new CodexFileSuggestions(t.Directory);
             object reply;
-            try { reply=TurnPage(id,null); }
+            try { reply=TurnPage(id,null,statusOnly); }
             catch (InvalidDataException)
             {
                 var whole=RelayJson.Get(Call("thread/read",new { threadId=id,includeTurns=true }),"thread");
@@ -137,9 +146,9 @@ namespace QuotaDesk
             }
             return t;
         }
-        private object TurnPage(string id,string cursor)
+        private object TurnPage(string id,string cursor,bool statusOnly=false)
         {
-            return Call("thread/turns/list",new {threadId=id,limit=5,cursor=cursor,sortDirection="desc",itemsView="full"});
+            return Call("thread/turns/list",new {threadId=id,limit=statusOnly?1:5,cursor=cursor,sortDirection="desc",itemsView=statusOnly?"notLoaded":"full"});
         }
         internal static RelayThread ReadTurns(RelayThread t,object[] turns)
         {

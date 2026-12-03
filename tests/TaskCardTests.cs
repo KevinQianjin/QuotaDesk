@@ -17,19 +17,26 @@ namespace QuotaDesk
     {
         private sealed class CardApiFixture : HttpMessageHandler
         {
-            internal readonly List<string> Packets=new List<string>();
+            internal readonly List<string> Packets=new List<string>(),Models=new List<string>();
             internal string Answer="產品 12 件，加上營運 9 件，共 21 件。";
             internal HttpStatusCode Code=HttpStatusCode.OK;
+            internal string Refusal;
             internal TaskCompletionSource<bool> Wait;
             protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage req,CancellationToken cancel)
             {
                 var call=RelayJson.Decode<object>(await req.Content.ReadAsStringAsync().ConfigureAwait(false));
                 if(req.RequestUri.AbsoluteUri!="https://api.deepseek.com/chat/completions")throw new Exception("unexpected destination");
-                lock(Packets)Packets.Add(RelayJson.Str(RelayJson.List(call,"messages").Last(),"content"));
+                lock(Packets){Packets.Add(RelayJson.Str(RelayJson.List(call,"messages").Last(),"content"));Models.Add(RelayJson.Str(call,"model"));}
                 var wait=Wait;Wait=null;if(wait!=null)using(cancel.Register(()=>wait.TrySetCanceled()))await wait.Task.ConfigureAwait(false);
-                var body=new {id="card-local",choices=new[]{new {finish_reason="stop",message=new {content=Answer}}},usage=new {prompt_tokens=38,completion_tokens=16}};
+                var body=new {id="card-local",choices=new[]{new {finish_reason="stop",message=new {content=Answer,refusal=Refusal}}},usage=new {prompt_tokens=38,completion_tokens=16}};
                 return new HttpResponseMessage(Code){Content=new StringContent(RelayJson.Encode(body),Encoding.UTF8,"application/json")};
             }
+        }
+        internal static int ServeAgyModels()
+        {
+            if(!File.Exists(Path.Combine(Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location),"fixture-mode")))return 6;
+            Console.OutputEncoding=new UTF8Encoding(false);
+            Console.WriteLine("gemini-sample-low    Gemini Sample (Low)\ngemini-sample-high   Gemini Sample (High)\ngemini-sample-low    Gemini Sample (Low)");return 0;
         }
         internal static int ServeCardAgy(string[] args)
         {
@@ -38,9 +45,13 @@ namespace QuotaDesk
             var argv=args.ToList();object msg;
             using(var input=new StreamReader(Console.OpenStandardInput(),new UTF8Encoding(false,true),true))
                 msg=RelayJson.Decode<object>(input.ReadToEnd().TrimStart('\uFEFF','\n','\r'));
+            if(argv.Contains("--print") || argv.Contains("-p") || !argv.Contains("--output-format") || argv[argv.IndexOf("--output-format")+1]!="stream-json" ||
+                argv[argv.IndexOf("--input-format")+1]!="stream-json" || RelayJson.List(RelayJson.Get(msg,"message"),"content").Length==0)return 8;
+            File.AppendAllText(Path.Combine(dir,"agy-models"),(argv.Contains("--model")?argv[argv.IndexOf("--model")+1]:"inherit")+"\n");
             if(!argv.Contains("--sandbox") || !argv.Contains("plan") || !argv.Contains("--disable-slash-commands") || argv.Contains("--dangerously-skip-permissions") ||
                 !argv[argv.IndexOf("--settings")+1].Contains("command(*)") || RelayJson.Str(msg,"event")!="user")return 7;
             string session=argv.Contains("--conversation")?argv[argv.IndexOf("--conversation")+1]:ExampleThread;
+            File.AppendAllText(Path.Combine(dir,"agy-inputs"),RelayJson.Encode(msg)+"\n");
             File.AppendAllText(Path.Combine(dir,"agy-calls"),session+"\n");
             using(var output=new StreamWriter(Console.OpenStandardOutput(),new UTF8Encoding(false)){AutoFlush=true})
             {
@@ -53,7 +64,7 @@ namespace QuotaDesk
         private static int CardRpc(string folder,TextReader input,TextWriter output)
         {
             var root=File.ReadAllText(Path.Combine(folder,"cwd"));string line;
-            var thread=new {id=ExampleThread,cwd=root,status=new {type="idle"}};
+
             while((line=input.ReadLine())!=null)
             {
                 line=line.TrimStart('\uFEFF');if(line.Length==0)continue;
@@ -61,20 +72,42 @@ namespace QuotaDesk
                 var param=RelayJson.Get(request,"params");long id=RelayJson.Count(request,"id");object result;
                 if(method=="initialized")continue;
                 if(method=="initialize")result=new {userAgent="fixture"};
-                else if(method=="thread/read")result=new {thread};
+                else if(method=="model/list")
+                {
+                    if(object.Equals(RelayJson.Get(param,"includeHidden"),true))return 16;
+                    result=RelayJson.Str(param,"cursor")==""?(object)new {data=new[]{new {id="display-only",model="sample-mini",displayName="Sample Mini",isDefault=true}},nextCursor="more"}:
+                        new {data=new object[]{new {id="sample-pro",displayName="Sample Pro",supportedReasoningEfforts=new[]{new {reasoningEffort="high"}}},new {id="private",hidden=true}}};
+                }
+                else if(method=="thread/read")
+                {
+                    string cwd=File.Exists(Path.Combine(folder,"last-rpc-cwd"))?File.ReadAllText(Path.Combine(folder,"last-rpc-cwd")):root;
+                    result=new {thread=new {id=ExampleThread,cwd,status=new {type="idle"}}};
+                }
                 else if(method=="thread/turns/list")result=new {data=new[]{new {id="previous",status="completed",items=new object[0]}}};
                 else if(method=="thread/start" || method=="thread/resume")
                 {
                     if(RelayJson.Str(param,"sandbox")!="read-only" || RelayJson.Str(param,"approvalPolicy")!="never" ||
-                        method=="thread/resume" && RelayJson.Str(param,"threadId")!=ExampleThread)return 12;
+                        method=="thread/resume" && (RelayJson.Str(param,"threadId")!=ExampleThread || !object.Equals(RelayJson.Get(param,"excludeTurns"),true)))return 12;
+                    string fault=Path.Combine(folder,"resume-fault");
+                    if(method=="thread/resume" && File.Exists(fault))
+                    {
+                        string how=File.ReadAllText(fault);
+                        if(how=="eof")return 17;
+                        if(how=="size"){output.WriteLine(new string('x',RelayJson.MaxBytes+1));continue;}
+                        output.WriteLine(RelayJson.Encode(new {id,error=new {code=-32602,message="model unavailable on this account"}}));continue;
+                    }
                     var cfg=RelayJson.Map(RelayJson.Get(param,"config"));
                     if(!object.Equals(cfg["features.shell_tool"],false) || !object.Equals(cfg["features.unified_exec"],false) ||
                         !object.Equals(cfg["features.apps"],false) || !object.Equals(cfg["web_search"],"disabled") || RelayJson.Map(cfg["mcp_servers"]).Count!=0)return 14;
-                    File.AppendAllText(Path.Combine(folder,"codex-card-calls"),method+"\n");result=new {thread};
+                    File.AppendAllText(Path.Combine(folder,"codex-models"),method+" "+RelayJson.Str(param,"model")+"\n");
+                    File.AppendAllText(Path.Combine(folder,"codex-card-calls"),method+"\n");
+                    string cwd=RelayJson.Str(param,"cwd");File.WriteAllText(Path.Combine(folder,"last-rpc-cwd"),cwd);
+                    result=new {thread=new {id=ExampleThread,cwd,status=new {type="idle"}}};
                 }
                 else if(method=="turn/start")
                 {
                     if(RelayJson.Str(param,"threadId")!=ExampleThread || RelayJson.Str(RelayJson.Get(param,"sandboxPolicy"),"type")!="readOnly")return 13;
+                    File.AppendAllText(Path.Combine(folder,"codex-models"),method+" "+RelayJson.Str(param,"model")+"\n");
                     var text=File.ReadAllText(Path.Combine(folder,"card-reply"));
                     output.WriteLine(RelayJson.Encode(new {method="item/completed",@params=new {threadId=ExampleThread,turnId="next",item=new {type="agentMessage",text}}}));
                     output.WriteLine(RelayJson.Encode(new {id,result=new {turn=new {id="next"}}}));
@@ -131,7 +164,7 @@ namespace QuotaDesk
         }
         private static void CardsScenario(string temp)
         {
-            ExternalCardCheckpoint(temp);CardDiffBaseline(temp);
+            ExternalCardCheckpoint(temp);CardDiffBaseline(temp);CardModelScenario(temp);DiscussionScenario(temp);
             var root=Directory.CreateDirectory(Path.Combine(temp,"task-cards")).FullName;
             var p=FlowProject(root);p.Thread=ExampleThread;
             string exe=ExampleCli(root,p.Root,"card"),fixtures=Path.GetDirectoryName(exe),answer=Path.Combine(fixtures,"card-reply");
@@ -193,7 +226,9 @@ namespace QuotaDesk
                 Check(http.Packets.Count==sent && File.ReadAllLines(Path.Combine(fixtures,"agy-calls")).Length==nativeCalls,"local budget denials are never treated as provider quota exhaustion");
                 config=hub.Store.Get(p.Id).Copy();config.Budget=5;hub.Store.Put(config);hub.CardOptions(p.Id,p.Job,Services.DeepSeek,Services.Antigravity);
                 http.Code=(HttpStatusCode)402;
-                SendTestCard(hub,p,Services.DeepSeek,"同一份內容可交接");
+                var paidFallback=AskCard(Services.DeepSeek,"同一份內容可交接");paidFallback.Model="deepseek-v4-pro";
+                hub.SendCard(hub.PreviewCard(p.Id,paidFallback)).GetAwaiter().GetResult();
+                Check(File.ReadAllLines(Path.Combine(fixtures,"agy-models")).Last()=="inherit","a paid model ID never leaks into the fallback CLI");
                 Check(hub.Cards.Read(p).Owner==Services.Antigravity && File.ReadAllLines(Path.Combine(fixtures,"agy-calls")).Length==nativeCalls+1,"only definite exhaustion uses the approved alternate once");
                 http.Code=HttpStatusCode.OK;
                 var gate=new TaskCompletionSource<bool>();http.Wait=gate;calls=http.Packets.Count;
@@ -205,12 +240,13 @@ namespace QuotaDesk
                     var queue=hub.Cards.Read(p).Queue;hub.QueueCard(p.Id,p.Job,AskCard(Services.DeepSeek,"改寫的待辦"),queue.Id);
                     var replaced=hub.Cards.Read(p).Queue;Reject(()=>hub.DropQueue(p.Id,p.Job,queue.Id),"stale UI cannot withdraw a replacement");
                     hub.DropQueue(p.Id,p.Job,replaced.Id);
-                    hub.QueueCard(p.Id,p.Job,AskCard(Services.DeepSeek,"最後的問題"),null);
+                    var queued=AskCard(Services.DeepSeek,"最後的問題");queued.Model="deepseek-v4-pro";hub.QueueCard(p.Id,p.Job,queued,null);
                 }
                 finally{gate.TrySetResult(true);}
                 inFlight.GetAwaiter().GetResult();
                 Check(SpinWait.SpinUntil(()=>!hub.Busy(p.Id) && hub.Cards.Read(p).Turns.Any(t=>t.Message=="最後的問題" && t.State=="已完成"),5500) &&
                     http.Packets.Count==calls+2 && !http.Packets.Last().Contains("改寫的待辦"),"only the retained instruction automatically runs after the parent");
+                Check(http.Models.Last()=="deepseek-v4-pro","queued turns use the approved model");
                 var reopened=new RelayStore(hub.Store.Home);Check(reopened.Cards.Read(p).Owner==Services.DeepSeek && reopened.Cards.Read(p).AgyThread==ExampleThread &&
                     reopened.Cards.Read(p).Turns.Last().Reply==http.Answer,"reopening restores the conversation without a request");
                 var clear=hub.DataFiles.Plan(DataScope.Project,p.Id);

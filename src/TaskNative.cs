@@ -24,7 +24,7 @@ namespace QuotaDesk
             // No external tools, approvals or credentials are provided by QuotaDesk.
             writer.WriteLine(RelayJson.Encode(new {id=RelayJson.Get(request,"id"),error=new {code=-32601,message="This task card does not provide external tools or approvals."}}));
         }
-        internal CardNativeAnswer CardTurn(CardPreview preview,Action<string> accepted,Action<string> activity,CancellationToken token)
+        internal string OpenCardThread(CardPreview preview)
         {
             string session=preview.Session;
             var config=new Dictionary<string,object>{{"features.shell_tool",false},{"features.unified_exec",false},
@@ -33,20 +33,28 @@ namespace QuotaDesk
             bool resume=!string.IsNullOrEmpty(session);
             if(resume)
             {
-                var old=Read(session);
+                var old=Read(session,false,true);
                 if(!SameDir(old.Directory,preview.Project.Root) || !old.Terminal)
                     throw new RelayRefused("原 Codex 對話仍在工作或目錄不符。可以等它停筆，或在任務卡選「改用新對話」。");
-                start.Add("threadId",ThreadId(session));
+                start.Add("threadId",ThreadId(session));start.Add("excludeTurns",true);
             }
+            if(preview.Request.Model!=null)start.Add("model",preview.Request.Model);
             var result=Call(resume?"thread/resume":"thread/start",start);
             var thread=RelayJson.Get(result,"thread");string actual=ThreadId(RelayJson.Str(thread,"id"));
             if((resume && !string.Equals(actual,session,StringComparison.OrdinalIgnoreCase)) || !SameDir(RelayJson.Str(thread,"cwd"),preview.Project.Root))
                 throw new IOException("Codex 回報的對話或目錄與選取的不符。");
+            return actual;
+        }
+        internal CardNativeAnswer CardTurn(CardPreview preview,Action<string> accepted,Action<string> activity,CancellationToken token)
+        {
+            string actual=OpenCardThread(preview);
             string input=preview.Instruction+"\n\n"+preview.Body;
             deadline.CancelAfter(TimeSpan.FromMinutes(5));
             var early=new List<object>();int earlyBytes=0;
-            result=Call("turn/start",new {threadId=actual,input=new[]{new {type="text",text=input}},approvalPolicy="never",
-                sandboxPolicy=new {type="readOnly",networkAccess=false}},e=>{
+            var turnArgs=new Dictionary<string,object>{{"threadId",actual},{"input",new[]{new {type="text",text=input}}},
+                {"approvalPolicy","never"},{"sandboxPolicy",new {type="readOnly",networkAccess=false}}};
+            if(preview.Request.Model!=null)turnArgs.Add("model",preview.Request.Model);
+            var result=Call("turn/start",turnArgs,e=>{
                     if((earlyBytes+=RelayJson.Encode(e).Length)>RelayJson.MaxBytes)throw new IOException("Codex 的事件超過讀取上限。");
                     early.Add(e);
                 });
@@ -103,7 +111,7 @@ namespace QuotaDesk
             }
             throw new IOException("找不到官方 Antigravity CLI。請安裝並在 Windows 終端機用 agy 登入一次。");
         }
-        // Windows CommandLineToArgvW quoting. Only settings and a validated UUID use the command line.
+        // Quote values for the Windows executable directly. The prompt travels over stdin.
         private static string Quote(string value)
         {
             var text=new StringBuilder("\"");int slash=0;
@@ -117,7 +125,8 @@ namespace QuotaDesk
         internal static CardNativeAnswer Run(string exe,CardPreview preview,Action<string> accepted,Action<string> activity,CancellationToken cancel)
         {
             var settings=new {toolPermission="strict",permissions=new {deny=new[]{"command(*)","unsandboxed(*)","read_file(*)","write_file(*)","read_url(*)","execute_url(*)","mcp(*)"}}};
-            string args="--print --mode plan --sandbox --disable-slash-commands --input-format stream-json --output-format stream-json --settings "+Quote(RelayJson.Encode(settings));
+            string args="--mode plan --sandbox --disable-slash-commands --input-format stream-json --output-format stream-json --settings "+Quote(RelayJson.Encode(settings));
+            if(preview.Request.Model!=null)args+=" --model "+Quote(CardModels.ModelId(preview.Request.Model));
             if(!string.IsNullOrEmpty(preview.Session))args+=" --conversation "+RelayCodex.ThreadId(preview.Session);
             var start=new ProcessStartInfo(exe,args){WorkingDirectory=preview.Project.Root,UseShellExecute=false,CreateNoWindow=true,
                 RedirectStandardInput=true,RedirectStandardOutput=true,RedirectStandardError=true,StandardOutputEncoding=Encoding.UTF8,StandardErrorEncoding=Encoding.UTF8};
@@ -163,7 +172,7 @@ namespace QuotaDesk
                                 {
                                     string code=RelayJson.Str(result,"error_code");
                                     if(code=="QUOTA_EXHAUSTED")throw new CardQuotaEmpty(Services.Antigravity);
-                                    throw new IOException("Antigravity 未完成本輪。"+RelayJson.Short(RelayFiles.Scrub(RelayJson.Str(result,"error")),360));
+                                    throw new IOException("Antigravity 未完成本輪。\n"+RelayJson.Short(RelayFiles.Scrub(RelayJson.Str(result,"error")),360));
                                 }
                                 string actual=RelayCodex.ThreadId(RelayJson.Str(result,"conversation_id"));
                                 if(session!=actual || reply!=null)throw new IOException("Antigravity 回覆對話不一致。");
@@ -174,7 +183,7 @@ namespace QuotaDesk
                         if(proc.ExitCode!=0 || reply==null || string.IsNullOrWhiteSpace(reply.Text))
                         {
                             string detail;lock(error)detail=RelayJson.Short(RelayFiles.Scrub(error.ToString()),360);
-                            throw new IOException("Antigravity 未確認完成。請核對官方 CLI 版本及登入狀態。"+detail);
+                            throw new IOException("Antigravity CLI 已結束，本輪未收到完整回覆。\n"+detail);
                         }
                         return reply;
                     }

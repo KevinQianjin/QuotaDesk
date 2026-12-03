@@ -28,10 +28,11 @@ namespace QuotaDesk
         private float lastScale;
         private readonly TextBox input=new TextBox{Name="CardMessage",Multiline=true,MaxLength=6000,Dock=DockStyle.Fill,ScrollBars=ScrollBars.Vertical};
         private readonly Timer timer=new Timer{Interval=400};
-        private readonly Button send,contextAction;
+        private readonly Button send,contextAction,modelButton,discussionButton;
+        private readonly Dictionary<string,string> models=new Dictionary<string,string>();
         internal readonly Button Back;
         private string projectId,jobId,lastOwner,target,quote,signature,queueToken,goal;
-        private bool working,hasDraft;
+        private bool working,hasDraft,discussing;
         private bool composing;
         internal TaskCardView(RelayController controller,Action back,Action flow,Action draft,Func<string,IWin32Window,Task> manage)
         {
@@ -39,7 +40,7 @@ namespace QuotaDesk
             main=Ui.Table(1,3);Ui.Col(main,-1);Ui.Row(main,76);Ui.Row(main,-1);Ui.Row(main,152);
             Controls.Add(main);
             var header=new Surface{CornerRadius=23,Padding=new Padding(12,6,12,6)};
-            headerLine=Columns(52,-1,94,70);header.Controls.Add(headerLine);
+            headerLine=Columns(52,-1,110,94,70);header.Controls.Add(headerLine);
             var names=Ui.Table(1,2);Ui.Col(names,-1);Ui.Row(names,-1);Ui.Row(names,24);
             title.Name="CardProjectTitle";status.Name="CardOwner";
             names.Controls.Add(title,0,0);names.Controls.Add(status,0,1);
@@ -53,7 +54,8 @@ namespace QuotaDesk
                 ((SoftButton)b).Pill=true;
                 ((SoftButton)b).SetColors(ButtonTone.Quiet);
             }
-            headerLine.Controls.Add(Back,2,0);headerLine.Controls.Add(more,3,0);main.Controls.Add(header,0,0);
+            discussionButton=Button("模型討論","CardDiscussion",DiscussionAction);((SoftButton)discussionButton).Pill=true;discussionButton.Margin=Back.Margin;
+            headerLine.Controls.Add(discussionButton,2,0);headerLine.Controls.Add(Back,3,0);headerLine.Controls.Add(more,4,0);main.Controls.Add(header,0,0);
             Ui.StyleMenu(menu);more.ContextMenuStrip=menu;
             MenuLink("交接流程","CardFlow",showFlow);
             MenuLink("草稿版本","CardVersions",()=>Versions());
@@ -79,10 +81,12 @@ namespace QuotaDesk
             input.BorderStyle=BorderStyle.None;input.ScrollBars=ScrollBars.None;input.Margin=Padding.Empty;
             inputWell.Controls.Add(input);editor.Controls.Add(inputWell,0,0);
             send=Button("預覽送出","CardSend",Submit,true);((SoftButton)send).Pill=true;send.Margin=new Padding(6,5,0,4);editor.Controls.Add(send,1,0);
-            foot=Columns(190,-1,0);route.Name="CardDirection";hint.Name="CardHint";
-            foot.Controls.Add(route,0,0);foot.Controls.Add(hint,1,0);compose.Controls.Add(foot,0,2);
+            foot=Columns(180,185,-1,0);route.Name="CardDirection";hint.Name="CardHint";
+            modelButton=Button("選型號 ▾","CardModel",PickModel);modelButton.Font=Ui.Small;modelButton.Margin=new Padding(2,0,5,0);
+            modelButton.AccessibleName="選擇本輪型號及查看建議";((SoftButton)modelButton).Pill=true;
+            foot.Controls.Add(route,0,0);foot.Controls.Add(modelButton,1,0);foot.Controls.Add(hint,2,0);compose.Controls.Add(foot,0,2);
             contextAction=Button("查看草稿","CardContext",ContextAction);((SoftButton)contextAction).SetColors(ButtonTone.Quiet);
-            contextAction.Font=Ui.Small;contextAction.Margin=new Padding(2,0,0,0);foot.Controls.Add(contextAction,2,0);
+            contextAction.Font=Ui.Small;contextAction.Margin=new Padding(2,0,0,0);foot.Controls.Add(contextAction,3,0);
             HandleCreated+=(s,e)=>FitLayout();
             SizeChanged+=(s,e)=>FitLayout();
             input.TextChanged+=(s,e)=>UpdateComposer();kind.SelectedIndexChanged+=(s,e)=>UpdateComposer();
@@ -105,13 +109,13 @@ namespace QuotaDesk
                 main.Padding=new Padding(px(16),px(12),px(16),px(12));
                 main.RowStyles[0].Height=px(72);main.RowStyles[2].Height=px(148);
                 history.Margin=new Padding(px(6),px(6),px(6),px(6));history.SetScale(scale);
-                headerLine.ColumnStyles[0].Width=px(55);headerLine.ColumnStyles[2].Width=px(92);headerLine.ColumnStyles[3].Width=px(72);
+                headerLine.ColumnStyles[0].Width=px(55);headerLine.ColumnStyles[2].Width=px(110);headerLine.ColumnStyles[3].Width=px(92);headerLine.ColumnStyles[4].Width=px(72);
                 tray.Padding=new Padding(px(16),px(8),px(16),px(9));
                 compose.RowStyles[0].Height=px(43);compose.RowStyles[2].Height=px(29);
                 pick.ColumnStyles[0].Width=px(72);
                 pick.ColumnStyles[4].Width=Math.Max(px(106),TextRenderer.MeasureText("修改草稿",kind.Font).Width+SystemInformation.VerticalScrollBarWidth+12);
                 editor.ColumnStyles[1].Width=px(126);foot.ColumnStyles[0].Width=px(183);
-                foot.ColumnStyles[2].Width=contextAction.Visible?px(101):0;
+                foot.ColumnStyles[1].Width=px(177);foot.ColumnStyles[3].Width=contextAction.Visible?px(101):0;
                 inputWell.Padding=new Padding(px(13),px(8),px(13),px(6));
             }
             finally{compose.ResumeLayout(true);main.ResumeLayout(true);}
@@ -133,12 +137,20 @@ namespace QuotaDesk
         private void Pause(){hub.Pause(projectId);RefreshState(true);}
         private void ContextAction()
         {
-            if(working)Pause();else if(queueToken!=null)QueueMenu();else if(hasDraft)Versions();
+            if(discussing)hub.StopDiscussion(projectId,jobId);else if(working)Pause();else if(queueToken!=null)QueueMenu();else if(hasDraft)Versions();
         }
         private void ChooseTarget(string service)
         {
             var option=targets.FirstOrDefault(x=>x.Text==service && x.Enabled);
             if(option!=null)option.Checked=true;
+        }
+        private string CurrentModel {get{string value;return target!=null && models.TryGetValue(target,out value)?value:null;}}
+        private void PickModel()
+        {
+            var p=hub.Store.Get(projectId);if(p==null || target==null)return;
+            string owner=target;
+            using(var dialog=new CardModelDialog(hub,p,owner,kind.SelectedIndex==1,CurrentModel))
+                if(dialog.ShowDialog(this)==DialogResult.OK){models[owner]=dialog.SelectedId;UpdateComposer();}
         }
         private bool CarryGoal
         {get{return !working && target!=lastOwner && !string.IsNullOrWhiteSpace(goal) && goal.Length<=6000;}}
@@ -146,21 +158,30 @@ namespace QuotaDesk
         {
             if(send==null || lastOwner==null || target==null)return;
             bool transfer=target!=lastOwner;
+            modelButton.Text="型號 · "+(CurrentModel==null?"沿用預設":RelayJson.Short(CurrentModel,18))+" ▾";
+            modelButton.AccessibleDescription="本輪型號 · "+CardModels.Label(CurrentModel);
             route.Text=transfer?lastOwner+"  →  "+target:"繼續與 "+target+" 對話";
             hint.Text=quote!=null?"已引用段落 · "+RelayJson.Short(quote.Replace("\n"," "),72):
                 queueToken!=null?"已有一條指示等待下一輪。":
                 working?"可以先寫下給 "+target+" 的下一步。":
                 CarryGoal && string.IsNullOrWhiteSpace(input.Text)?"留空會沿用工作目標。":"";
-            send.Text=working?"排入下一輪":transfer?"預覽交接":"預覽送出";
+            if(discussing)hint.Text="新發言會依序顯示在對話中。";
+            modelButton.Enabled=kind.Enabled=!discussing;
+            send.Text=discussing?"討論中":working?"排入下一輪":transfer?"預覽交接":"預覽送出";
             UpdateSendState();
         }
-        private void UpdateSendState(){send.Enabled=!composing && (!string.IsNullOrWhiteSpace(input.Text) || CarryGoal);}
+        private void UpdateSendState(){send.Enabled=!composing && !discussing && (!string.IsNullOrWhiteSpace(input.Text) || CarryGoal);}
         private void Guard(Action action){try{action();}catch(Exception ex){hint.Text=RelayFiles.Scrub(ex.Message);}}
         internal void Open(string id,string selected)
         {
             var p=hub.Store.Get(id);
             if(p==null)return;
-            if(projectId!=id || jobId!=p.Job){quote=null;lastOwner=null;queueToken=null;kind.SelectedIndex=0;input.Clear();}
+            if(projectId!=id || jobId!=p.Job || !Visible)
+            {models.Clear();foreach(var choice in hub.Cards.Read(p).ModelChoices)models[choice.Key]=choice.Value;}
+            if(projectId!=id || jobId!=p.Job)
+            {
+                quote=null;lastOwner=null;queueToken=null;kind.SelectedIndex=0;input.Clear();
+            }
             projectId=id;jobId=p.Job;
             if(!string.IsNullOrWhiteSpace(selected)){quote=RelayJson.Short(selected,4000);kind.SelectedIndex=0;}
             signature=null;Visible=true;BringToFront();timer.Enabled=Visible;RefreshState(true);input.Focus();
@@ -174,12 +195,19 @@ namespace QuotaDesk
             if(!force && signature==change)return;
             signature=change;var state=hub.Cards.Read(p);
             var active=hub.Store.Flows.Read(p);
-            string owner=busy && active!=null && !active.Ended && TaskRoutes.ServicesList.Contains(active.Service)?active.Service:state.Owner;
+            discussing=busy && hub.Discussing(projectId);
+            discussionButton.Text=discussing?"停止討論":"模型討論";discussionButton.Enabled=!busy || discussing;
+            string owner=!discussing && busy && active!=null && !active.Ended && TaskRoutes.ServicesList.Contains(active.Service)?active.Service:state.Owner;
             working=busy;goal=p.Goal;hasDraft=p.Draft!=null;queueToken=state.Queue==null?null:state.Queue.Id;
-            foreach(var option in targets)option.Enabled=TaskRoutes.Allowed(owner,option.Text) && (!busy || option.Text==owner);
+            foreach(var option in targets)option.Enabled=!discussing && TaskRoutes.Allowed(owner,option.Text) && (!busy || option.Text==owner);
             bool ownerChanged=lastOwner!=owner;lastOwner=owner;
             if(ownerChanged || target==null || busy)ChooseTarget(owner);
             title.Text=p.Name;status.Text="目前由 "+owner+" 處理"+(busy?"  ·  進行中":hasDraft?"  ·  草稿待確認":"");
+            if(discussing)
+            {
+                var speaker=state.Turns.LastOrDefault();
+                status.Text=speaker!=null && speaker.Discussion!=null?"模型討論 · "+speaker.Phase+" · "+speaker.Target:"正在開始模型討論";
+            }
             mark.Image=QuotaRing.Mark(owner);
             queueItem.Visible=state.Queue!=null;pauseItem.Enabled=busy || p.Watch || p.Paid || state.AutoTo.Count>0;
             string version=p.Job+"/"+hub.Cards.Version+"/"+p.Updated+"/"+p.Draft+"/"+busy;
@@ -195,8 +223,8 @@ namespace QuotaDesk
                 history.Bind(state.Turns,p.Goal,busy,saved,legacy,conversationJob!=p.Job);
                 conversationJob=p.Job;conversationVersion=version;
             }
-            contextAction.Visible=busy || state.Queue!=null || (hasDraft && !history.HasDraftLink);
-            foot.ColumnStyles[2].Width=contextAction.Visible?Math.Max(80,(int)(101*lastScale)):0;
+            contextAction.Visible=!discussing && (busy || state.Queue!=null || (hasDraft && !history.HasDraftLink));
+            foot.ColumnStyles[3].Width=contextAction.Visible?Math.Max(80,(int)(101*lastScale)):0;
             contextAction.Text=busy?"暫停":state.Queue!=null?"排隊指示":"查看草稿";
             UpdateComposer();
         }
@@ -204,11 +232,11 @@ namespace QuotaDesk
         {
             string message=string.IsNullOrWhiteSpace(input.Text) && CarryGoal?goal:input.Text;
             if(string.IsNullOrWhiteSpace(message))throw new RelayRefused("請先寫下你想問的事，或下一步要改的內容。");
-            return new CardRequest{Target=target,Message=message.Trim(),Edit=kind.SelectedIndex==1,Quote=quote};
+            return new CardRequest{Target=target,Model=CurrentModel,Message=message.Trim(),Edit=kind.SelectedIndex==1,Quote=quote};
         }
         private async void Submit()
         {
-            if(composing)return;composing=true;string id=projectId,job=jobId;send.Enabled=false;
+            if(composing || discussing)return;composing=true;string id=projectId,job=jobId;send.Enabled=false;
             try
             {
                 var request=Request();
@@ -235,7 +263,7 @@ namespace QuotaDesk
         }
         private bool ConfirmQueue(CardRequest request)
         {
-            string note=request.Target+" · "+request.Message+"\n\n本輪成功結束後，將帶入這次回覆與同一組工作檔的最新草稿。排隊期間可修改或撤回。"+
+            string note=request.Target+" · "+(request.Target==Services.DeepSeek?CardModels.Rate(hub.Store.Get(projectId),request.Target,request.Model).Model:CardModels.Label(request.Model))+"\n"+request.Message+"\n\n本輪成功結束後，將帶入這次回覆與同一組工作檔的最新草稿。排隊期間可修改或撤回。"+
                 (request.Target==Services.DeepSeek?" 下一輪將使用專案的 API 預算。":" 下一輪使用官方 CLI 帳戶額度。");
             return MessageBox.Show(this,note,"確認排入下一輪",MessageBoxButtons.OKCancel,MessageBoxIcon.Information)==DialogResult.OK;
         }
@@ -251,7 +279,7 @@ namespace QuotaDesk
                 buttons.Controls.Add(MakeButton("返回","QueueBack",d.Close),0,0);
                 buttons.Controls.Add(MakeButton("撤回","QueueCancel",()=>{Guard(()=>hub.DropQueue(p.Id,p.Job,item.Id));d.Close();}),1,0);
                 buttons.Controls.Add(MakeButton("取回修改","QueueEdit",()=>{
-                    try{hub.DropQueue(p.Id,p.Job,item.Id);input.Text=item.Request.Message;quote=item.Request.Quote;ChooseTarget(item.Request.Target);kind.SelectedIndex=item.Request.Edit?1:0;}
+                    try{hub.DropQueue(p.Id,p.Job,item.Id);models[item.Request.Target]=item.Request.Model;input.Text=item.Request.Message;quote=item.Request.Quote;ChooseTarget(item.Request.Target);kind.SelectedIndex=item.Request.Edit?1:0;UpdateComposer();}
                     catch(Exception ex){hint.Text=ex.Message;}d.Close();
                 },true),2,0);grid.Controls.Add(buttons,0,2);d.ShowDialog(this);
             }

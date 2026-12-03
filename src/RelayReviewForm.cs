@@ -31,7 +31,8 @@ namespace QuotaDesk
         private readonly CheckBox share=new SettingsSwitch {Text="附上最近的對話文字",Name="HandoffShare"};
         private readonly Label info=Ui.Label("",Ui.Small,Ui.Ink), cost=Ui.Label("",Ui.Small,Ui.Ink);
         private readonly NumericUpDown budget=new NumericUpDown {Dock=DockStyle.Fill,Minimum=.01m,Maximum=1000000,DecimalPlaces=2,Increment=1m};
-        private readonly Button action,nativeShortcut;
+        private readonly Button action,nativeShortcut,modelButton;
+        private readonly Dictionary<string,string> models=new Dictionary<string,string>();
         private readonly TableLayoutPanel destinationRow;
         private readonly Timer debounce=new Timer {Interval=120};
         private readonly TableLayoutPanel priceRow,grid;
@@ -45,6 +46,7 @@ namespace QuotaDesk
         internal RelayReviewForm(RelayController controller,RelayProject project,CodexFileSuggestions suggestions,Func<string,IWin32Window,Task> connectAccount,bool forceFree=false,string preferredTarget=null)
         {
             hub=controller;original=project;connect=connectAccount;
+            foreach(var choice in hub.Cards.Read(project).ModelChoices)models[choice.Key]=choice.Value;
             grid=QuotaToolUi.Layout(this,"確認交接",new Size(820,580),65,39,-1,36,38,38,46);
             FormBorderStyle=FormBorderStyle.Sizable;MinimumSize=new Size(490,400);
             var head=Ui.Table(4,1);Ui.Col(head,54);Ui.Col(head,23);Ui.Col(head,54);Ui.Col(head,-1);Ui.Row(head,-1);
@@ -81,13 +83,14 @@ namespace QuotaDesk
             share.Visible=!string.IsNullOrWhiteSpace(project.Context) || !string.IsNullOrWhiteSpace(project.Evidence);grid.Controls.Add(bar,0,3);
             string owner=hub.Cards.Read(original).Owner;
             string other=owner==Services.Codex?Services.Antigravity:owner==Services.Antigravity?Services.Codex:null;
-            destinationRow=Ui.Table(3,1);Ui.Col(destinationRow,85);Ui.Col(destinationRow,-1);Ui.Col(destinationRow,150);Ui.Row(destinationRow,-1);
+            destinationRow=Ui.Table(4,1);Ui.Col(destinationRow,57);Ui.Col(destinationRow,-1);Ui.Col(destinationRow,150);Ui.Col(destinationRow,98);Ui.Row(destinationRow,-1);
             destinationRow.Controls.Add(Ui.Label("交給",Ui.Body,Ui.Ink),0,0);destinationRow.Controls.Add(destination,1,0);
             nativeShortcut=Ui.Button("改選 "+other,false,(s,e)=>{
                 foreach(Destination option in destination.Items)if(option.Service==other){destination.SelectedItem=option;break;}
             });
             nativeShortcut.Name="HandoffNativeShortcut";nativeShortcut.Tag=other;nativeShortcut.AutoSize=false;nativeShortcut.Dock=DockStyle.Fill;
-            destinationRow.Controls.Add(nativeShortcut,2,0);grid.Controls.Add(destinationRow,0,4);
+            modelButton=Ui.Button("選型號 ▾",false,(s,e)=>PickModel());modelButton.Name="HandoffModel";modelButton.AutoSize=false;modelButton.Dock=DockStyle.Fill;modelButton.Padding=Padding.Empty;
+            destinationRow.Controls.Add(modelButton,3,0);destinationRow.Controls.Add(nativeShortcut,2,0);grid.Controls.Add(destinationRow,0,4);
             priceRow=Ui.Table(3,1);Ui.Col(priceRow,100);Ui.Col(priceRow,115);Ui.Col(priceRow,-1);Ui.Row(priceRow,-1);
             priceRow.Controls.Add(Ui.Label("工作預算上限",Ui.Small,Ui.Ink),0,0);priceRow.Controls.Add(budget,1,0);priceRow.Controls.Add(cost,2,0);
             budget.Value=Math.Max(budget.Minimum,Math.Min(budget.Maximum,project.Budget));
@@ -131,7 +134,7 @@ namespace QuotaDesk
                 var region=hub.Api.ConnectedRegion(service);
                 var rates=existing.Where(r=>r.Service==service).ToList();
                 bool configured=rates.Count>0;
-                if(original.Paid && existing.Count>0 && !configured)continue;
+                if(original.Paid && existing.Count>0 && !configured && service!=Services.DeepSeek)continue;
                 string money=configured || service==Services.DeepSeek?original.Currency:region==true?"USD":"CNY";
                 if(!configured && money!=original.Currency && hub.Store.Entries(original.Job).Count>0)continue;
                 if(!configured)rates.Add(StandardRate(service,money));
@@ -147,6 +150,13 @@ namespace QuotaDesk
             string preferred=prefer??(original.Paid && existing.Count>0?existing[0].Service:null);
             for(int i=1;i<destination.Items.Count;i++)if(((Destination)destination.Items[i]).Service==preferred){index=i;break;}
             destination.SelectedIndex=index;
+        }
+        private void PickModel()
+        {
+            var target=destination.SelectedItem as Destination;if(target==null || !TaskRoutes.ServicesList.Contains(target.Service))return;
+            string current;models.TryGetValue(target.Service,out current);
+            using(var dialog=new CardModelDialog(hub,SelectedProject(target),target.Service,files.CheckedItems.Count>0,current))
+                if(dialog.ShowDialog(this)==DialogResult.OK){models[target.Service]=dialog.SelectedId;InvalidatePreview();}
         }
         private void AddFiles(CodexFileSuggestions suggestions)
         {
@@ -177,13 +187,21 @@ namespace QuotaDesk
             p.Files=files.CheckedItems.Cast<ListViewItem>().Select(i=>(CodexFile)i.Tag).Where(f=>f.Problem==null).Select(f=>f.Path).ToArray();
             p.SkippedFiles=files.Items.Cast<ListViewItem>().Where(i=>!i.Checked && ((CodexFile)i.Tag).Problem==null)
                 .Select(i=>((CodexFile)i.Tag).Path).ToArray();
-            if(target.Rates!=null){p.Currency=target.Currency;p.Budget=budget.Value;p.Rates=target.Rates;}
+            if(target.Rates!=null)
+            {
+                p.Currency=target.Currency;p.Budget=budget.Value;string id;
+                if(target.Service!=Services.DeepSeek || !models.TryGetValue(target.Service,out id) || id==null)p.Rates=target.Rates;
+            }
             return p;
         }
         private async void RefreshPreview()
         {
             var target=destination.SelectedItem as Destination;if(target==null || IsDisposed)return;
             bool paid=target.Rates!=null;bool native=target.Service==Services.Codex || target.Service==Services.Antigravity;
+            string model=null;if(target.Service!=null)models.TryGetValue(target.Service,out model);
+            bool cardRoute=native || (target.Service==Services.DeepSeek && model!=null);
+            modelButton.Visible=native || target.Service==Services.DeepSeek;
+            destinationRow.ColumnStyles[3].Width=modelButton.Visible?Math.Max(94,modelButton.PreferredSize.Width+6):0;
             nativeShortcut.Visible=nativeShortcut.Tag!=null && (string)nativeShortcut.Tag!=target.Service;
             destinationRow.ColumnStyles[2].Width=nativeShortcut.Visible?Math.Max(140,nativeShortcut.PreferredSize.Width+8):0;
             grid.RowStyles[5].Height=paid?Math.Max(38,budget.PreferredHeight+7):0;
@@ -191,17 +209,22 @@ namespace QuotaDesk
             bool fromThread=original.OriginalProvider==Services.Codex && !string.IsNullOrWhiteSpace(original.Thread);
             action.Text=target.NeedsKey?"連接 "+target.Service:native?(original.OriginalProvider==Services.Antigravity && !original.SourceStopped?"停筆後交給 ":"交給 ")+target.Service:!paid?"免費匯出":!fromThread && !original.SourceStopped?"已停筆，付費交接":"確認付費交接";
             int version=generation;var p=SelectedProject(target);info.Text="正在準備預覽…";
+            if(cardRoute && paid)
+            {
+                var chosenRate=CardModels.Rate(p,target.Service,model);
+                cost.Text=chosenRate.Model+" · 每百萬 token 輸入 "+chosenRate.Input+"／輸出 "+chosenRate.Output+" "+chosenRate.Currency;
+            }
             sourceMark.Image=string.IsNullOrEmpty(p.OriginalProvider) || !TaskRoutes.ServicesList.Contains(p.OriginalProvider)?null:QuotaRing.Mark(p.OriginalProvider);
             targetMark.Image=paid || native?QuotaRing.Mark(target.Service):null;
             route.Text=(string.IsNullOrWhiteSpace(p.OriginalProvider)?"本機":p.OriginalProvider)+"  →  "+(paid?string.Join(" → ",target.Rates.Select(r=>r.Service+" · "+r.Model)):native?target.Service+" CLI":"本機交接單")+"　·　"+p.Files.Length+" 個檔案";
             try
             {
-                if(native && string.IsNullOrWhiteSpace(p.Goal))throw new RelayRefused("請在「工作目標」寫下要交給 "+target.Service+" 的事。");
+                if(cardRoute && string.IsNullOrWhiteSpace(p.Goal))throw new RelayRefused("請在「工作目標」寫下要交給 "+target.Service+" 的事。");
                 var parts=new List<RelayPacketPart>();
                 CardPreview card=null;
                 string body=await Task.Run(()=>{
-                    if(!native)return RelayFiles.Packet(p,hub.Store,true,parts);
-                    var request=new CardRequest{Target=target.Service,Edit=p.Files.Length>0,Message=p.Goal};
+                    if(!cardRoute)return RelayFiles.Packet(p,hub.Store,true,parts);
+                    var request=new CardRequest{Target=target.Service,Model=model,Edit=p.Files.Length>0,Message=p.Goal};
                     card=hub.Cards.Prepare(p,hub.Cards.Read(p),request,parts);
                     parts.Add(new RelayPacketPart{Title="本輪原文",Kind="任務對話",Body=card.Body});
                     return card.Body;
@@ -210,14 +233,14 @@ namespace QuotaDesk
                 if(card!=null)
                 {
                     sourceMark.Image=QuotaRing.Mark(card.Source);
-                    route.Text=card.Source+"  →  "+target.Service+"　·　"+p.Files.Length+" 個檔案"+
+                    route.Text=card.Source+"  →  "+target.Service+" · "+(card.Rate==null?CardModels.Label(card.Request.Model):card.Rate.Model)+"　·　"+p.Files.Length+" 個檔案"+
                         (card.Fallback==null?"":"　·　額度用完可轉 "+card.Fallback);
                 }
                 CardSelection=card;Selection=p;Packet=body;preview.Text=body;
                 formatted.Present(parts,card!=null?card.Instruction:paid?RelayRunner.HandoffInstruction:null);
                 var why=(paid || native) && p.Draft!=null?"請先在「目前工作」查看已有的修訂草稿。":
                     target.WrongRegion?"這個 Kimi 帳戶的幣別與工作不同。請選擇其他接手方式。":
-                    paid && !target.NeedsKey && p.Files.Length==0?"請勾選工作檔，或選「免費匯出交接單」。":
+                    paid && !cardRoute && !target.NeedsKey && p.Files.Length==0?"請勾選工作檔，或選「免費匯出交接單」。":
                     paid && !target.NeedsKey && p.Goal.Length==0?"請填工作目標。":
                     (paid || native) && !target.NeedsKey && fromThread && !p.SourceStopped?"Codex 仍在工作。可先匯出，停筆後再交接。":"";
                 info.Text=why.Length>0?why:target.NeedsKey?"先連接此平台的 API 金鑰。":p.Files.Length+" 個檔案"+(paid?" · 確認後才呼叫模型":native?(p.Files.Length==0?" · 問答，使用 "+target.Service+" 帳戶額度":" · 修改先保留為草稿"):" · 儲存在本機");

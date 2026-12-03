@@ -62,7 +62,7 @@ namespace QuotaDesk
             return true;
         }
         internal async Task<RelayAnswer> Send(RelayProject p,RelayRate rate,string source,string step,object[] messages,int max,
-            Func<string,Task> stream,CancellationToken cancel,string scriptHash=null,RelayFlow flow=null)
+            Func<string,Task> stream,CancellationToken cancel,string scriptHash=null,RelayFlow flow=null,bool confirmedCardRate=false)
         {
             if (rate==null || (rate.Service!=Services.Kimi && rate.Service!=Services.DeepSeek)) throw new RelayRefused("請選擇已設定的官方模型。",400);
             var key=credential(rate.Service);
@@ -95,7 +95,7 @@ namespace QuotaDesk
                 timeout.CancelAfter(TimeSpan.FromMinutes(3));
                 request.Headers.Authorization=new AuthenticationHeaderValue("Bearer",key.Key);
                 request.Content=new StringContent(json,Encoding.UTF8,"application/json");
-                var r=store.Reserve(p,rate,source,step,size,max,key.Id,scriptHash);
+                var r=store.Reserve(p,rate,source,step,size,max,key.Id,scriptHash,confirmedCardRate);
                 string status="待核對", error="回覆未確認";
                 try
                 {
@@ -112,7 +112,7 @@ namespace QuotaDesk
                             throw new RelayRefused(rate.Service+" "+error,code);
                         }
                         if(flow!=null)store.Flows.Step(flow,FlowStage.Model,FlowState.Running,"平台已回應，正在接收修訂內容。");
-                        object result;string content,finish=null;
+                        object result;string content,finish=null;bool refused=false;
                         var type=response.Content.Headers.ContentType;
                         if (!streaming || (liveOutput && type!=null && type.MediaType=="application/json"))
                         {
@@ -122,7 +122,8 @@ namespace QuotaDesk
                             if (!Usage(result,r,rate)) throw new RelayRefused("平台未回傳完整用量，費用待核對。",502);
                             status="完成"; error=null;
                             var choice=RelayJson.List(result,"choices").FirstOrDefault();
-                            content=RelayJson.Str(RelayJson.Get(choice,"message"),"content");finish=RelayJson.Str(choice,"finish_reason");
+                            var message=RelayJson.Get(choice,"message");refused=RelayJson.Str(message,"refusal").Length>0;
+                            content=RelayJson.Str(message,"content");finish=RelayJson.Str(choice,"finish_reason");
                             store.Flows.Count(flow,content.Length);
                         }
                         else
@@ -155,6 +156,7 @@ namespace QuotaDesk
                                             if(summary!=null){store.Flows.ReplySummary(flow,summary);summaryChecked=true;}
                                         }
                                         if(output.Length>=SummaryPrefixLimit)summaryChecked=true;
+                                        if(RelayJson.Str(RelayJson.Get(choice,"delta"),"refusal").Length>0)refused=true;
                                         string why=RelayJson.Str(choice,"finish_reason");if(why.Length>0)finish=why;
                                     }
                                     if(stream!=null)await stream(line+"\n\n").ConfigureAwait(false);
@@ -165,7 +167,7 @@ namespace QuotaDesk
                             content=output==null?"":output.ToString();
                             if(stream!=null)await stream("data: [DONE]\n\n").ConfigureAwait(false);
                         }
-                        return new RelayAnswer { Content=content, FinishReason=finish, Payload=result, Receipt=r };
+                        return new RelayAnswer { Content=content, FinishReason=refused?"content_filter":finish, Payload=result, Receipt=r };
                     }
                 }
                 finally { store.Finish(r,status,error); }

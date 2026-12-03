@@ -22,14 +22,15 @@ namespace QuotaDesk
 
     internal sealed class CardTurn
     {
-        public string Id,Source,Target,Message,Quote,Reply,State,Flow,Note,TransferNote,Revision;
+        public string Id,Source,Target,Model,Message,Quote,Reply,State,Flow,Note,TransferNote,Revision,Discussion,Phase;
+        public bool OpensDiscussion;
         public long Time;
         public bool Edit;
         public override string ToString(){return Target+"  ·  "+(Edit?"修訂":"問答")+"  ·  "+Message;}
     }
     internal sealed class CardRequest
     {
-        public string Target,Message,Quote;
+        public string Target,Model,Message,Quote;
         public bool Edit;
         internal CardRequest Copy(){return (CardRequest)MemberwiseClone();}
     }
@@ -46,6 +47,7 @@ namespace QuotaDesk
         public CardQueue Queue;
         public List<CardTurn> Turns=new List<CardTurn>();
         public Dictionary<string,string> AutoTo=new Dictionary<string,string>();
+        public Dictionary<string,string> ModelChoices=new Dictionary<string,string>();
         public string AutoScope;
     }
     internal sealed class CardPreview
@@ -140,6 +142,7 @@ namespace QuotaDesk
         internal CardPreview Prepare(RelayProject p,TaskCardRecord state,CardRequest request,List<RelayPacketPart> sections=null)
         {
             TaskRoutes.Check(state.Owner,request.Target);
+            request=request.Copy();request.Model=CardModels.ModelId(request.Model);
             if(string.IsNullOrWhiteSpace(request.Message) || request.Message.Length>6000)throw new RelayRefused("請輸入 1 到 6,000 字的下一步。");
             if(RelayFiles.HasCredential(request.Message) || RelayFiles.HasCredential(request.Quote??""))throw new RelayRefused("內容含有疑似憑證，請先移除。");
             if(request.Edit && p.Files.Length==0)throw new RelayRefused("請先在交接畫面或「專案」選擇可修訂的檔案。");
@@ -169,12 +172,12 @@ namespace QuotaDesk
                 SourceSession=Session(state,state.Owner),Session=Session(state,request.Target)};
             if(Encoding.UTF8.GetByteCount(result.Body)>645*1024)throw new RelayRefused("本輪內容過大，請減少勾選的檔案。");
             if(request.Target==Services.DeepSeek)
-                result.Rate=p.Rates.FirstOrDefault(r=>r.Service==Services.DeepSeek && r.Valid && r.Currency==p.Currency)??RelayReviewForm.StandardRate(Services.DeepSeek,p.Currency);
+                result.Rate=CardModels.Rate(p,Services.DeepSeek,request.Model);
             string next;
             if(state.AutoScope==result.Scope && state.AutoTo.TryGetValue(request.Target,out next) && next!=request.Target &&
                 TaskRoutes.Allowed(request.Target,next) && TaskRoutes.Allowed(state.Owner,next))result.Fallback=next;
             result.FallbackSession=Session(state,result.Fallback);
-            result.Stamp=Hash(RelayJson.Encode(new {result.Source,result.SourceSession,result.Session,result.Scope,result.Instruction,result.Body,result.Fallback,result.FallbackSession,request.Target,p.PausedAt}));
+            result.Stamp=Hash(RelayJson.Encode(new {result.Source,result.SourceSession,result.Session,result.Scope,result.Instruction,result.Body,result.Fallback,result.FallbackSession,request.Target,request.Model,result.Rate,p.PausedAt}));
             return result;
         }
     }
