@@ -113,7 +113,8 @@ namespace QuotaDesk
                     File.AppendAllText(Path.Combine(folder,"codex-card-calls"),method+"\n");
                     string cwd=RelayJson.Str(param,"cwd");File.WriteAllText(Path.Combine(folder,"last-rpc-cwd"),cwd);
                     if(method=="thread/start")tid=cwd==root?ExampleThread:Guid.NewGuid().ToString();
-                    File.WriteAllText(Path.Combine(folder,"rpc-thread-"+tid),cwd);result=new {thread=new {id=tid,cwd,status=new {type="idle"}}};
+                    if(File.Exists(Path.Combine(folder,"readonly-policy")))writable=false;
+                    File.WriteAllText(Path.Combine(folder,"rpc-thread-"+tid),cwd);result=new {sandbox=new {type=writable?"workspaceWrite":"readOnly"},thread=new {id=tid,cwd,status=new {type="idle"}}};
                 }
                 else if(method=="turn/start")
                 {
