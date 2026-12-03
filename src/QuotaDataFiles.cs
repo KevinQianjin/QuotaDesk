@@ -161,7 +161,7 @@ namespace QuotaDesk
                 foreach(string f in Children(bases,false))
                 {
                     string n=Path.GetFileName(f),temp=TempOwner(f);
-                    if(hashFile.IsMatch(temp??n) && (temp??n).EndsWith(".txt",StringComparison.OrdinalIgnoreCase))
+                    if(temp=="base" || (hashFile.IsMatch(temp??n) && (temp??n).EndsWith(".txt",StringComparison.OrdinalIgnoreCase)))
                         FileRow(plan,f,temp==null?"檔案比較基準":"暫存",job,owner,temp!=null || archived);
                 }
                 if(Directory.Exists(bases) && Real(bases))plan.Directories.Add(bases);

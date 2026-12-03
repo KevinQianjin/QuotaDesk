@@ -189,7 +189,8 @@ namespace QuotaDesk
                 if(preview)return current;
                 if(HasCredential(current)) throw new IOException(rel+" 含有疑似憑證，請清理後再建立差異基準。");
                 var bytes=Encoding.UTF8.GetBytes(current);
-                LocalFiles.Write(name,s=>s.Write(bytes,0,bytes.Length));
+                // A hash plus a second GUID can exceed MAX_PATH even when the final baseline fits.
+                LocalFiles.Write(name,s=>s.Write(bytes,0,bytes.Length),tempOwner:"base");
                 return current;
             }
         }
