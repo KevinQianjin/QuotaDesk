@@ -268,22 +268,29 @@ namespace QuotaDesk
             do { Application.DoEvents(); if (ok()) { Check(true, why); return; } Thread.Sleep(10); } while (DateTime.UtcNow < stop);
             throw new Exception("timeout: " + why);
         }
-        private static void InDialog<T>(Action open, Action<T> interact) where T : Form
+        private static void InDialog<T>(Action open, Action<T> interact, [System.Runtime.CompilerServices.CallerLineNumber] int line = 0) where T : Form
         {
             Exception error = null; bool handled = false;
-            var alreadyOpen = Application.OpenForms.Cast<Form>().ToArray();
             using (var tick = new System.Windows.Forms.Timer { Interval = 50 })
             {
                 tick.Tick += (s, e) =>
                 {
-                    var dialog = Application.OpenForms.OfType<T>().FirstOrDefault(f => !alreadyOpen.Contains(f));
+                    var dialog = Application.OpenForms.OfType<T>().FirstOrDefault(f => typeof(T) != typeof(Form) || f.Modal);
                     if (dialog == null) return;
                     tick.Stop(); handled = true;
                     try { interact(dialog); }
                     catch (Exception ex) { error = ex; dialog.DialogResult = DialogResult.Cancel; }
                 };
                 tick.Start(); open();
-                if(!handled)Until(()=>handled,"prepare "+typeof(T).Name);
+                if(!handled)
+                {
+                    try { Until(()=>handled,"prepare "+typeof(T).Name+" at test line "+line); }
+                    catch (Exception ex)
+                    {
+                        var hints=Application.OpenForms.Cast<Form>().SelectMany(f=>f.Controls.Find("CardHint",true)).Where(c=>c.Visible).Select(c=>c.Text);
+                        throw new Exception(ex.Message+" · "+string.Join(" / ",hints),ex);
+                    }
+                }
             }
             if (error != null) throw error;
             Check(handled, "editor opened " + typeof(T).Name);
