@@ -63,6 +63,13 @@ namespace QuotaDesk
             sample.Manual[Services.Codex]=new ManualSnapshot{RecordedUtc=at,Rows=new List<QuotaRow>{QuotaRow.FromInput("每週","68.25","%",at.AddDays(3))}};
             sample.Manual[Services.Antigravity]=new ManualSnapshot{RecordedUtc=at,Rows=new List<QuotaRow>{QuotaRow.FromInput("Gemini","41.50","%",at.AddHours(2))}};store.Save(sample);
             var balance=new TestTransport{Reply=()=>TestTransport.Response(200,"{\"is_available\":true,\"balance_infos\":[{\"currency\":\"CNY\",\"total_balance\":\"24.80\",\"granted_balance\":\"4.80\",\"topped_up_balance\":\"20.00\"}]}")};
+            using(var display=new DisplayForm(sample.Display))
+            {
+                display.Show();Application.DoEvents();var glass=(CheckBox)display.Controls.Find("GlassAppearance",true).Single();
+                Check(glass.Checked && sample.Display.GlassEnabled,"old preferences enable the glass appearance");glass.Checked=false;Btn(display,"套用").PerformClick();
+                Check(display.Selection!=null && !display.Selection.Copy().GlassEnabled,"appearance switch saves and copies an explicit solid preference");
+                GlassMaterial.Configure(false);Check(!GlassMaterial.Enabled,"solid paint path overrides the system preference");GlassMaterial.Configure(true);
+            }
             using(var icon=LoadIcon())
             using(var dashboard=TestDashboard(store,new MemoryVault{Secret=new Connection("demo","test")},new BalanceApi(balance),icon,SetupAt(Path.Combine(folder,"cli")),
                 new MemoryVault{Secret=new Connection("demo","moon")},new TestTransport{ExpectedUrl=ChinaBalance,Reply=()=>TestTransport.Response(200,MoonshotGood)}))
@@ -80,7 +87,7 @@ namespace QuotaDesk
             var p=FlowProject(folder);string exe=ExampleCli(folder,p.Root,"card");
             File.WriteAllText(Path.Combine(Path.GetDirectoryName(exe),"card-reply"),"結論\n先安排三位使用者試用。\n\n依據\n先收集操作紀錄，可找出最費時的步驟。\n\n下一步\n建立三項驗收任務並記錄完成時間。");
             var http=new CardApiFixture();
-            using(var hub=new RelayController(Path.Combine(folder,"work"),s=>null,()=>exe,()=>null,s=>null,http,null,null,()=>exe))
+            using(var hub=new RelayController(Path.Combine(folder,"work"),s=>new Connection("fixture","solo"),()=>exe,()=>null,s=>null,http,null,null,()=>exe))
             {
                 using(var group=new GroupWorkspace(hub,null))
                 {
@@ -92,26 +99,52 @@ namespace QuotaDesk
                     group.ClientSize=normal;Application.DoEvents();
                     Check(hub.Store.Projects().Count==0 && !send.Enabled,"an empty workspace is immediately usable and creates no project until used");
                     input.Text="為新版額度面板寫一份試用計畫";mode.SelectedIndex=1;
-                    InDialog<DiscussionConfirmDialog>(send.PerformClick,d=>{
-                        Check(d.Controls.Find("DiscussionPacket",true)[0].Text.Contains(input.Text) && http.Requests.Count==0,"first workspace prompt previews before starting without choosing or importing a project");
-                        ((Button)d.Controls.Find("DiscussionStart",true)[0]).PerformClick();
-                    });
+                    Check(send.Text=="送出" && http.Requests.Count==0,"first team is ready to send directly");
+                    SaveDialogShot(group,shots,"QuotaDesk-2.22.0-welcome");send.PerformClick();
                     Until(()=>hub.Store.Projects().Count==1 && !hub.Busy(hub.Store.Projects()[0].Id) && ((ComboBox)group.Controls.Find("GroupVersions",true)[0]).Items.Count==1,"fresh standalone workspace completes a version");
                     var proj=hub.Store.Projects().Single();
                     var explain=(Button)group.Controls.Find("ExplainReply",true).Last();explain.PerformClick();
                     Check(input.Text.Contains("詳細說明") && hub.Cards.Read(proj).Turns.Count==3,"detail action only prepares an editable follow-up");
                     SaveDialogShot(group,shots,"QuotaDesk-2.22.0-workspace");
-                    InDialog<DiscussionConfirmDialog>(send.PerformClick,d=>{
+                    var preview=(Button)group.Controls.Find("GroupPreview",true)[0];
+                    InDialog<DiscussionConfirmDialog>(preview.PerformClick,d=>{
                         Check(d.Controls.Find("DiscussionPacket",true)[0].Text.Contains("上次工作") && d.Controls.Find("DiscussionPacket",true)[0].Text.Contains("引用的回覆"),"follow-up clearly previews selected answer and previous work");
                         d.Close();
                     });
+                    ((RadioButton)group.Controls.Find("GroupMode0",true)[0]).Checked=true;
+                    ((ComboBox)group.Controls.Find("SoloProvider",true)[0]).SelectedItem=Services.DeepSeek;
+                    Check(send.Text=="確認交接…","switch from team to single model requests a transfer");
+                    InDialog<DiscussionConfirmDialog>(send.PerformClick,d=>{
+                        Check(d.Text=="確認模型交接" && d.Controls.Find("DiscussionSchedule",true)[0].Text.Contains("上一輪") && http.Requests.Count==0,"transfer preview identifies both recipients without dispatch");
+                        SaveDialogShot(d,shots,"QuotaDesk-2.22.0-switch");
+                        ((Button)d.Controls.Find("DiscussionBack",true)[0]).PerformClick();
+                    });
+                    Check(http.Requests.Count==0 && hub.Cards.Read(proj).Turns.Count==3 && input.Text.Contains("詳細說明"),"cancel preserves composer and old owner");
+                    mode.SelectedIndex=0;
+                    InDialog<DiscussionConfirmDialog>(send.PerformClick,d=>((Button)d.Controls.Find("DiscussionStart",true)[0]).PerformClick());
+                    Until(()=>!hub.Busy(proj.Id) && hub.Cards.Read(proj).Turns.Count==4 && send.Text=="付費送出","approved switch finishes one single-model call");
+                    input.Text="請接著列出完成條件。";send.PerformClick();
+                    Until(()=>http.Requests.Count==2 && !hub.Busy(proj.Id) && hub.Cards.Read(proj).Turns.Count==5,"same single model continues directly without a handoff dialog");
+                    Check(http.Packets.Last().Contains("上次工作") && hub.Cards.Read(proj).Turns.Last().Solo,"solo and group stay in the same work history");
+                    var current=new DiscussionSeat{Service=Services.DeepSeek,Model="deepseek-flash",Effort="low"};
+                    var same=hub.PreviewDiscussion(proj.Id,"延伸這個任務",new[]{current},1,false,null,null,null,true,false,null,true);
+                    Check(!same.Switching && same.Calls==1 && same.PaidCalls==1,"changing only reasoning or selecting the effective default model does not create a handoff");
+                    current.Model="deepseek-v4-pro";
+                    var changed=hub.PreviewDiscussion(proj.Id,"改用另一型號",new[]{current},1,false,null,null,null,true,false,null,true);
+                    Check(changed.Switching && changed.Route.Contains("deepseek-v4-pro") && changed.PreviousRoute.Contains("deepseek-flash"),"a different concrete model at the same provider requires a reviewed transfer");
+                    Reject(()=>hub.RunWorkspace(changed,false).GetAwaiter().GetResult(),"unconfirmed recipient switch makes no call");
+                    Check(http.Requests.Count==2,"refused switch leaves the ledger and calls unchanged");
+                    input.Text="請詳細說明第二項。";SaveDialogShot(group,shots,"QuotaDesk-2.22.0-solo");
+                    bool previousDark=Ui.Dark;Ui.UseTheme("dark");group.RefreshAppearance(!previousDark);Application.DoEvents();
+                    try{SaveDialogShot(group,shots,"QuotaDesk-2.22.0-workspace-dark");}
+                    finally{Ui.UseTheme(previousDark?"dark":"light");group.RefreshAppearance(!previousDark);}
                     group.Close();
                 }
                 using(var reopened=new GroupWorkspace(hub,null))
                 {
                     reopened.Show();Application.DoEvents();
                     Check(((ComboBox)reopened.Controls.Find("GroupProjects",true)[0]).SelectedItem is RelayProject &&
-                        ((ComboBox)reopened.Controls.Find("GroupVersions",true)[0]).Items.Count==1 && reopened.Controls.Find("GroupInput",true)[0].Text.Contains("詳細說明"),"reopening restores chosen job, result and unsubmitted text");
+                        ((RadioButton)reopened.Controls.Find("GroupMode0",true)[0]).Checked && ((ComboBox)reopened.Controls.Find("GroupVersions",true)[0]).Items.Count==1 && reopened.Controls.Find("GroupInput",true)[0].Text.Contains("詳細說明"),"reopening restores chosen job, result and unsubmitted text");
                 }
             }
         }

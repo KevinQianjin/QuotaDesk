@@ -90,6 +90,8 @@ namespace QuotaDesk
 
         protected override void OnTextChanged(EventArgs e) { base.OnTextChanged(e); FitText(); }
 
+        protected override void OnPaintBackground(PaintEventArgs e)
+        {if(!GlassMaterial.Slice(e.Graphics,this))base.OnPaintBackground(e);}
         protected override void OnPaint(PaintEventArgs e)
         {
             if (Width < 3 || Height < 2 || Text.Length == 0) return;

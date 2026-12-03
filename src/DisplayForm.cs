@@ -124,7 +124,9 @@ namespace QuotaDesk
             look.Controls.Add(sample, 0, 2); look.SetColumnSpan(sample, 3);
             var motion = new SettingsSwitch { Name = "Motion", Text = "額度變動動畫", Checked = current.MotionEnabled };
             motion.CheckedChanged += (s,e) => sample.Audition(motion.Checked);
-            look.Controls.Add(motion, 0, 3); look.SetColumnSpan(motion, 3);
+            look.Controls.Add(motion,0,3);
+            var glass=new SettingsSwitch{Name="GlassAppearance",Text="霧面玻璃外觀",Checked=current.GlassEnabled,Dock=DockStyle.Fill,Margin=Padding.Empty};
+            look.Controls.Add(glass,1,3);look.SetColumnSpan(glass,2);
             var thresholdTitle = Ui.Label("額度門檻", Ui.Title, Ui.Ink);
             limits.Controls.Add(thresholdTitle, 0, 0); limits.SetColumnSpan(thresholdTitle, 3);
             var hint = Ui.Label("填 0 可關閉該門檻。小劇場依可用餘額判斷金額。", Ui.Small, Ui.Muted);
@@ -147,7 +149,7 @@ namespace QuotaDesk
                 next.LowPercent = (int)percent.Item1.Value; next.LowCny = cny.Item1.Value; next.LowUsd = dollars.Item1.Value;
                 next.HighPercent = (int)percent.Item2.Value; next.HighCny = cny.Item2.Value; next.HighUsd = dollars.Item2.Value;
                 next.Theme = theme.SelectedIndex == 2 ? "dark" : theme.SelectedIndex == 1 ? "light" : null;
-                next.Motion = motion.Checked;
+                next.Motion = motion.Checked;next.Glass=glass.Checked;
                 next.Typeface = ((InterfaceTypeface)fonts.SelectedItem).Key;
                 placement.ReadInto(next);
                 theatre.ReadInto(next);

@@ -16,13 +16,13 @@ namespace QuotaDesk
         { return ColorPair(light, dark, Dark); }
         internal static Color ColorPair(int light, int dark, bool darkMode)
         { return Color.FromArgb(unchecked((int)0xff000000) | (darkMode ? dark : light)); }
-        public static Color Page { get { return ColorPair(0xEDF1F5, 0x111724); } }
-        public static Color Card { get { return ColorPair(0xFFFFFF, 0x1C2535); } }
-        public static Color Pine { get { return ColorPair(0x334465, 0xCBD8FA); } }
-        public static Color Ink { get { return ColorPair(0x19263D, 0xF1F4FC); } }
-        public static Color Muted { get { return ColorPair(0x526579, 0xB0BED1); } }
-        public static Color Line { get { return ColorPair(0xD6DFE7, 0x38475D); } }
-        public static Color Pale { get { return ColorPair(0xF0F4F8, 0x293548); } }
+        public static Color Page { get { return ColorPair(0xF5F5F7, 0x151619); } }
+        public static Color Card { get { return ColorPair(0xFFFFFF, 0x222327); } }
+        public static Color Pine { get { return ColorPair(0x125BC6, 0xB5D4FF); } }
+        public static Color Ink { get { return ColorPair(0x202127, 0xF5F5F7); } }
+        public static Color Muted { get { return ColorPair(0x595D68, 0xBBC0CC); } }
+        public static Color Line { get { return ColorPair(0xDCDDE2, 0x404248); } }
+        public static Color Pale { get { return ColorPair(0xF1F2F5, 0x2D2F34); } }
         public static Color Error { get { return ColorPair(0xA83D37, 0xFFA39B); } }
         public static Color Warning { get { return ColorPair(0x9A4C06, 0xFFBE71); } }
         public static Color HeaderFill { get { return ColorPair(0x25344E, 0x26344E); } }
@@ -204,7 +204,7 @@ namespace QuotaDesk
         internal static void StyleMenu(ContextMenuStrip menu, bool darkMode)
         {
             menu.Font = Body;
-            menu.BackColor = ColorPair(0xFFFFFF, 0x1C2535, darkMode); menu.ForeColor = ColorPair(0x19263D, 0xF1F4FC, darkMode);
+            menu.BackColor = ColorPair(0xFFFFFF, 0x222327, darkMode); menu.ForeColor = ColorPair(0x202127, 0xF5F5F7, darkMode);
             menu.Renderer = new ToolStripProfessionalRenderer(new MenuColors(darkMode));
         }
 
@@ -213,8 +213,8 @@ namespace QuotaDesk
             private readonly Color background, selected, border;
             public MenuColors(bool darkMode)
             {
-                background = ColorPair(0xFFFFFF, 0x1C2535, darkMode); selected = ColorPair(0xF0F4F8, 0x293548, darkMode);
-                border = ColorPair(0xD6DFE7, 0x38475D, darkMode);
+                background = ColorPair(0xFFFFFF, 0x222327, darkMode); selected = ColorPair(0xF1F2F5, 0x2D2F34, darkMode);
+                border = ColorPair(0xDCDDE2, 0x404248, darkMode);
             }
             public override Color ToolStripDropDownBackground { get { return background; } }
             public override Color ImageMarginGradientBegin { get { return background; } }
@@ -276,6 +276,7 @@ namespace QuotaDesk
         private bool hover;
         private ButtonTone tone;
         internal bool Pill { get; set; }
+        internal void RefreshTone(){SetColors(tone);}
         internal void SetColors(ButtonTone value)
         {
             tone = value;
@@ -303,7 +304,7 @@ namespace QuotaDesk
         {
             if (Width < 3 || Height < 3) return;
             var g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
-            g.Clear(Ui.BackgroundOf(this));
+            if(!GlassMaterial.Slice(g,this))g.Clear(Ui.BackgroundOf(this));
             using (var path = Ui.Rounded(new RectangleF(1, 1, Width - 2, Height - 2), Pill ? (Height - 2) / 2f : Math.Min(14, Height / 2.7f)))
             using (var fill = new SolidBrush(Enabled ? (hover ? FlatAppearance.MouseOverBackColor : BackColor) : Ui.Pale))
             using (var pen = new Pen(FlatAppearance.BorderColor.IsEmpty ? Ui.Line : FlatAppearance.BorderColor))
@@ -319,15 +320,17 @@ namespace QuotaDesk
     internal class Surface : Panel
     {
         public bool Header;
+        internal bool Frosted;
         internal int CornerRadius = 18;
         public Surface() { BackColor = Ui.Card; DoubleBuffered = true; Dock = DockStyle.Fill; Margin = Padding.Empty; }
         protected override void OnPaintBackground(PaintEventArgs e)
         {
-            e.Graphics.Clear(Ui.BackgroundOf(this));
+            if(!GlassMaterial.Slice(e.Graphics,this))e.Graphics.Clear(Ui.BackgroundOf(this));
             if (ClientSize.Width < 5 || ClientSize.Height < 5) return;
             e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
             var rect = new RectangleF(0.8f, 0.8f, Width - 1.6f, Height - 3.0f);
             float radius = Math.Min(CornerRadius * 1.4f, CornerRadius * e.Graphics.DpiX / 96f);
+            if(Frosted && GlassMaterial.Background(e.Graphics,this)){GlassMaterial.Sheet(e.Graphics,rect,radius);return;}
             using (var shadow = Ui.Rounded(new RectangleF(rect.X, rect.Y + 1.5f, rect.Width, rect.Height), radius))
             using (var shade = new SolidBrush(Ui.ColorPair(0xDDE4EA, 0x0D111A))) e.Graphics.FillPath(shade, shadow);
             using (var path = Ui.Rounded(rect, radius))

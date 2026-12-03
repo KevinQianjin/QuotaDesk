@@ -235,7 +235,7 @@ namespace QuotaDesk
                         throw new RelayRefused("此腳本識別碼已停用。",403);
                 }
                 var activeRate = p.Rates.FirstOrDefault(a=>a.Service==rate.Service && a.Model==rate.Model);
-                if(activeRate==null && confirmedCardRate && scriptHash==null && source=="QuotaDesk" && (step=="任務卡" || step=="模型討論") && rate.Service==Services.DeepSeek)
+                if(activeRate==null && confirmedCardRate && scriptHash==null && source=="QuotaDesk" && (step=="任務卡" || step=="模型討論" || step=="單模型工作" || step=="多模型工作") && rate.Service==Services.DeepSeek)
                     activeRate=CardModels.Rate(p,rate.Service,rate.Model);
                 if (activeRate==null || RelayJson.Encode(activeRate)!=RelayJson.Encode(rate) || !rate.Valid || p.Currency!=rate.Currency)
                     throw new RelayRefused("請確認此模型的幣別與費率。");

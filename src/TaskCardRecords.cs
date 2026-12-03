@@ -23,7 +23,8 @@ namespace QuotaDesk
     internal sealed class CardTurn
     {
         public string Id,Source,Target,Model,Message,Quote,Reply,State,Flow,Note,TransferNote,Revision,Discussion,Phase,ContinueTo,ContinueModel,Effort,ContinueEffort;
-        public bool OpensDiscussion,Artifact,GroupFinal;
+        public bool OpensDiscussion,Artifact,GroupFinal,Solo;
+        public string WorkRoute;
         public string ReplyHash;
         public int ReplyBytes;
         public long Time;

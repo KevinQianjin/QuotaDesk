@@ -31,7 +31,14 @@ namespace QuotaDesk
         private string transcript = "";
         private int contentHeight;
         private float scale = 1;
-        private bool layingOut;
+        private bool layingOut,onPaper;
+        internal void OnPaper(){onPaper=true;BackColor=viewport.BackColor=Ui.Card;}
+        internal void RefreshAppearance()
+        {
+            BackColor=viewport.BackColor=onPaper?Ui.Card:Ui.Page;
+            Ui.StyleMenu(copyMenu);Ui.StyleMenu(replyMenu);
+            ClearRows();PlaceRows();
+        }
         internal string Transcript { get { return transcript; } }
         internal bool HasDraftLink { get { return entries.Any(e => e.Revision != null); } }
 
@@ -93,7 +100,7 @@ namespace QuotaDesk
                 string time = local.ToString("HH:mm");
                 string key=turn.Id??("local-"+turn.Time+"-"+next.Count);
                 if (turn.Discussion == null || turn.OpensDiscussion)
-                    next.Add(new Entry { Key="u-"+key,User = true, Author = "你", Time = time, Body = (turn.OpensDiscussion ? "模型討論\n" : "") + (turn.Message ?? "") });
+                    next.Add(new Entry { Key="u-"+key,User = true, Author = "你", Time = time, Body = (turn.OpensDiscussion && !turn.Solo ? "多模型工作\n" : "") + (turn.Message ?? "") });
                 string state = turn.State == "處理中" && !busy ? "上次交接中斷，請核對" : turn.State;
                 var parts = new List<string>();
                 if (!string.IsNullOrWhiteSpace(turn.Reply)) parts.Add(turn.Reply);
@@ -104,7 +111,7 @@ namespace QuotaDesk
                 string status = state == "已完成" ? time : time + "  ·  " + state;
                 if (parts.Count == 0) parts.Add(state == "處理中" ? "正在準備回覆…" : state ?? "");
                 if(!string.IsNullOrWhiteSpace(turn.Model) || turn.Discussion!=null)status+="  ·  "+CardModels.Label(turn.Model);
-                status+=turn.Effort==null && turn.Discussion!=null?" · 推理預設":CardModels.EffortLabel(turn.Effort);
+                status+=turn.Effort==null && turn.Discussion!=null && turn.Model!=null?" · 推理預設":CardModels.EffortLabel(turn.Effort);
                 if(turn.Discussion!=null && !string.IsNullOrEmpty(turn.Phase))status+="  ·  "+turn.Phase;
                 next.Add(new Entry { Key=key,Summary=turn.GroupFinal || turn.Phase=="討論總結",DetailId=detailReply!=null && state=="已完成" && !string.IsNullOrWhiteSpace(turn.Reply)?turn.Id:null,Error = state == "需處理", DiscussId=turn.Discussion==null && turn.State=="已完成" && !string.IsNullOrWhiteSpace(turn.Reply)?turn.Id:null,
                     FollowId = followDiscussion!=null && (turn.GroupFinal || turn.Phase=="討論總結") && turn.State=="已完成" ? turn.Id : null,
@@ -282,7 +289,7 @@ namespace QuotaDesk
         private Control MessageRow(Entry entry)
         {
             var row = new Surface { Dock = DockStyle.None, CornerRadius = 17, Name = entry.User ? "UserBubble" : "ReplyBubble",
-                BackColor = entry.User ? Ui.ColorPair(0xE3EBF6, 0x2B3A54) : Ui.Card };
+                BackColor = entry.User ? Ui.ColorPair(0xE4EEFF, 0x263A58) : onPaper?Ui.Pale:Ui.Card };
             var author = Ui.Label(entry.Author, Ui.Bold, Ui.Ink); author.Name = "Author"; author.Dock = DockStyle.None;
             var time = Ui.Label(entry.Time ?? "", Ui.Small, Ui.Muted); time.Name = "Time"; time.Dock = DockStyle.None;
             if (!entry.Continuation && !entry.User && !entry.Empty) row.Controls.Add(new PictureBox { Name = "Brand", Image = QuotaRing.Mark(entry.Author), SizeMode = PictureBoxSizeMode.Zoom });

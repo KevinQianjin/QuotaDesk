@@ -23,7 +23,7 @@ namespace QuotaDesk
         private readonly Dictionary<string, ServiceCard> cards;
         private readonly List<Band> bands = new List<Band>();
         private readonly Panel hidden = new Panel { Visible = false };
-        private readonly Surface masthead = new Surface { Dock = DockStyle.None, CornerRadius = 23, BackColor = Ui.Card };
+        private readonly Surface masthead = new Surface { Frosted=true, Dock = DockStyle.None, CornerRadius = 23, BackColor = Ui.Card };
         private readonly OverviewLabel title = new OverviewLabel("額度總覽", TextRole.Large, Ui.Ink), footer;
         private readonly OverviewLabel summary = new OverviewLabel("", TextRole.Small, Ui.Muted) { Name = "OverviewSummary" };
         private readonly OverviewLabel empty = new OverviewLabel("目前沒有顯示卡片。可在「顯示設定」選擇服務。", TextRole.Body, Ui.Muted, true, true);
@@ -50,7 +50,7 @@ namespace QuotaDesk
             Dock = DockStyle.Fill; DoubleBuffered = true; BackColor = Ui.Page;
             foreach (var button in new[] { refresh, settings }) { button.AutoSize = false; button.Margin = button.Padding = Padding.Empty; }
             icon = new PictureBox { Image = appIcon.ToBitmap(), SizeMode = PictureBoxSizeMode.Zoom, TabStop = false, BackColor = Ui.Card };
-            title.BackColor = summary.BackColor = Ui.Card;
+            icon.BackColor=title.BackColor=summary.BackColor=Color.Transparent;
             ((SoftButton)refresh).SetColors(ButtonTone.Primary); ((SoftButton)settings).SetColors(ButtonTone.Quiet);
             theatreTimer.Tick += (s,e) => AdvanceTheatre();
             masthead.Controls.AddRange(new Control[] { icon, title, summary, settings, refresh });
@@ -61,6 +61,8 @@ namespace QuotaDesk
             ready = true;
         }
 
+        protected override void OnPaintBackground(PaintEventArgs e)
+        {if(!GlassMaterial.Background(e.Graphics,this))base.OnPaintBackground(e);}
         private Surface SurfaceFor(ServiceCard card)
         {
             var surface = new Surface { Dock = DockStyle.None, CornerRadius = 23 };
@@ -260,7 +262,7 @@ namespace QuotaDesk
 
         internal void ApplyAppearance()
         {
-            BackColor = Ui.Page; masthead.BackColor = icon.BackColor = title.BackColor = summary.BackColor = Ui.Card;
+            BackColor = Ui.Page; masthead.BackColor=Ui.Card;icon.BackColor=title.BackColor=summary.BackColor=Color.Transparent;
             title.ForeColor = Ui.Ink; summary.ForeColor = empty.ForeColor = Ui.Muted;
             ((SoftButton)refresh).SetColors(ButtonTone.Primary); ((SoftButton)settings).SetColors(ButtonTone.Quiet);
             foreach (var card in cards.Values) card.ApplyAppearance();
@@ -286,7 +288,7 @@ namespace QuotaDesk
                 int margin = (int)Math.Ceiling(18 * s), gap = (int)Math.Ceiling(12 * s);
                 int px = (int)Math.Ceiling(14 * s), py = (int)Math.Ceiling(7 * s);
                 int upper = (int)Math.Ceiling(10 * s), mastHeight = (int)Math.Ceiling(62 * s);
-                int head = upper + mastHeight + gap, foot = (int)Math.Ceiling(30 * s);
+                int head=upper+mastHeight+gap,foot=(int)Math.Ceiling((studioButton!=null && h>=520*s?43:30)*s);
                 int logo = (int)Math.Ceiling(34 * s), bw = (int)Math.Ceiling(101 * s), bh = (int)Math.Ceiling(33 * s);
                 int width = w - 2 * margin;
                 masthead.SetBounds(margin, upper, width, mastHeight);
@@ -301,9 +303,10 @@ namespace QuotaDesk
                 int edge=w-margin;
                 foreach(var button in new[]{workButton,studioButton}.Where(b=>b!=null))
                 {
-                    button.Font=fonts.At(Ui.Bold,13*s);
+                    button.Font=fonts.At(Ui.Bold,14*s);
                     int size=TextRenderer.MeasureText(button.Text,button.Font).Width+2*px;
-                    edge-=size;button.SetBounds(edge,h-foot,size,foot-1);edge-=gap;
+                    int navHeight=Math.Min(foot-1,(int)Math.Ceiling(34*s));
+                    edge-=size;button.SetBounds(edge,h-foot+(foot-navHeight)/2,size,navHeight);edge-=gap;
                 }
                 footer.Place(fonts,new Rectangle(margin,h-foot,Math.Max(1,edge-margin),foot),12*s);
                 if (count == 0) { empty.Place(fonts, new Rectangle(margin, head, width, Math.Max(1,h-head-foot)), 16 * s); return; }

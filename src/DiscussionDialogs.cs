@@ -90,15 +90,25 @@ namespace QuotaDesk
 
     internal sealed class DiscussionConfirmDialog : Form
     {
-        internal DiscussionConfirmDialog(DiscussionPlan plan,RelayStore store)
+        internal DiscussionConfirmDialog(DiscussionPlan plan,RelayStore store,bool inspectOnly=false)
         {
-            var grid=QuotaToolUi.Layout(this,"開始模型討論",new Size(680,492),47,-1,46);
-            grid.Controls.Add(Ui.Label("開始前，核對這場討論",Ui.Heading,Ui.Ink),0,0);
-            var tabs=new TabControl{Dock=DockStyle.Fill};var schedule=new TabPage("發言與預算");var packet=new TabPage("共享原文");
-            tabs.TabPages.AddRange(new[]{schedule,packet});grid.Controls.Add(tabs,0,1);
-            var lines=new List<string>{plan.Topic,"",plan.Produce?"撰寫、審閱與定稿順序":"每輪發言順序"};
+            bool transfer=plan.Switching && !inspectOnly;
+            var title=inspectOnly?"本輪會送出的內容":transfer?"確認模型交接":"開始模型討論";
+            var grid=QuotaToolUi.Layout(this,title,new Size(704,502),54,-1,50);
+            grid.Controls.Add(Ui.Label(title,Ui.Heading,Ui.Ink),0,0);
+            var content=Ui.Table(1,2);Ui.Col(content,-1);Ui.Row(content,45);Ui.Row(content,-1);
+            var strip=Ui.Table(2,1);Ui.Col(strip,238);Ui.Col(strip,-1);Ui.Row(strip,-1);
+            var sections=new SegmentedBar("TransferPages",transfer?"交接摘要":"模型與預算","共享原文");strip.Controls.Add(sections,0,0);content.Controls.Add(strip,0,0);
+            var stack=new Panel{Dock=DockStyle.Fill,Padding=new Padding(0,8,0,4)};
+            var schedule=new Panel{Dock=DockStyle.Fill};var packet=new Panel{Dock=DockStyle.Fill};
+            stack.Controls.Add(packet);stack.Controls.Add(schedule);packet.Visible=false;
+            sections.Changed+=()=>{bool raw=sections.SelectedIndex==1;packet.Visible=raw;schedule.Visible=!raw;if(raw)packet.BringToFront();else schedule.BringToFront();};
+            content.Controls.Add(stack,0,1);grid.Controls.Add(content,0,1);
+            var lines=new List<string>();
+            if(plan.Switching){lines.Add("上一輪");lines.Add(plan.PreviousRoute);lines.Add("");lines.Add("這一輪");lines.Add(plan.Route);lines.Add("");}
+            lines.AddRange(new[]{plan.Topic,"",plan.Single?"本輪模型":plan.Produce?"撰寫、審閱與定稿順序":"每輪發言順序"});
             lines.AddRange(plan.Seats.Select((seat,i)=>(i+1)+".  "+seat.Label+(plan.Produce?(i==0?"  ·  撰寫":"  ·  審閱"):"")));
-            lines.Add("");lines.Add(plan.Rounds+" 輪討論，加上 "+plan.Summarizer.Label+" 的總結，最多 "+plan.Calls+" 次呼叫。");
+            lines.Add("");lines.Add(plan.Single?"本輪 1 次呼叫。":plan.Rounds+" 輪討論，加上 "+plan.Summarizer.Label+" 的總結，最多 "+plan.Calls+" 次呼叫。");
             if(plan.PaidCalls>0)
             {
                 decimal held=RelayStore.Held(store.Entries(plan.Project.Job).Where(r=>r.Currency==plan.Project.Currency));
@@ -108,15 +118,16 @@ namespace QuotaDesk
             }
             if(plan.Summarizer.Rate==null || plan.Seats.Any(s=>s.Rate==null))lines.Add("CLI 由你的本機帳戶處理及計費。CLI 用量另計。");
             lines.Add(plan.InWorkspace?"結果會儲存在這項工作，可從同一處繼續。":"結束後可帶著總結回到 "+plan.ReturnTo.Label+" 繼續這項任務。");
-            if(plan.Produce)lines.Add(plan.FileDraft?"最後一位將提交檔案草稿。套用前可核對每個差異。":"最終成稿會加入本機「成果版本」。");
+            if(plan.Produce)lines.Add(plan.FileDraft?"最後一位將提交檔案草稿。套用前可核對每個差異。":"最終成稿可從工作區的「成果」查看。");
             lines.Add("");lines.Add("開始後，所選平台會處理以下資料。請只加入你有權轉交的內容。");
-            lines.Add(plan.InWorkspace?"每位參與者都會收到「共享原文」中的本輪要求、所選引用及隨附的工作紀錄。":plan.Share?"每位參與者都會收到「共享原文」中的任務內容。":(plan.Excerpt.Length>0?"每位參與者都會收到議題與你選取的回覆。":"每位參與者都會收到這個議題。"));
-            lines.Add("之後的發言者還會收到前面每則發言的前 "+plan.ExcerptLimit.ToString("N0")+" 字。你可以在任務卡隨時停止討論。");
+            lines.Add(plan.InWorkspace?"「共享原文」列出本輪要求、引用及隨附的工作紀錄。":plan.Share?"每位參與者都會收到「共享原文」中的任務內容。":(plan.Excerpt.Length>0?"每位參與者都會收到議題與你選取的回覆。":"每位參與者都會收到這個議題。"));
+            if(!plan.Single)lines.Add("之後的發言者還會收到前面每則發言的前 "+plan.ExcerptLimit.ToString("N0")+" 字。你可以在任務卡隨時停止討論。");
             schedule.Controls.Add(Reader("DiscussionSchedule",string.Join("\n",lines)));
             packet.Controls.Add(Reader("DiscussionPacket",plan.Body));
             var actions=Ui.Table(3,1);Ui.Col(actions,-1);Ui.Col(actions,104);Ui.Col(actions,133);Ui.Row(actions,-1);
             var back=DiscussionSetupDialog.DiscussionButton("返回修改","DiscussionBack",false);back.DialogResult=DialogResult.Retry;
-            var start=DiscussionSetupDialog.DiscussionButton(plan.Produce?"開始協作":"開始討論","DiscussionStart",true);start.DialogResult=DialogResult.OK;
+            var start=DiscussionSetupDialog.DiscussionButton(inspectOnly?"返回工作區":transfer?(plan.PaidCalls>0?"確認付費交接":"確認交接並送出"):plan.Produce?"開始協作":"開始討論","DiscussionStart",true);start.DialogResult=inspectOnly?DialogResult.Cancel:DialogResult.OK;
+            back.Visible=!inspectOnly;if(transfer){back.Text="取消";back.DialogResult=DialogResult.Cancel;CancelButton=back;}
             actions.Controls.Add(back,1,0);actions.Controls.Add(start,2,0);grid.Controls.Add(actions,0,2);
         }
         private static Control Reader(string name,string text)

@@ -12,13 +12,16 @@ namespace QuotaDesk
     {
         private readonly RelayController hub;
         private readonly Func<string,IWin32Window,Task> connect;
-        private readonly ComboBox projects=Pick("GroupProjects","工作"),purpose=Pick("GroupPurpose","本輪用途"),versions=Pick("GroupVersions","成果版本");
-        private readonly Label status=Ui.Label("",Ui.Small,Ui.Muted), team=Ui.Label("",Ui.Small,Ui.Muted);
+        private readonly ComboBox projects=Pick("GroupProjects","工作"),provider=Pick("SoloProvider","單模型工具"),purpose=Pick("GroupPurpose","本輪用途"),versions=Pick("GroupVersions","成果版本");
+        private readonly Label status=Ui.Label("",Ui.Small,Ui.Muted);
         private readonly TextBox input=new TextBox{Name="GroupInput",AccessibleName="這次想完成什麼",Multiline=true,MaxLength=6000,Dock=DockStyle.Fill,BorderStyle=BorderStyle.None};
         private readonly RichTextBox output=new RichTextBox{Name="GroupOutput",ReadOnly=true,DetectUrls=false,Dock=DockStyle.Fill,BorderStyle=BorderStyle.None};
         private readonly CardConversation history;
-        private readonly Button send,files,configure,export,compare,dropQuote;
-        private readonly TabControl pages=new TabControl{Dock=DockStyle.Fill,Name="GroupPages"};
+        private readonly Button send,files,configure,export,compare,dropQuote,preview;
+        private readonly SegmentedBar mode=new SegmentedBar("GroupMode","單模型","多模型"),pages=new SegmentedBar("GroupPages","對話","成果");
+        private Action arrangeWelcome;
+        private readonly Panel welcome=new Panel{Dock=DockStyle.Fill,BackColor=Ui.Card};
+        private readonly Label participants=Ui.Label("",Ui.Small,Ui.Muted);
         private readonly Timer clock=new Timer{Interval=550};
         private readonly Dictionary<string,string> drafts=new Dictionary<string,string>();
         private GroupSettings settings=Defaults();
@@ -37,65 +40,154 @@ namespace QuotaDesk
             var row=Ui.Table(widths.Length,1);Ui.Row(row,-1);foreach(int w in widths)Ui.Col(row,w);return row;
         }
         private static GroupSettings Defaults()
-        {return new GroupSettings{Seats=new[]{new DiscussionSeat{Service=Services.Codex},new DiscussionSeat{Service=Services.Antigravity}},Rounds=1};}
+        {return new GroupSettings{Solo=new DiscussionSeat{Service=Services.Codex},Seats=new[]{new DiscussionSeat{Service=Services.Codex},new DiscussionSeat{Service=Services.Antigravity}},Rounds=1};}
 
         internal GroupWorkspace(RelayController controller,Func<string,IWin32Window,Task> manage,Action<string,string> handoff=null)
         {
             hub=controller;connect=manage;
-            var grid=QuotaToolUi.Layout(this,"多模型工作區",new Size(850,650),54,46,-1,26,57,47);
-            MinimumSize=new Size(450,350);FormBorderStyle=FormBorderStyle.Sizable;
-            var head=Row(-1,-1,90);head.Controls.Add(Ui.Label("多模型工作區",Ui.Heading,Ui.Ink),0,0);
-            head.Controls.Add(projects,1,0);var create=ActionButton("GroupNew","新工作",false,()=>Choose(null));head.Controls.Add(create,2,0);grid.Controls.Add(head,0,0);
-            var tools=Row(147,-1,110,92);
-            purpose.Items.AddRange(new object[]{"討論問題","一起做出成果"});purpose.SelectedIndex=0;tools.Controls.Add(purpose,0,0);
-            team.Name="GroupTeam";tools.Controls.Add(team,1,0);
+            var grid=QuotaToolUi.Layout(this,"多模型工作區",new Size(940,704),62,56,-1,29,112);
+            grid.Padding=new Padding(25,15,25,19);
+            MinimumSize=new Size(450,415);FormBorderStyle=FormBorderStyle.Sizable;
+            var head=Row(-1,-1,97);
+            head.Controls.Add(Ui.Label("模型工作區",Ui.Heading,Ui.Ink),0,0);
+            head.Controls.Add(projects,1,0);var create=ActionButton("GroupNew","新增工作",false,()=>Choose(null));head.Controls.Add(create,2,0);grid.Controls.Add(head,0,0);
+            var tools=Row(210,-1,122,132);tools.Padding=new Padding(0,4,0,8);
+            tools.Controls.Add(mode,0,0);mode.SelectedIndex=1;
+            var selection=new Panel{Dock=DockStyle.Fill,Margin=new Padding(12,0,6,0)};
+            provider.Items.AddRange(TaskRoutes.ServicesList.Cast<object>().ToArray());provider.SelectedIndex=0;
+            provider.Dock=DockStyle.None;provider.Anchor=AnchorStyles.Left|AnchorStyles.Right;provider.Visible=false;
+            selection.Controls.Add(participants);selection.Controls.Add(provider);
+            selection.SizeChanged+=(s,e)=>provider.SetBounds(0,(selection.Height-provider.PreferredHeight)/2,Math.Max(1,selection.Width),provider.PreferredHeight);
+            tools.Controls.Add(selection,1,0);
             configure=ActionButton("GroupConfigure","參與模型",false,Configure);tools.Controls.Add(configure,2,0);
-            files=ActionButton("GroupFiles","工作檔案",false,()=>Guard(ChooseFiles));tools.Controls.Add(files,3,0);grid.Controls.Add(tools,0,1);
-            var chat=new TabPage("工作對話"){Padding=new Padding(3),BackColor=Ui.Page};
-            var artifacts=new TabPage("成果版本"){Padding=new Padding(8),BackColor=Ui.Page};
-            pages.TabPages.AddRange(new[]{chat,artifacts});grid.Controls.Add(pages,0,2);
+            tools.Controls.Add(pages,3,0);grid.Controls.Add(tools,0,1);
+            var canvas=new Surface{Name="WorkspaceCanvas",CornerRadius=24,Padding=new Padding(9)};
+            grid.Controls.Add(canvas,0,2);
+            var chat=new Panel{Dock=DockStyle.Fill,BackColor=Ui.Card};
+            var results=Ui.Table(1,2);Ui.Col(results,-1);Ui.Row(results,50);Ui.Row(results,-1);results.Padding=new Padding(10);
+            canvas.Controls.Add(results);canvas.Controls.Add(chat);
             Action<string> follow=handoff==null?null:(Action<string>)(turn=>Guard(()=>handoff(projectId,turn)));
-            history=new CardConversation(id=>Guard(()=>Inspect(id)),follow,null,Explain);chat.Controls.Add(history);
-            var results=Ui.Table(1,2);Ui.Col(results,-1);Ui.Row(results,44);Ui.Row(results,-1);artifacts.Controls.Add(results);
+            history=new CardConversation(id=>Guard(()=>Inspect(id)),follow,null,Explain);history.OnPaper();chat.Controls.Add(history);
+            BuildWelcome();chat.Controls.Add(welcome);
             var actions=Row(-1,105,110);actions.Controls.Add(versions,0,0);
             compare=ActionButton("GroupCompare","查看差異",false,()=>Guard(()=>Inspect(SelectedVersion==null?null:SelectedVersion.Revision)));actions.Controls.Add(compare,1,0);
             export=ActionButton("GroupExport","另存文字…",false,()=>Guard(Export));actions.Controls.Add(export,2,0);results.Controls.Add(actions,0,0);
-            var paper=new Surface{CornerRadius=16,Padding=new Padding(15)};output.BackColor=Ui.Card;output.ForeColor=Ui.Ink;output.Font=Ui.Body;paper.Controls.Add(output);results.Controls.Add(paper,0,1);
-            versions.SelectedIndexChanged+=(s,e)=>ShowVersion();status.Name="GroupStatus";grid.Controls.Add(status,0,3);
-            var well=new Surface{CornerRadius=16,Padding=new Padding(12,7,12,7)};input.Font=Ui.Body;input.ForeColor=Ui.Ink;input.BackColor=Ui.Card;well.Controls.Add(input);grid.Controls.Add(well,0,4);
-            var footer=Row(-1,105,155);var prompt=Ui.Label("Ctrl + Enter  預覽",Ui.Small,Ui.Muted);prompt.Name="GroupPrompt";footer.Controls.Add(prompt,0,0);
-            dropQuote=ActionButton("GroupDropQuote","移除引用",false,()=>{quote=quoteId=null;RefreshWork(true);});dropQuote.Visible=false;footer.Controls.Add(dropQuote,1,0);
-            send=ActionButton("GroupStart","預覽並開始",true,Start);footer.Controls.Add(send,2,0);grid.Controls.Add(footer,0,5);
+            var paper=new Panel{Dock=DockStyle.Fill,BackColor=Ui.Card,Padding=new Padding(12)};output.BackColor=Ui.Card;output.ForeColor=Ui.Ink;output.Font=Ui.Body;paper.Controls.Add(output);results.Controls.Add(paper,0,1);
+            versions.SelectedIndexChanged+=(s,e)=>ShowVersion();results.Visible=false;
+            pages.Changed+=()=>{bool read=pages.SelectedIndex==1;results.Visible=read;chat.Visible=!read;if(read)results.BringToFront();else chat.BringToFront();};
+            status.Name="GroupStatus";grid.Controls.Add(status,0,3);
+            var well=new Surface{Name="GlassComposer",Frosted=true,CornerRadius=21,Padding=new Padding(14,9,14,7)};
+            var composer=Ui.Table(1,2);Ui.Col(composer,-1);Ui.Row(composer,-1);Ui.Row(composer,42);
+            input.Font=Ui.Body;input.ForeColor=Ui.Ink;input.BackColor=Ui.Card;input.Margin=new Padding(3,3,3,6);
+            composer.Controls.Add(input,0,0);well.Controls.Add(composer);grid.Controls.Add(well,0,4);
+            var footer=Row(125,96,80,92,-1,115);
+            purpose.Items.AddRange(new object[]{"討論問題","一起做出成果"});purpose.SelectedIndex=0;footer.Controls.Add(purpose,0,0);
+            files=ActionButton("GroupFiles","工作檔案",false,()=>Guard(ChooseFiles));footer.Controls.Add(files,1,0);
+            preview=ActionButton("GroupPreview","看原文",false,()=>Submit(true));footer.Controls.Add(preview,2,0);
+            dropQuote=ActionButton("GroupDropQuote","移除引用",false,()=>{quote=quoteId=null;RefreshWork(true);});dropQuote.Visible=false;footer.Controls.Add(dropQuote,3,0);
+            send=ActionButton("GroupStart","送出",true,Start);footer.Controls.Add(send,5,0);composer.Controls.Add(footer,0,1);
             projects.SelectedIndexChanged+=(s,e)=>{if(!binding)Guard(()=>Choose((projects.SelectedItem as RelayProject)));};
             input.KeyDown+=(s,e)=>{if(e.Control && e.KeyCode==Keys.Enter && send.Enabled && !preparing && (Current==null || !hub.Busy(projectId))){e.SuppressKeyPress=true;Start();}};
-            input.TextChanged+=(s,e)=>UpdateButtons();purpose.SelectedIndexChanged+=(s,e)=>{if(settings!=null)settings.Produce=purpose.SelectedIndex==1;};
+            input.TextChanged+=(s,e)=>UpdateButtons();
+            purpose.SelectedIndexChanged+=(s,e)=>{if(!binding){settings.Produce=purpose.SelectedIndex==1;UpdateButtons();}};
+            provider.SelectedIndexChanged+=(s,e)=>{
+                if(binding || !settings.Single || !TaskRoutes.ServicesList.Contains(provider.Text))return;
+                var next=new DiscussionSeat{Service=provider.Text};var p=Current;
+                if(p!=null){var record=hub.Cards.Read(p,false);record.ModelChoices.TryGetValue(next.Service,out next.Model);record.EffortChoices.TryGetValue(next.Service,out next.Effort);}
+                settings.Solo=next;RefreshWork(true);
+            };
+            mode.Changed+=()=>{if(!binding){settings.Single=mode.SelectedIndex==0;SetMode();RefreshWork(true);}};
             bool? compact=null;
             Action fit=()=>{
                 if(!IsHandleCreated || grid.Width<1)return;
                 float scale;using(var g=CreateGraphics())scale=g.DpiX/96f;
-                bool narrow=grid.Width<Math.Max(640*scale,TextRenderer.MeasureText("多模型工作區",Ui.Heading).Width*4);
+                bool narrow=grid.Width<Math.Max(720*scale,TextRenderer.MeasureText("多模型工作區",Ui.Heading).Width*4);
                 history.SetScale(scale);
                 if(compact==narrow)return;compact=narrow;
-                head.SuspendLayout();tools.SuspendLayout();grid.SuspendLayout();
+                Func<int,int> px=n=>Math.Max(1,(int)Math.Round(n*scale));
+                grid.SuspendLayout();head.SuspendLayout();tools.SuspendLayout();footer.SuspendLayout();
                 try
                 {
-                    int line=Math.Max((int)Math.Ceiling(41*scale),projects.PreferredHeight+8);
-                    grid.RowStyles[0].Height=narrow?line*2:Math.Max(line,(int)(54*scale));
-                    grid.RowStyles[1].Height=narrow?line+Math.Max(team.Font.Height+7,(int)(24*scale)):Math.Max(line,(int)(46*scale));
-                    head.RowCount=tools.RowCount=2;
-                    if(head.RowStyles.Count==1){Ui.Row(head,0);Ui.Row(tools,0);}
-                    head.RowStyles[1].Height=narrow?line:0;
-                    head.SetColumnSpan(projects,1);head.SetCellPosition(projects,new TableLayoutPanelCellPosition(narrow?0:1,narrow?1:0));
-                    head.SetColumnSpan(projects,narrow?3:1);head.SetColumnSpan(head.GetControlFromPosition(0,0),narrow?2:1);
-                    tools.RowStyles[1].Height=narrow?team.Font.Height+7:0;
-                    tools.SetColumnSpan(team,narrow?4:1);tools.SetCellPosition(team,new TableLayoutPanelCellPosition(narrow?0:1,narrow?1:0));
+                    grid.Padding=new Padding(px(narrow?12:25),px(narrow?6:15),px(narrow?12:25),px(narrow?8:19));
+                    int line=Math.Max(px(39),projects.PreferredHeight+8);
+                    grid.RowStyles[0].Height=narrow?line:Math.Max(line,px(62));
+                    grid.RowStyles[1].Height=narrow?line*2+px(9):px(56);
+                    grid.RowStyles[3].Height=Math.Max(px(29),status.Font.Height+px(7));
+                    grid.RowStyles[4].Height=px(narrow?137:116);
+                    tools.RowCount=footer.RowCount=2;
+                    if(tools.RowStyles.Count==1){Ui.Row(tools,0);Ui.Row(footer,0);}
+                    tools.ColumnStyles[0].Width=px(narrow?142:193);tools.ColumnStyles[2].Width=px(narrow?90:114);tools.ColumnStyles[3].Width=px(narrow?98:130);
+                    tools.RowStyles[1].Height=narrow?line:0;
+                    tools.SetColumnSpan(selection,1);tools.SetCellPosition(selection,new TableLayoutPanelCellPosition(narrow?0:1,narrow?1:0));
+                    tools.SetColumnSpan(selection,narrow?3:1);
+                    tools.SetCellPosition(configure,new TableLayoutPanelCellPosition(narrow?3:2,narrow?1:0));
+                    composer.RowStyles[1].Height=narrow?line*2:Math.Max(line,px(42));
+                    footer.RowStyles[1].Height=narrow?line:0;
+                    footer.ColumnStyles[0].Width=px(narrow?114:125);footer.ColumnStyles[1].Width=px(narrow?84:96);footer.ColumnStyles[2].Width=px(narrow?74:80);
+                    footer.ColumnStyles[3].Width=narrow?0:px(92);footer.ColumnStyles[5].Width=px(narrow?95:115);
+                    footer.SetCellPosition(dropQuote,new TableLayoutPanelCellPosition(narrow?0:3,narrow?1:0));
+                    footer.SetCellPosition(send,new TableLayoutPanelCellPosition(5,narrow?1:0));
                 }
-                finally{head.ResumeLayout(true);tools.ResumeLayout(true);grid.ResumeLayout(true);}
+                finally{footer.ResumeLayout(true);tools.ResumeLayout(true);head.ResumeLayout(true);grid.ResumeLayout(true);}
             };
             ClientSizeChanged+=(s,e)=>fit();Shown+=(s,e)=>fit();
             clock.Tick+=(s,e)=>Guard(()=>RefreshWork(false));
             VisibleChanged+=(s,e)=>clock.Enabled=Visible;FormClosing+=(s,e)=>{if(!hub.Store.ResetPending)Guard(SaveInput);};
             Shown+=(s,e)=>Guard(()=>{var last=hub.Store.Index.LastGroupProject;Choose(hub.Store.Listed().FirstOrDefault(p=>p.Id==last));});
+        }
+        internal void RefreshAppearance(bool themeChanged)
+        {
+            if(themeChanged)
+            {
+                var pairs=new[]{new[]{0xF5F5F7,0x151619},new[]{0xFFFFFF,0x222327},new[]{0xF1F2F5,0x2D2F34},
+                    new[]{0x202127,0xF5F5F7},new[]{0x595D68,0xBBC0CC},new[]{0x125BC6,0xB5D4FF},new[]{0xE4EEFF,0x263A58}};
+                var map=pairs.ToDictionary(v=>Ui.ColorPair(v[0],v[1],!Ui.Dark).ToArgb(),v=>Ui.ColorPair(v[0],v[1]));
+                Recolor(this,map);history.RefreshAppearance();Ui.StyleTitleBar(this);
+            }
+            Invalidate(true);
+        }
+        private static void Recolor(Control parent,Dictionary<int,Color> palette)
+        {
+            foreach(Control child in parent.Controls)Recolor(child,palette);
+            Color c;
+            if(palette.TryGetValue(parent.BackColor.ToArgb(),out c))parent.BackColor=c;
+            if(palette.TryGetValue(parent.ForeColor.ToArgb(),out c))parent.ForeColor=c;
+            var button=parent as SoftButton;if(button!=null)button.RefreshTone();
+        }
+        protected override void OnPaintBackground(PaintEventArgs e)
+        {if(!GlassMaterial.Background(e.Graphics,this))base.OnPaintBackground(e);}
+        private void BuildWelcome()
+        {
+            var title=Ui.Label("這次想完成什麼？",Ui.Heading,Ui.Ink);title.Dock=DockStyle.None;title.TextAlign=ContentAlignment.MiddleCenter;
+            var note=Ui.Label("在下方寫下目標，開始這項工作。",Ui.Body,Ui.Muted);note.Dock=DockStyle.None;note.TextAlign=ContentAlignment.MiddleCenter;
+            welcome.Controls.Add(title);welcome.Controls.Add(note);
+            var marks=TaskRoutes.ServicesList.Select(service=>new PictureBox{Image=QuotaRing.Mark(service),SizeMode=PictureBoxSizeMode.Zoom,AccessibleName=service}).ToArray();
+            welcome.Controls.AddRange(marks);
+            arrangeWelcome=()=>{
+                var active=settings.Single?new[]{settings.Solo}:settings.Seats;
+                var names=active.Where(s=>s!=null).Select(s=>s.Service).Distinct().ToArray();
+                foreach(var mark in marks)mark.Visible=names.Contains(mark.AccessibleName);
+                var selected=marks.Where(mark=>names.Contains(mark.AccessibleName)).ToArray();
+                int side=Math.Max(25,Math.Min(44,welcome.Height/5)),gap=12;
+                int h=title.Font.Height+11,n=note.Font.Height+7,y=Math.Max(3,(welcome.Height-side-h-n-18)/2);
+                for(int i=0;i<selected.Length;i++)selected[i].SetBounds((welcome.Width-(side+gap)*selected.Length+gap)/2+i*(side+gap),y,side,side);
+                title.SetBounds(0,y+side+12,welcome.Width,h);note.SetBounds(0,title.Bottom+3,welcome.Width,n);
+            };
+            welcome.Resize+=(s,e)=>arrangeWelcome();
+        }
+        private void SetMode()
+        {
+            binding=true;
+            try
+            {
+                if(settings.Seats==null || settings.Seats.Length<2){var initial=Defaults();settings.Seats=initial.Seats;settings.Rounds=1;}
+                if(settings.Solo==null)settings.Solo=new DiscussionSeat{Service=Services.Codex};
+                mode.SelectedIndex=settings.Single?0:1;
+                provider.Visible=settings.Single;participants.Visible=!settings.Single;provider.SelectedItem=settings.Solo.Service;
+                configure.Text=settings.Single?"型號與推理":"參與模型";purpose.Items[0]=settings.Single?"問答":"討論問題";
+                purpose.Items[1]=settings.Single?"撰寫成果":"一起做出成果";purpose.SelectedIndex=settings.Produce?1:0;
+            }
+            finally{binding=false;}
         }
         private void Guard(Action action){try{action();}catch(Exception ex){if(!IsDisposed)status.Text=RelayFiles.Scrub(ex.Message);}}
         private void Choose(RelayProject selected)
@@ -109,7 +201,7 @@ namespace QuotaDesk
                 var quoted=state.Turns.FirstOrDefault(t=>t.Id==state.GroupQuoteTurn && !string.IsNullOrWhiteSpace(t.Reply));
                 if(quoted!=null){quoteId=quoted.Id;quote=RelayJson.Short(quoted.Reply,4000);}
             }
-            settings=state==null || state.Group==null?Defaults():state.Group;purpose.SelectedIndex=settings.Produce?1:0;
+            settings=state==null || state.Group==null?Defaults():state.Group;SetMode();
             string pending;input.Text=drafts.TryGetValue(job??"",out pending)?pending:state==null?"":state.GroupInput??"";
             pages.SelectedIndex=0;LoadProjects();Remember();RefreshWork(true);input.Focus();
         }
@@ -123,7 +215,7 @@ namespace QuotaDesk
             lock(hub.Store.Gate)
             {
                 var state=hub.Cards.Read(p,false);
-                if((state.GroupInput??"")!=input.Text || state.GroupQuoteTurn!=quoteId){state.GroupInput=input.Text;state.GroupQuoteTurn=quoteId;hub.Cards.Save(state);}
+                state.GroupInput=input.Text;state.GroupQuoteTurn=quoteId;state.Group=settings;hub.Cards.Save(state);
             }
         }
         private void Remember()
@@ -208,62 +300,88 @@ namespace QuotaDesk
             using(var dialog=new DiscussionSetupDialog(hub,p,input.Text,settings.Seats[0],null,false,settings,settings.Produce,true))
             {
                 if(dialog.ShowDialog(this)!=DialogResult.OK)return false;
-                settings=new GroupSettings{Seats=dialog.Seats,Summary=dialog.Summary,Rounds=dialog.Rounds,Produce=purpose.SelectedIndex==1};
+                settings.Seats=dialog.Seats;settings.Summary=dialog.Summary;settings.Rounds=dialog.Rounds;settings.Produce=purpose.SelectedIndex==1;
                 lock(hub.Store.Gate){var state=hub.Cards.Read(p);state.Group=settings;hub.Cards.Save(state);}
                 RefreshWork(true);return true;
             }
         }
-        private void Configure(){Guard(()=>EditTeam(EnsureProject()));}
+        private void Configure(){Guard(()=>{
+            var p=EnsureProject();
+            if(!settings.Single){EditTeam(p);return;}
+            var seat=settings.Solo;
+            using(var d=new CardModelDialog(hub,p,seat.Service,settings.Produce,seat.Model,seat.Effort))
+                if(d.ShowDialog(this)==DialogResult.OK)
+                {
+                    seat.Model=d.SelectedId;seat.Effort=d.SelectedEffort;
+                    lock(hub.Store.Gate)
+                    {
+                        var record=hub.Cards.Read(p,false);record.Group=settings;
+                        record.ModelChoices[seat.Service]=seat.Model;record.EffortChoices[seat.Service]=seat.Effort;hub.Cards.Save(record);
+                    }
+                    RefreshWork(true);
+                }
+        });}
         private void Explain(string id)
         {
             var p=Current;if(p==null || hub.Busy(p.Id))return;
             var turn=hub.Cards.Read(p).Turns.LastOrDefault(t=>t.Id==id);if(turn==null)return;
             quoteId=turn.Id;quote=RelayJson.Short(turn.Reply,4000);dropQuote.Visible=true;
             if(input.TextLength==0)input.Text="請詳細說明 "+turn.Target+" 這則回覆的依據，並舉一個例子。";
-            status.Text="已引用 "+turn.Target+" 的回覆，可在預覽核對。";input.Focus();
+            RefreshWork(true);input.Focus();
         }
-        private async void Start()
+        private void Start(){Submit(false);}
+        private async void Submit(bool inspectOnly)
         {
             var p=Current;
-            if(p!=null && hub.Discussing(p.Id)){hub.StopDiscussion(p.Id,p.Job);return;}
+            if(p!=null && hub.Discussing(p.Id)){if(!inspectOnly)hub.StopDiscussion(p.Id,p.Job);return;}
             if(preparing || string.IsNullOrWhiteSpace(input.Text))return;
             string message=input.Text.Trim();preparing=true;UpdateButtons();
             try
             {
-                if(RelayFiles.HasCredential(message))throw new RelayRefused("指示含疑似憑證，請移除後預覽。");
+                if(RelayFiles.HasCredential(message))throw new RelayRefused("指示含疑似憑證，請先移除。");
                 p=EnsureProject();
-                do
+                if(p.GroupWorkspace && p.Name=="多模型工作" && !hub.Cards.Read(p,false).Turns.Any())
+                {p.Name=RelayJson.Short(message.Split('\n')[0].Trim(),48);hub.Store.Put(p);LoadProjects();}
+                var config=settings;bool attach=share;string cite=quote;
+                var seats=config.Single?new[]{config.Solo}:config.Seats;
+                var plan=await Task.Run(()=>hub.PreviewDiscussion(p.Id,message,seats,config.Single?1:config.Rounds,attach,
+                    config.Single?null:config.Summary,cite,null,true,config.Produce,null,config.Single));
+                if(IsDisposed || job!=p.Job)return;
+                if(inspectOnly){using(var look=new DiscussionConfirmDialog(plan,hub.Store,true))look.ShowDialog(this);return;}
+                bool confirmed=false;
+                if(plan.Switching)
                 {
-                    var config=settings;var attach=share;var cite=quote;
-                    var plan=await Task.Run(()=>hub.PreviewDiscussion(p.Id,message,config.Seats,config.Rounds,attach,config.Summary,cite,null,true,config.Produce));
-                    if(IsDisposed || projectId!=p.Id || job!=p.Job)return;
-                    if(plan.PaidCalls>0 && !hub.Api.ConnectedRegion(Services.DeepSeek).HasValue)
-                    {
-                        if(connect==null)throw new RelayRefused("請先在 DeepSeek 額度卡連接金鑰。");
-                        await connect(Services.DeepSeek,this);if(IsDisposed || !hub.Api.ConnectedRegion(Services.DeepSeek).HasValue)return;
-                    }
                     using(var confirm=new DiscussionConfirmDialog(plan,hub.Store))
-                    {
-                        var choice=confirm.ShowDialog(this);
-                        if(choice==DialogResult.Retry){if(!EditTeam(p))return;continue;}
-                        if(choice!=DialogResult.OK)return;
-                    }
-                    var run=hub.RunDiscussion(plan);
-                    if(!run.IsFaulted){input.Clear();quote=quoteId=null;SaveInput();}
-                    pages.SelectedIndex=0;preparing=false;RefreshWork(true);
-                    await run;break;
-                }while(true);
+                        confirmed=confirm.ShowDialog(this)==DialogResult.OK;
+                    if(!confirmed)return;
+                }
+                if(plan.PaidCalls>0 && !hub.Api.ConnectedRegion(Services.DeepSeek).HasValue)
+                {
+                    if(connect==null)throw new RelayRefused("請先在 DeepSeek 額度卡連接金鑰。");
+                    await connect(Services.DeepSeek,this);if(IsDisposed || !hub.Api.ConnectedRegion(Services.DeepSeek).HasValue)return;
+                }
+                var run=hub.RunWorkspace(plan,confirmed);
+                if(!run.IsFaulted && input.Text.Trim()==message){input.Clear();quote=quoteId=null;SaveInput();}
+                pages.SelectedIndex=0;preparing=false;RefreshWork(true);await run;
             }
             catch(OperationCanceledException){if(!IsDisposed)status.Text="已停止本輪工作。";}
             catch(Exception ex){if(!IsDisposed)status.Text=RelayFiles.Scrub(ex.Message);}
             finally{preparing=false;if(!IsDisposed)UpdateButtons();}
         }
+        private DiscussionSeat Resolved(DiscussionSeat choice,RelayProject p)
+        {
+            if(choice.Service!=Services.DeepSeek)return choice;
+            return new DiscussionSeat{Service=choice.Service,Model=choice.Model,Effort=choice.Effort,Rate=CardModels.Rate(p??new RelayProject(),choice.Service,choice.Model)};
+        }
+        private bool switchPending,paid;
         private void UpdateButtons()
         {
             if(send==null)return;
             var p=Current;bool busy=p!=null && hub.Busy(p.Id),running=busy && hub.Discussing(p.Id);
-            configure.Enabled=files.Enabled=purpose.Enabled=projects.Enabled=!preparing && !busy;dropQuote.Visible=quoteId!=null;dropQuote.Enabled=!preparing && !busy;
-            send.Enabled=running || (!preparing && !busy && !string.IsNullOrWhiteSpace(input.Text));send.Text=running?"停止本輪":"預覽並開始";
+            configure.Enabled=files.Enabled=purpose.Enabled=projects.Enabled=mode.Enabled=provider.Enabled=!preparing && !busy;
+            dropQuote.Visible=quoteId!=null;dropQuote.Enabled=!preparing && !busy;
+            preview.Enabled=!preparing && !busy && !string.IsNullOrWhiteSpace(input.Text);
+            send.Enabled=running || preview.Enabled;send.Text=running?"停止本輪":switchPending?"確認交接…":paid?"付費送出":"送出";
         }
         private void RefreshWork(bool force)
         {
@@ -276,10 +394,20 @@ namespace QuotaDesk
             var turns=record==null?new List<CardTurn>():record.Turns.Where(t=>t.Discussion!=null).ToList();
             var saved=p==null?new HashSet<string>():new HashSet<string>(TaskCardDrafts.Versions(p,hub.Store).Select(f=>Path.GetFileName(f).Substring(5,32)));
             history.Bind(turns,turns.Count==0?"寫下目標，讓模型一起討論或製作成果。":"",busy,saved,null,switched);
-            team.Text=string.Join("  ·  ",settings.Seats.Select(s=>s.Service))+"  ／  "+settings.Rounds+" 輪";
+            welcome.Visible=turns.Count==0;if(welcome.Visible){arrangeWelcome();welcome.BringToFront();}else history.BringToFront();
+            var seats=(settings.Single?new[]{settings.Solo}:settings.Seats).Select(s=>Resolved(s,p)).ToArray();
+            var chair=settings.Single || settings.Summary==null?seats[0]:Resolved(settings.Summary,p);
+            string previous=p==null?null:RelayController.PriorRecipients(record,p);
+            switchPending=previous!=null && previous!=RelayController.Recipients(seats,chair,settings.Single);
+            int calls=settings.Single?1:seats.Length*settings.Rounds+1;
+            int paidCount=settings.Single?(seats[0].Rate==null?0:1):seats.Count(s=>s.Rate!=null)*settings.Rounds+(chair.Rate==null?0:1);
+            paid=paidCount>0;
+            participants.Text=string.Join("  ·  ",settings.Seats.Select(s=>s.Service));
+            string usage=(settings.Single?seats[0].Label:settings.Rounds+" 輪 · 最多 "+calls+" 次呼叫")+(paid?"  ·  DeepSeek 付費 "+paidCount+" 次 · 工作預算 "+(p==null?"5.00 CNY":p.Budget.ToString("0.00")+" "+p.Currency):"  ·  CLI 帳戶額度");
             var last=turns.LastOrDefault();
             status.Text=busy && last!=null?last.Target+"  ·  "+last.Phase+"  ·  "+last.State:
-                quoteId!=null?"已引用所選回覆，可在預覽核對。":share && p!=null?"本輪附上 "+p.Files.Length+" 個檔案，可在預覽核對。":last==null?"這次想完成什麼？":last.Target+"  ·  "+last.Phase+"  ·  "+last.State;
+                usage+(share && p!=null?"  ·  "+p.Files.Length+" 個檔案":"")+(quoteId!=null?"  ·  已引用回覆":"");
+            status.AccessibleDescription=status.Text;files.Text=p!=null && share?"檔案 ("+p.Files.Length+")":"工作檔案";
             var selected=versions.SelectedIndex==0?null:SelectedVersion;versions.BeginUpdate();
             try
             {

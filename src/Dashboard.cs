@@ -82,7 +82,7 @@ namespace QuotaDesk
                 footer.Text = "無法讀取本機記錄。請檢查資料檔後重新開啟程式，現有檔案會保留。";
             }
             InterfaceTypeface.Use(CurrentDisplay().Typeface);
-            Ui.UseTheme(CurrentDisplay().Theme);
+            Ui.UseTheme(CurrentDisplay().Theme);GlassMaterial.Configure(CurrentDisplay().GlassEnabled);
             Ui.ConfigureForm(this, Program.WindowTitle, new Size(1056, 738), true);
             MinimumSize = new Size(560, 390); Icon = icon;
             footer.ForeColor = writable ? Ui.Muted : Ui.Error;
@@ -224,10 +224,12 @@ namespace QuotaDesk
             motionAllowed = options.MotionEnabled && Ui.AllowsMotion(); overview.SetMotion(motionAllowed);
             bool fontChanged = InterfaceTypeface.Use(options.Typeface);
             if (fontChanged) Font = Ui.Body;
-            if (Ui.UseTheme(options.Theme) || fontChanged)
+            bool materialChanged=GlassMaterial.Configure(options.GlassEnabled);
+            bool themeChanged=Ui.UseTheme(options.Theme);
+            if (themeChanged || fontChanged || materialChanged)
             {
                 BackColor = Ui.Page; ForeColor = Ui.Ink; footer.ForeColor = writable ? Ui.Muted : Ui.Error;
-                overview.ApplyAppearance(); Ui.StyleMenu(trayMenu); Ui.StyleTitleBar(this);
+                overview.ApplyAppearance();if(studio!=null && !studio.IsDisposed)studio.RefreshAppearance(themeChanged); Ui.StyleMenu(trayMenu); Ui.StyleTitleBar(this);
                 if (floating != null) floating.RefreshTheme();
             }
             if (clockIcons != null && (previewDisplay ?? options).AtClock) clockIcons.RefreshAppearance();

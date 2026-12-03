@@ -110,6 +110,7 @@ namespace QuotaDesk
         [DataMember(EmitDefaultValue = false)] public int? FloatX;
         [DataMember(EmitDefaultValue = false)] public int? FloatY;
         [DataMember(EmitDefaultValue = false)] public bool? Motion;
+        [DataMember(EmitDefaultValue=false)] public bool? Glass;
         [DataMember(EmitDefaultValue = false)] public TheatreMode Theatre;
         [DataMember(EmitDefaultValue = false)] public Scholar Character;
         [DataMember(EmitDefaultValue = false)]
@@ -202,6 +203,7 @@ namespace QuotaDesk
             Scholar selected;
             return QuotaCharacters != null && QuotaCharacters.TryGetValue(target, out selected) ? selected : CharacterFor(target.Service);
         }
+        public bool GlassEnabled {get{return Glass??true;}}
         public bool MotionEnabled { get { return Motion ?? true; } }
         public int Transparency { get { return Math.Max(0, Math.Min(100, FloatTransparency ?? 12)); } }
 
@@ -220,7 +222,7 @@ namespace QuotaDesk
                 Characters = Characters == null ? null : new Dictionary<string, Scholar>(Characters),
                 QuotaCharacters = QuotaCharacters == null ? null : new Dictionary<QuotaTarget, Scholar>(QuotaCharacters),
                 Floating = Floating, FloatPlacement = FloatPlacement, ClockServices = ClockServices == null ? null : new List<string>(ClockServices),
-                FloatTheme = FloatTheme, FloatCharacter = FloatCharacter, FloatMode = FloatMode, FloatTalk = FloatTalk, FloatTransparency = FloatTransparency, FloatX = FloatX, FloatY = FloatY, Motion = Motion };
+                FloatTheme = FloatTheme, FloatCharacter = FloatCharacter, FloatMode = FloatMode, FloatTalk = FloatTalk, FloatTransparency = FloatTransparency, FloatX = FloatX, FloatY = FloatY, Motion = Motion, Glass=Glass };
         }
 
         internal bool IsLow(string unit, decimal? remaining)

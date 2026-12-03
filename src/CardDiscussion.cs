@@ -17,7 +17,8 @@ namespace QuotaDesk
     internal sealed class GroupSettings
     {
         public DiscussionSeat[] Seats;
-        public DiscussionSeat Summary;
+        public DiscussionSeat Summary,Solo;
+        public bool Single;
         public int Rounds;
         public bool Produce;
     }
@@ -27,15 +28,18 @@ namespace QuotaDesk
         internal string Id,Topic,Body,Stamp,Excerpt;
         internal DiscussionSeat Summarizer,ReturnTo;
         internal int Rounds;
-        internal bool Share,InWorkspace,Produce;
+        internal bool Share,InWorkspace,Produce,Single,InheritSummary;
+        internal string PreviousRoute,Route;
+        internal bool Switching{get{return InWorkspace && !string.IsNullOrEmpty(PreviousRoute) && PreviousRoute!=Route;}}
         internal CardPreview FilePreview;
         internal bool FileDraft{get{return Produce && Share && Project.Files.Length>0;}}
         internal DiscussionSeat[] Seats;
-        internal int Calls{get{return Rounds*Seats.Length+1;}}
+        internal int Calls{get{return Single?1:Rounds*Seats.Length+1;}}
         internal int ExcerptLimit{get{return Math.Min(6000,(690*1024-Encoding.UTF8.GetByteCount(Body)-8192)/(3*Math.Max(1,Calls-1)));}}
-        internal int PaidCalls{get{return Seats.Count(s=>s.Rate!=null)*Rounds+(Summarizer.Rate==null?0:1);}}
+        internal int PaidCalls{get{return Single?(Seats[0].Rate==null?0:1):Seats.Count(s=>s.Rate!=null)*Rounds+(Summarizer.Rate==null?0:1);}}
         internal string Heading(int index)
         {
+            if(Single)return Produce?(FileDraft?"檔案草稿":"最終成稿"):"回覆";
             if(Produce)
             {
                 if(index==Calls-1)return FileDraft?"檔案草稿":"最終成稿";
@@ -46,6 +50,8 @@ namespace QuotaDesk
         internal DiscussionSeat Speaker(int index){return index==Calls-1?Summarizer:Seats[index%Seats.Length];}
         internal string Instruction(int index)
         {
+            if(Single)return FileDraft?RelayRunner.HandoffInstruction:Produce?
+                "根據使用者的指示與提供的工作記錄，直接提交可使用的完整成稿。保留清單、表格與程式碼。只回傳公開結果，勿呼叫工具或改動檔案。":TaskCardRecords.Question;
             string role=index==Calls-1?"整理共識、仍有分歧的理由，以及一個可執行的下一步。保留少數意見。":
                 index==0?"提出你的初步判斷與理由，再留一個具體問題給下一位。":
                 "先點出先前一位參與者的具體主張，再提出同意或質疑的理由、補充或修正。";
@@ -77,12 +83,13 @@ namespace QuotaDesk
             return seat;
         }
         internal DiscussionPlan PreviewDiscussion(string project,string topic,IEnumerable<DiscussionSeat> requested,int rounds,bool share,
-            DiscussionSeat summary=null,string excerpt=null,DiscussionSeat returnTo=null,bool workspace=false,bool produce=false,string discussionId=null)
+            DiscussionSeat summary=null,string excerpt=null,DiscussionSeat returnTo=null,bool workspace=false,bool produce=false,string discussionId=null,bool single=false)
         {
             var p=CardProject(project);topic=(topic??"").Trim();
             if(topic.Length<1 || topic.Length>6000 || RelayFiles.HasCredential(topic))throw new RelayRefused("請填寫 1 到 6,000 字的討論議題，並移除憑證。");
             var seats=requested.Select(s=>SelectSeat(p,s)).ToArray();
-            if(rounds<1 || rounds>3 || seats.Length<2 || seats.Length>3)throw new RelayRefused("請選 2 至 3 位參與者，以及 1 至 3 輪討論。");
+            if(single && (!workspace || seats.Length!=1 || rounds!=1 || summary!=null))throw new RelayRefused("單模型模式每次只交給所選的一個型號。");
+            if(rounds<1 || rounds>3 || (!single && seats.Length<2) || seats.Length>3)throw new RelayRefused("請選 2 至 3 位參與者，以及 1 至 3 輪討論。");
             var chair=summary==null?seats[0]:SelectSeat(p,summary);
             chair=seats.FirstOrDefault(s=>s.Service==chair.Service && s.Model==chair.Model && s.Effort==chair.Effort)??chair;
             var state=Cards.Read(p);string lastModel;
@@ -101,27 +108,51 @@ namespace QuotaDesk
             string body=share?filePreview.Body:"## 討論議題\n"+topic;
             if(workspace && !share)
             {
-                var previous=state.Turns.LastOrDefault(t=>t.Discussion!=null && t.Discussion!=id && t.State=="已完成" && !string.IsNullOrWhiteSpace(t.Reply));
+                var previous=state.Turns.LastOrDefault(t=>t.Discussion!=id && t.State=="已完成" && !string.IsNullOrWhiteSpace(t.Reply));
                 if(previous!=null)
                 {
-                    var history=state.Turns.Where(t=>t.Discussion==previous.Discussion && t.State=="已完成").ToArray();
-                    var opening=history.FirstOrDefault(t=>t.OpensDiscussion);
+                    var history=state.Turns.Where(t=>t.Discussion!=id && t.State=="已完成" && !string.IsNullOrWhiteSpace(t.Reply)).Reverse().Take(12).Reverse().ToArray();
+                    var opening=state.Turns.FirstOrDefault(t=>t.OpensDiscussion);
                     body+="\n\n## 上次工作\n"+(opening==null?"":opening.Message+"\n");
                     foreach(var t in history)
                     {
-                        string shown=RelayJson.Short(t.Reply,t.GroupFinal || t.Phase=="討論總結"?120000:1800);
+                        string shown=RelayJson.Short(t.Reply,t==previous?120000:1800);
+                        if(t.OpensDiscussion || t.Discussion==null)body+="你 · "+RelayJson.Short(t.Message,1200)+"\n";
                         body+=t.Target+" · "+t.Phase+"\n"+shown+(shown.Length<t.Reply.Length?"\n〔節錄至此〕":"")+"\n";
                     }
                 }
             }
             excerpt=RelayJson.Short(RelayFiles.Scrub(excerpt),4000);
             if(excerpt.Length>0)body+="\n\n## 引用的回覆\n"+excerpt;
-            var plan=new DiscussionPlan{FilePreview=filePreview,InWorkspace=workspace,Produce=produce,Excerpt=excerpt,Summarizer=chair,ReturnTo=origin,Project=p,Id=id,Topic=topic,Body=body,Seats=seats,Rounds=rounds,Share=share};
-            plan.Stamp=TaskCardRecords.Hash(RelayJson.Encode(new {scope=TaskCardRecords.Scope(p),topic,body,rounds,share,workspace,produce,
+            var plan=new DiscussionPlan{InheritSummary=summary==null,Single=single,PreviousRoute=workspace?PriorRecipients(state,p):null,Route=Recipients(seats,chair,single),FilePreview=filePreview,InWorkspace=workspace,Produce=produce,Excerpt=excerpt,Summarizer=chair,ReturnTo=origin,Project=p,Id=id,Topic=topic,Body=body,Seats=seats,Rounds=rounds,Share=share};
+            plan.Stamp=TaskCardRecords.Hash(RelayJson.Encode(new {scope=TaskCardRecords.Scope(p),topic,body,rounds,share,workspace,produce,single,plan.PreviousRoute,
                 seats=seats.Select(s=>new {s.Service,s.Model,s.Effort,s.Rate}).ToArray(),summary=new {chair.Service,chair.Model,chair.Effort,chair.Rate},origin=new {origin.Service,origin.Model,origin.Effort}}));
             return plan;
         }
 
+        private static string Recipient(DiscussionSeat seat)
+        {return seat.Service+"（"+(seat.Rate==null?CardModels.Label(seat.Model):seat.Rate.Model)+"）";}
+        internal static string Recipients(DiscussionSeat[] seats,DiscussionSeat chair,bool single)
+        {
+            if(single)return "單模型 · "+Recipient(seats[0]);
+            return "多模型 · "+string.Join("、",seats.Select(Recipient).OrderBy(s=>s,StringComparer.Ordinal))+" ／ 總結 "+Recipient(chair);
+        }
+        internal static string PriorRecipients(TaskCardRecord record,RelayProject project)
+        {
+            var last=record.Turns.LastOrDefault(t=>t.WorkRoute!=null || (TaskRoutes.ServicesList.Contains(t.Target) && !string.IsNullOrWhiteSpace(t.Reply)));
+            if(last==null)return !string.IsNullOrEmpty(project.Thread) && TaskRoutes.ServicesList.Contains(project.OriginalProvider)?
+                Recipients(new[]{new DiscussionSeat{Service=project.OriginalProvider}},null,true):null;
+            if(last.WorkRoute!=null)return last.WorkRoute;
+            var seat=new DiscussionSeat{Service=last.Target,Model=last.Model};
+            if(last.Discussion==null)return Recipients(new[]{seat},null,true);
+            var first=record.Turns.Where(t=>t.Discussion==last.Discussion && (t.Phase??"").StartsWith("第 1 輪")).Select(t=>new DiscussionSeat{Service=t.Target,Model=t.Model}).ToArray();
+            return first.Length>0?Recipients(first,seat,false):"先前的多模型討論";
+        }
+        internal Task RunWorkspace(DiscussionPlan plan,bool confirmedSwitch)
+        {
+            if(!plan.InWorkspace || (plan.Switching && !confirmedSwitch))throw new RelayRefused("請先確認要交給新模型的內容。");
+            return RunDiscussion(plan);
+        }
         internal async Task RunDiscussion(DiscussionPlan approved)
         {
             Guid token;if(!Guid.TryParseExact(approved.Id,"N",out token))throw new RelayRefused("請重新開啟討論預覽。");
@@ -130,13 +161,19 @@ namespace QuotaDesk
             try
             {
                 await Task.Run(async ()=>{
-                    var plan=PreviewDiscussion(id,approved.Topic,approved.Seats,approved.Rounds,approved.Share,approved.Summarizer,approved.Excerpt,approved.ReturnTo,approved.InWorkspace,approved.Produce,approved.Id);
+                    var plan=PreviewDiscussion(id,approved.Topic,approved.Seats,approved.Rounds,approved.Share,approved.InheritSummary?null:approved.Summarizer,approved.Excerpt,approved.ReturnTo,approved.InWorkspace,approved.Produce,approved.Id,approved.Single);
                     if(plan.Project.Job!=approved.Project.Job || plan.Stamp!=approved.Stamp)throw new RelayRefused("議題、參與型號、工作內容或預算已變更，請重新預覽。");
                     lock(Store.Gate)
                     {
                         var previous=Cards.Read(plan.Project);
                         if(previous.Turns.Any(t=>t.Discussion==approved.Id))throw new RelayRefused("這場討論已開始過，可在任務卡查看發言。");
-                        if(plan.InWorkspace)previous.Group=new GroupSettings{Seats=plan.Seats,Summary=plan.Summarizer,Rounds=plan.Rounds,Produce=plan.Produce};
+                        if(plan.InWorkspace)
+                        {
+                            var options=previous.Group??new GroupSettings();options.Single=plan.Single;options.Produce=plan.Produce;
+                            if(plan.Single)options.Solo=plan.Seats[0];
+                            else{options.Seats=plan.Seats;options.Summary=plan.InheritSummary?null:plan.Summarizer;options.Rounds=plan.Rounds;}
+                            previous.Group=options;
+                        }
                         Cards.Save(previous);
                     }
                     plan.Id=approved.Id;
@@ -172,26 +209,27 @@ namespace QuotaDesk
                 throw new RelayRefused("工作或預算已變更，討論已停止。");
             if(RelayRunner.LowMemory())throw new RelayRefused("可用記憶體偏低，討論已停止。");
             p.Goal=plan.Topic;if(!plan.Share)p.Files=new string[0];
-            var flow=Store.Flows.Begin(p,"模型討論",seat.Service,seat.Rate!=null?seat.Rate.Model:CardModels.Label(seat.Model));
+            string work=plan.Single?"單模型工作":plan.InWorkspace?"多模型工作":"模型討論";
+            var flow=Store.Flows.Begin(p,work,seat.Service,seat.Rate!=null?seat.Rate.Model:CardModels.Label(seat.Model));
             string heading=plan.Heading(index);
             var turn=new CardTurn{Id=Guid.NewGuid().ToString("N"),Discussion=plan.Id,Phase=heading,OpensDiscussion=index==0,Time=DateTime.UtcNow.Ticks,
-                Artifact=plan.Produce && index==plan.Calls-1,Edit=plan.FileDraft && index==plan.Calls-1,Effort=seat.Effort,GroupFinal=index==plan.Calls-1,ContinueEffort=index==plan.Calls-1?plan.ReturnTo.Effort:null,
+                Solo=plan.Single,WorkRoute=plan.InWorkspace?plan.Route:null,Artifact=plan.Produce && index==plan.Calls-1,Edit=plan.FileDraft && index==plan.Calls-1,Effort=seat.Effort,GroupFinal=(!plan.Single || plan.Produce) && index==plan.Calls-1,ContinueEffort=index==plan.Calls-1?plan.ReturnTo.Effort:null,
                 ContinueTo=index==plan.Calls-1?plan.ReturnTo.Service:null,ContinueModel=index==plan.Calls-1?plan.ReturnTo.Model:null,
                 Target=seat.Service,Model=seat.Rate!=null?seat.Rate.Model:seat.Model,Message=index==0?plan.Topic:heading,State="處理中",Flow=flow.Id};
             try
             {
                 lock(Store.Gate){var record=Cards.Read(p);record.Turns.Add(turn);Cards.Save(record);}
                 cancel.ThrowIfCancellationRequested();
-                var body=plan.Body+"\n\n## 發言順序\n"+string.Join("\n",plan.Seats.Select((s,i)=>(i+1)+". "+s.Label))+
+                var body=plan.Body+(plan.Single?"":"\n\n## 發言順序\n"+string.Join("\n",plan.Seats.Select((s,i)=>(i+1)+". "+s.Label)))+
                     (transcript.Length==0?"":"\n\n## 本場先前發言\n"+transcript);
                 if(Encoding.UTF8.GetByteCount(body)>690*1024)throw new RelayRefused("討論內容超過本輪可傳送大小。");
-                Store.Flows.Step(flow,FlowStage.Prepare,FlowState.Done,heading+" · 共 "+plan.Calls+" 次發言（含總結）。");
+                Store.Flows.Step(flow,FlowStage.Prepare,FlowState.Done,plan.Single?"單模型回覆，1 次呼叫。":heading+" · 共 "+plan.Calls+" 次發言（含總結）。");
                 Store.Flows.Step(flow,FlowStage.Model,FlowState.Running,seat.Label+" 正在發言。");
                 string session;sessions.TryGetValue(seat,out session);
                 var runtime=p.Copy();
                 if(seat.Rate==null)runtime.Root=workspace.Folder;
                 var preview=new CardPreview{Project=runtime,Session=session,Request=new CardRequest{Target=seat.Service,Model=seat.Model,Effort=seat.Effort},Rate=seat.Rate,Body=body,Instruction=plan.Instruction(index)};
-                var response=await InvokeCard(preview,flow,"模型討論",binding=>sessions[seat]=binding,cancel).ConfigureAwait(false);
+                var response=await InvokeCard(preview,flow,work,binding=>sessions[seat]=binding,cancel).ConfigureAwait(false);
                 string answer=RelayFiles.Scrub(response.Text??"").Trim();
                 if(answer.StartsWith("[STOP_DISCUSSION]",StringComparison.OrdinalIgnoreCase))throw new RelayRefused("參與者要求結束討論。\n"+RelayJson.Short(answer.Substring(17).Trim(),600));
                 if(answer.Length==0)throw new RelayRefused("模型這次沒有回傳發言，討論已停止。");
