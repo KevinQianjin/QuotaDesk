@@ -35,7 +35,9 @@ namespace QuotaDesk
         {
             string dir=Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location);
             if(!File.Exists(Path.Combine(dir,"fixture-mode")))return 6;
-            var argv=args.ToList();string payload=Console.In.ReadToEnd().TrimStart('\uFEFF','\n','\r');var msg=RelayJson.Decode<object>(payload);
+            var argv=args.ToList();object msg;
+            using(var input=new StreamReader(Console.OpenStandardInput(),new UTF8Encoding(false,true),true))
+                msg=RelayJson.Decode<object>(input.ReadToEnd().TrimStart('\uFEFF','\n','\r'));
             if(!argv.Contains("--sandbox") || !argv.Contains("plan") || !argv.Contains("--disable-slash-commands") || argv.Contains("--dangerously-skip-permissions") ||
                 !argv[argv.IndexOf("--settings")+1].Contains("command(*)") || RelayJson.Str(msg,"event")!="user")return 7;
             string session=argv.Contains("--conversation")?argv[argv.IndexOf("--conversation")+1]:ExampleThread;
