@@ -122,7 +122,7 @@ namespace QuotaDesk
                     var kind=(ComboBox)card.Controls.Find("CardKind",true)[0];
                     var send=(Button)card.Controls.Find("CardSend",true)[0];
                     var more=(Button)card.Controls.Find("CardMore",true)[0];
-                    Until(()=>card.Visible && !hub.Busy(p.Id) && history.Transcript.Contains("已更新月報") && agy.Checked,"native first handoff lands on the same card");
+                    Until(()=>card.Visible && !hub.Busy(p.Id) && history.Transcript.Contains("已更新月報") && agy.Checked && codex.Enabled && deep.Enabled,"native first handoff lands on the same card");
                     var normal=view.Size;view.Size=view.MinimumSize;Application.DoEvents();
                     foreach(var choice in new[]{codex,agy,deep})
                         Check(choice.Visible && choice.Enabled && choice.Width>TextRenderer.MeasureText(choice.Text,choice.Font).Width &&
@@ -146,8 +146,9 @@ namespace QuotaDesk
                     });
                     Check(hub.Cards.Read(p).Turns.Count==1 && http.Packets.Count==0,"return from a preview never starts a provider");
                     composer.Text="這 21 件是怎麼算出來的？";File.WriteAllText(nativeFile,"產品組 12 件，加上營運組 9 件，共 21 件。");
+                    Until(()=>view.Enabled && send.CanSelect && send.Enabled,"composer re-enabled after returning from the first preview");
                     InDialog<CardConfirmDialog>(send.PerformClick,d=>((Button)d.Controls.Find("ConfirmCardTurn",true)[0]).PerformClick());
-                    Until(()=>!hub.Busy(p.Id) && codex.Checked && history.Transcript.Contains("共 21 件"),"Antigravity directly hands a question to Codex");
+                    Until(()=>!hub.Busy(p.Id) && agy.Enabled && codex.Checked && history.Transcript.Contains("共 21 件"),"Antigravity directly hands a question to Codex");
                     agy.PerformClick();kind.SelectedIndex=1;composer.Text="把兩組的明細補進月報。";
                     Check(history.Controls.Find("ConversationDay",true).Length==1 && history.Controls.Find("ReplyDraft",true).Length==1 && !card.Controls.Find("CardContext",true)[0].Visible,
                         "one day marker, a draft on its own reply and no duplicate global action");
@@ -163,7 +164,7 @@ namespace QuotaDesk
                         detail.PerformClick();SaveDialogShot(d,shots,"QuotaDesk-2.20.0-approval");
                         ((Button)d.Controls.Find("ConfirmCardTurn",true)[0]).PerformClick();
                     });
-                    Until(()=>!hub.Busy(p.Id) && agy.Checked && history.Transcript.Contains("已更新月報 · 產品 12 件、營運 9 件。"),"Codex directly hands the same draft back to Antigravity");
+                    Until(()=>!hub.Busy(p.Id) && agy.Checked && deep.Enabled && codex.Enabled && history.Transcript.Contains("已更新月報 · 產品 12 件、營運 9 件。"),"Codex directly hands the same draft back to Antigravity");
                     Check(http.Packets.Count==0 && hub.Cards.Read(p).Turns.Take(3).All(t=>t.Source!=Services.DeepSeek && t.Target!=Services.DeepSeek),
                         "the native round trip never calls DeepSeek");
                     codex.PerformClick();kind.SelectedIndex=0;composer.Focus();
@@ -181,7 +182,7 @@ namespace QuotaDesk
                     Check(scroll.Value==0,"re-reading an older draft keeps the reading position");
                     deep.PerformClick();composer.Text="請核對這份草稿。";
                     InDialog<CardConfirmDialog>(send.PerformClick,d=>((Button)d.Controls.Find("ConfirmCardTurn",true)[0]).PerformClick());
-                    Until(()=>!hub.Busy(p.Id) && deep.Checked && history.Transcript.Contains(http.Answer),"DeepSeek remains reachable in the same selector");
+                    Until(()=>!hub.Busy(p.Id) && deep.Checked && agy.Enabled && history.Transcript.Contains(http.Answer),"DeepSeek remains reachable in the same selector");
                     agy.PerformClick();composer.Text="再說明一次這些數字的來源。";File.WriteAllText(nativeFile,"來源是結案統計。");
                     InDialog<CardConfirmDialog>(send.PerformClick,d=>((Button)d.Controls.Find("ConfirmCardTurn",true)[0]).PerformClick());
                     Until(()=>!hub.Busy(p.Id) && agy.Checked && history.Transcript.Contains("來源是結案統計。"),"DeepSeek directly hands back to Antigravity");
