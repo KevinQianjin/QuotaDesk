@@ -16,6 +16,7 @@ namespace QuotaDesk
         private const string Diary="## 12 月 3 日日記\n今天我把零散的筆記整理成了第一份工作日記。\n\n## 今天完成的事\n* 在本機資料夾建立一份 **Word 文件**。\n* 把想保留的段落放在一起，明天可以直接接著寫。\n\n## 明天的計畫\n早上先打開這份日記，再記下新的發現。";
         private static void LocalWorkRules(string temp)
         {
+            WorkspaceWrites(temp);
             string folder=Directory.CreateDirectory(Path.Combine(temp,"local-file-rules")).FullName;
             Check(LocalWorkspacePath.CloudPlaceholder(0x9000001Au) && LocalWorkspacePath.CloudPlaceholder(0x9000C01Au) && !LocalWorkspacePath.CloudPlaceholder(0xA000000Cu) && !LocalWorkspacePath.CloudPlaceholder(0xA0000003u),"OneDrive placeholder tags are distinguished from symlinks and junctions");
             var p=FlowProject(folder);var api=new CardApiFixture{Answer=Diary};
@@ -77,6 +78,7 @@ namespace QuotaDesk
 
         private static void LocalDocumentDesktop(string temp,string shots)
         {
+            FollowupAndReading(temp,shots);
             var figures=ReplyDocument.Parse("|項目|數量|\n|---|---|\n|一月|12|\n\n```text\nA ────── B\n```",true);
             using(var diagram=new ArticleFigures(figures))
             {
@@ -102,7 +104,7 @@ namespace QuotaDesk
                 Until(()=>pages.SelectedIndex==2 && !hub.Busy(p.Id),"creating a local document opens the files page automatically");
                 var list=(ListView)group.Controls.Find("LocalDocumentList",true).Single();
                 Check(list.Items.Count==1 && list.SelectedItems[0].Text=="12月3日日記.docx","document displayed next to local file actions");
-                SaveDialogShot(group,shots,"QuotaDesk-2.23.0-documents");
+                SaveDialogShot(group,shots,"QuotaDesk-2.23.1-documents");
                 if(!string.IsNullOrEmpty(shots))File.Copy(hub.Documents.List(p).Single().Path,Path.Combine(shots,"format-check.docx"),true);
                 InDialog<DocumentReader>(((Button)group.Controls.Find("LocalRead",true).Single()).PerformClick,r=>{
                     var text=r.Controls.Find("ReadingArticle",true).Single();Check(text.Text.Contains("明天的計畫") && r.Controls.Find("ReaderLocation",true).Single().Text.EndsWith(".docx"),"details expose complete local contents and the actual path");r.Close();});
@@ -110,13 +112,13 @@ namespace QuotaDesk
                 Until(()=>group.Controls.Find("ReadArticle",true).Length>0,"completed local answer has a full reading action on returning from files");
                 var read=(Button)group.Controls.Find("ReadArticle",true).Last();
                 InDialog<DocumentReader>(read.PerformClick,r=>{Check(r.Controls.Find("ReaderSave",true).Length==1 && r.Controls.Find("ReaderOpen",true).Single().Visible,"existing answer opens with export and its matching disk document");
-                    SaveDialogShot(r,shots,"QuotaDesk-2.23.0-article");r.Close();});
+                    SaveDialogShot(r,shots,"QuotaDesk-2.23.1-article");r.Close();});
                 var bounds=group.Size;
                 group.Width=1400;Application.DoEvents();
                 var body=group.Controls.Find("MessageText",true).OfType<RichTextBox>().Last();
                 float dpi;using(var g=group.CreateGraphics())dpi=g.DpiX/96f;
-                Check(body.Width<=735*dpi+1,"maximized answers retain a comfortable line width");
-                group.Size=bounds;Application.DoEvents();
+                Check(body.Width<=930*dpi+1 && body.Width>=420*dpi,"maximized answers use the available reading column");
+                if(shots!=null){group.Location=Screen.FromControl(group).WorkingArea.Location;Application.DoEvents();SaveDialogShot(group,shots,"QuotaDesk-2.23.1-wide");}group.Size=bounds;Application.DoEvents();
                 var manage=(Button)group.Controls.Find("GroupManage",true).Single();var newWork=(Button)group.Controls.Find("GroupNew",true).Single();
                 Check(newWork.Width>newWork.Height && manage.Width>manage.Height,"workspace actions keep their button shape at current scale");
                 pages.SelectedIndex=2;Application.DoEvents();list.ContextMenuStrip.Items[0].PerformClick();Application.DoEvents();

@@ -214,7 +214,7 @@ namespace QuotaDesk
             var p=hub.Store.Get(projectId);
             if(p==null || p.Job!=jobId || p.Closed || p.HiddenFromList){Back.PerformClick();return;}
             bool busy=hub.Busy(projectId);
-            string change=hub.Cards.Version+"/"+hub.Store.Flows.Version+"/"+p.Updated+"/"+p.PausedAt+"/"+busy;
+            string change=hub.Cards.VersionFor(p.Job)+"/"+hub.Store.Flows.Version+"/"+p.Updated+"/"+p.PausedAt+"/"+busy;
             if(!force && signature==change)return;
             signature=change;var state=hub.Cards.Read(p,false);
             var active=hub.Store.Flows.Read(p);
@@ -233,7 +233,7 @@ namespace QuotaDesk
             }
             mark.Image=QuotaRing.Mark(owner);
             queueItem.Visible=state.Queue!=null;pauseItem.Enabled=busy || p.Watch || p.Paid || state.AutoTo.Count>0;
-            string version=p.Job+"/"+hub.Cards.Version+"/"+p.Updated+"/"+p.Draft+"/"+busy;
+            string version=p.Job+"/"+hub.Cards.VersionFor(p.Job)+"/"+p.Updated+"/"+p.Draft+"/"+busy;
             if(conversationVersion!=version || force || conversationJob!=p.Job)
             {
                 var saved=new HashSet<string>(TaskCardDrafts.Versions(p,hub.Store).Select(f=>Path.GetFileName(f).Substring(5,32)));

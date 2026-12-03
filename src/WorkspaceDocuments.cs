@@ -14,14 +14,7 @@ namespace QuotaDesk
     {
         private readonly RelayStore store;
         internal WorkspaceDocuments(RelayStore data){store=data;}
-        private static readonly Regex create=new Regex(@"(?:建立|創建|创建|產生|產出|生成|製作|制作|寫成|写成|存成|存為|另存|儲存|保存|匯出|導出|输出|輸出|做成|打包|新建|\b(?:create|generate|save|export|write)\b)",RegexOptions.IgnoreCase);
-        private static readonly Regex format=new Regex(@"(?:\.docx\b|(?<![a-z])word(?![a-z])|\.md\b|markdown|\.txt\b|純文字|纯文本)",RegexOptions.IgnoreCase);
-        internal static bool Requested(string prompt)
-        {
-            var value=(prompt??"").Trim();
-            return value.Length<=6000 && create.IsMatch(value) && format.IsMatch(value) &&
-                !Regex.IsMatch(value,@"^(?:如何|怎[麼么樣样]|為什麼|为什么|how (?:do|can|to)|why )",RegexOptions.IgnoreCase);
-        }
+        internal static bool Requested(string prompt){return WorkspaceDocumentIntent.Requested(prompt);}
         internal static string Suggested(string prompt,string fallback)
         {
             string text=(prompt??"").Trim();
@@ -84,13 +77,29 @@ namespace QuotaDesk
         internal List<RelayExport> List(RelayProject project)
         {
             lock(store.Gate)return store.Index.Exports.Where(e=>e.Project==project.Id && e.Job==project.Job && Supported(e.Path))
-                .OrderByDescending(e=>e.Stamp).Select(e=>RelayJson.Decode<RelayExport>(RelayJson.Encode(e))).ToList();
+                .OrderByDescending(e=>e.Stamp).Select(e=>e.Copy()).ToList();
         }
         private RelayProject Current(RelayProject expected)
         {
             var p=store.Get(expected.Id);
             if(p==null || p.Job!=expected.Job || p.Closed || p.HiddenFromList || store.ResetPending)throw new IOException("這項工作已變更，請重新開啟。");
             return p;
+        }
+        internal string WorkFolder(RelayProject project,bool create)
+        {
+            if(project.WorkFolder!=null)return RelayFiles.Root(project.WorkFolder);
+            Guid job;if(!Guid.TryParseExact(project.Job,"N",out job))throw new IOException("工作識別碼無效。");
+            string parent=RelayFiles.At(store.Home,"work-files");
+            if(create)Directory.CreateDirectory(parent);
+            if(!Directory.Exists(parent))return Path.Combine(parent,project.Job);
+            string folder=RelayFiles.At(parent,project.Job);
+            if(create)Directory.CreateDirectory(folder);
+            return Directory.Exists(folder)?RelayFiles.Root(folder):folder;
+        }
+        internal void SetWorkFolder(RelayProject project,string folder)
+        {
+            folder=RelayFiles.Root(folder);
+            lock(store.Gate){var next=Current(project).Copy();next.WorkFolder=folder;next.OutputFolder=folder;store.Put(next);}
         }
         internal void SetFolder(RelayProject project,string folder)
         {
@@ -100,8 +109,30 @@ namespace QuotaDesk
         internal string Create(RelayProject project,string target,string markdown,string turn)
         {
             if(string.IsNullOrWhiteSpace(markdown))throw new IOException("這則回覆沒有可寫入的內容。");
+            return Write(project,target,markdown,turn,false);
+        }
+        internal string CreateFromAction(RelayProject project,string folder,string json,string turn)
+        {
+            var data=RelayJson.Decode<Dictionary<string,object>>(json);
+            object value,empty;
+            if(data==null || !data.TryGetValue("content",out value) || !(value is string) || !data.TryGetValue("blank",out empty) || !(empty is bool))
+                throw new IOException("模型沒有提供完整的文件內容。");
+            string name=Leaf(RelayJson.Str(data,"name")),body=(string)value;
+            if(body.Length>512000 || (bool)empty && body.Length!=0)throw new IOException("文件內容與建立要求不符。");
+            if(!string.Equals(WorkFolder(Current(project),false),RelayFiles.Root(folder),StringComparison.OrdinalIgnoreCase))throw new IOException("工作資料夾已變更。");
+            string target=Available(folder,name);
+            return (bool)empty?CreateBlank(project,target,turn):Create(project,target,body,turn);
+        }
+        internal string CreateLiteral(RelayProject project,string target,string content,string turn)
+        {return Write(project,target,content,turn,true);}
+        internal string CreateBlank(RelayProject project,string target,string turn)
+        {
+            return Write(project,target,string.Empty,turn,true);
+        }
+        private string Write(RelayProject project,string target,string markdown,string turn,bool literal)
+        {
             string full=CheckTarget(target),ext=Path.GetExtension(full).ToLowerInvariant();
-            var document=ext==".md"?null:ReplyDocument.Parse(markdown);
+            var document=ext==".md"?null:literal?ReplyDocument.Literal(markdown):ReplyDocument.Parse(markdown);
             lock(store.Gate)
             {
                 var p=Current(project);CheckTarget(full);

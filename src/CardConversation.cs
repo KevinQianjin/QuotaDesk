@@ -16,10 +16,17 @@ namespace QuotaDesk
             internal int Part,Offset;
             internal ReplyDocument Document;
             internal bool Answer;
-            internal bool Summary,Expanded,CanFold,Continuation;
+            internal bool Summary,Expanded,CanFold,Continuation,Slice;
             internal bool User, Day, Empty, Error;
             internal bool HasFull { get { return !Continuation && (Error || CanFold); } }
-            internal int Top, Height, Width, BodyHeight,HeaderHeight;
+            internal int Top, Height, Width, BodyHeight,HeaderHeight,MeasuredWidth=-1;
+            internal float MeasuredScale;
+            internal bool Same(Entry other)
+            {
+                return Key==other.Key && Author==other.Author && Time==other.Time && Body==other.Body && Revision==other.Revision &&
+                    FollowId==other.FollowId && DiscussId==other.DiscussId && DetailId==other.DetailId && Answer==other.Answer && Summary==other.Summary &&
+                    User==other.User && Day==other.Day && Empty==other.Empty && Error==other.Error;
+            }
             internal bool Stacked,WrapActions;
         }
 
@@ -31,7 +38,8 @@ namespace QuotaDesk
         private readonly Action<string> openDraft,followDiscussion,detailReply,readReply;
         private readonly Font codeFont=new Font(FontFamily.GenericMonospace,Ui.Body.Size);
         private readonly ContextMenuStrip copyMenu = new ContextMenuStrip(), replyMenu=new ContextMenuStrip();
-        private string transcript = "";
+        internal Func<IList<CardTurn>> FullHistory;
+        private bool lastBusy;
         private int contentHeight;
         private float scale = 1;
         private bool layingOut,onPaper;
@@ -40,9 +48,18 @@ namespace QuotaDesk
         {
             BackColor=viewport.BackColor=onPaper?Ui.Card:Ui.Page;
             Ui.StyleMenu(copyMenu);Ui.StyleMenu(replyMenu);
-            ClearRows();PlaceRows();
+            foreach(var entry in entries)entry.MeasuredWidth=-1;
+            ClearRows();Reflow(AtEnd(),scroll.Value);
         }
-        internal string Transcript { get { return string.Join("\n\n",messages.Select(e=>e.Day?e.Body:e.Author+"  "+e.Time+"\n"+e.Document.Text)); } }
+        internal string Transcript
+        {
+            get
+            {
+                var lines=FullHistory==null?messages:Describe(FullHistory(),"",lastBusy,new HashSet<string>(),null);
+                return string.Join("\n\n",lines.Select(e=>e.Day?e.Body:e.Author+"  "+e.Time+"\n"+
+                    (e.Document!=null?e.Document.Text:e.Answer?ReplyDocument.Parse(e.Body).Text:e.Body)));
+            }
+        }
         internal bool HasDraftLink { get { return entries.Any(e => e.Revision != null); } }
 
         internal CardConversation(Action<string> draft,Action<string> follow=null,Action<string> discuss=null,Action<string> detail=null,Action<string> read=null)
@@ -60,7 +77,7 @@ namespace QuotaDesk
             MouseWheel += Wheel;
             viewport.MouseWheel += Wheel;
             Ui.StyleMenu(copyMenu);
-            copyMenu.Items.Add("複製全部對話", null, (s, e) => { if (transcript.Length > 0) Clipboard.SetText(Transcript); });
+            copyMenu.Items.Add("複製全部對話", null, (s, e) => { if (messages.Count > 0) Clipboard.SetText(Transcript); });
             viewport.ContextMenuStrip = copyMenu;
             if(discuss!=null)
             {
@@ -68,7 +85,7 @@ namespace QuotaDesk
                     var source=replyMenu.SourceControl;var id=source==null?null:source.Tag as string;
                     if(id!=null)discuss(id);
                 });
-                replyMenu.Items.Add("複製全部對話",null,(s,e)=>{if(transcript.Length>0)Clipboard.SetText(Transcript);});
+                replyMenu.Items.Add("複製全部對話",null,(s,e)=>{if(messages.Count>0)Clipboard.SetText(Transcript);});
             }
             SizeChanged += (s, e) => Reflow(AtEnd(), scroll.Value);
         }
@@ -84,12 +101,8 @@ namespace QuotaDesk
             Reflow(follow, scroll.Value);
         }
 
-        internal void Bind(IList<CardTurn> turns, string goal, bool busy, ISet<string> saved, string legacyFlow, bool newJob)
+        private List<Entry> Describe(IList<CardTurn> turns,string goal,bool busy,ISet<string> saved,string legacyFlow)
         {
-            bool follow = newJob || AtEnd();
-            int offset=scroll.Value;
-            var anchor=entries.LastOrDefault(e=>e.Top<=offset);
-            if(newJob)expansion.Clear();
             var next = new List<Entry>();
             DateTime lastDay = DateTime.MinValue;
             foreach (var turn in turns)
@@ -115,7 +128,7 @@ namespace QuotaDesk
                 if (parts.Count == 0) parts.Add(state == "處理中" ? "正在準備回覆…" : state ?? "");
                 if(!string.IsNullOrWhiteSpace(turn.Model) || turn.Discussion!=null)status+="  ·  "+CardModels.Label(turn.Model);
                 status+=turn.Effort==null && turn.Discussion!=null && turn.Model!=null?" · 推理預設":CardModels.EffortLabel(turn.Effort);
-                if(turn.Discussion!=null && !string.IsNullOrEmpty(turn.Phase))status+="  ·  "+turn.Phase;
+                if(turn.Discussion!=null && !string.IsNullOrEmpty(turn.Phase) && (!onPaper || turn.Phase!="回覆"))status+="  ·  "+turn.Phase;
                 next.Add(new Entry { Key=key,Answer=state=="已完成" && !string.IsNullOrWhiteSpace(turn.Reply),Summary=turn.GroupFinal || turn.Phase=="討論總結",DetailId=detailReply!=null && state=="已完成" && !string.IsNullOrWhiteSpace(turn.Reply)?turn.Id:null,Error = state == "需處理", DiscussId=turn.Discussion==null && turn.State=="已完成" && !string.IsNullOrWhiteSpace(turn.Reply)?turn.Id:null,
                     FollowId = followDiscussion!=null && (turn.GroupFinal || turn.Phase=="討論總結") && turn.State=="已完成" ? turn.Id : null,
                     Author = turn.Target, Time = status, Body = string.Join("\n", parts), Revision = version });
@@ -123,22 +136,29 @@ namespace QuotaDesk
             if (next.Count == 0)
                 next.Add(new Entry { Empty = true, Author = string.IsNullOrWhiteSpace(goal) ? "任務對話" : "工作目標",
                     Body = string.IsNullOrWhiteSpace(goal) ? "選擇工具，寫下第一個問題。" : goal });
-            // A flow may report many intermediate events without changing anything in the conversation.
-            string plain = string.Join("\n\n", next.Select(e => e.Day ? e.Body : e.Author + "  " + e.Time + "\n" + e.Body));
-            if (!newJob && transcript == plain && messages.Select(e => new {e.Key,e.Revision}).SequenceEqual(next.Select(e => new {e.Key,e.Revision}))) return;
+            return next;
+        }
+        internal void Bind(IList<CardTurn> turns,string goal,bool busy,ISet<string> saved,string legacyFlow,bool newJob,bool earlier=false)
+        {
+            lastBusy=busy;bool follow=newJob || AtEnd();int offset=scroll.Value;
+            var anchor=entries.LastOrDefault(e=>e.Top<=offset);
+            if(newJob)expansion.Clear();
+            var next=Describe(turns,goal,busy,saved,legacyFlow);
+            if(!newJob && next.Count==messages.Count && next.Zip(messages,(a,b)=>a.Same(b)).All(same=>same))return;
             var previous=messages.LastOrDefault(e=>e.Answer);
             var existing=new Dictionary<string,Entry>();
             if(!newJob)foreach(var item in messages)if(item.Key!=null)existing[item.Key]=item;
-            foreach(var item in next)
+            for(int i=0;i<next.Count;i++)
             {
-                Entry prior;
+                var item=next[i];Entry prior;
+                if(item.Key!=null && existing.TryGetValue(item.Key,out prior) && item.Same(prior)){next[i]=prior;continue;}
                 if(item.Key!=null && existing.TryGetValue(item.Key,out prior) && prior.Body==item.Body && prior.Answer==item.Answer)item.Document=prior.Document;
                 else item.Document=item.Answer?ReplyDocument.Parse(item.Body):ReplyDocument.Literal(item.Body);
             }
-            ClearRows();
+            if(newJob)ClearRows();
             messages.Clear();messages.AddRange(next);BuildEntries();
-            transcript = plain;
             Reflow(follow,offset);
+            if(earlier){scroll.Value=0;return;}
             var latest=messages.LastOrDefault();
             if(follow && latest!=null && latest.Answer && (newJob || previous==null || previous.Key!=latest.Key || previous.Body!=latest.Body))
             {
@@ -159,8 +179,10 @@ namespace QuotaDesk
             foreach(var original in messages)
             {
                 bool selected;
-                original.Expanded=original.Key!=null && expansion.TryGetValue(original.Key,out selected)?selected:original.Summary || original==latest;
-                if(!original.Expanded || original.Day || original.Error){entries.Add(original);continue;}
+                bool expanded=!onPaper && (original.Key!=null && expansion.TryGetValue(original.Key,out selected)?selected:original.Summary || original==latest);
+                if(original.Expanded!=expanded){original.MeasuredWidth=-1;original.CanFold=false;original.Expanded=expanded;}
+                if(!expanded || original.Day || original.Error || (original.Document.Text.Length<=3200 && original.Document.Text.Count(c=>c=='\n')<100))
+                {entries.Add(original);continue;}
                 string value=original.Document.Text;int at=0,part=0;
                 do
                 {
@@ -172,7 +194,7 @@ namespace QuotaDesk
                         if(boundary>=at)end=boundary+1;
                         if(char.IsHighSurrogate(value[end-1]))end--;
                     }
-                    var piece=new Entry{Key=original.Key,Part=part,Offset=at,Document=original.Document,Answer=original.Answer,Expanded=true,Continuation=part>0,User=original.User,
+                    var piece=new Entry{Key=original.Key,Slice=true,Part=part,Offset=at,Document=original.Document,Answer=original.Answer,Expanded=true,Continuation=part>0,User=original.User,
                         Author=original.Author,Time=original.Time,Body=value.Substring(at,end-at),Revision=part==0?original.Revision:null,
                         CanFold=part==0 && end<value.Length,DetailId=end==value.Length?original.DetailId:null,
                         FollowId=end==value.Length?original.FollowId:null,DiscussId=original.DiscussId};
@@ -183,10 +205,11 @@ namespace QuotaDesk
         private void Toggle(Entry item)
         {
             if(item.Error){ReadFull(item);return;}
+            if(onPaper && CanRead(item)){readReply(item.Key);return;}
             int offset=scroll.Value;
-            expansion[item.Key]=!item.Expanded;ClearRows();BuildEntries();Reflow(false,offset);
+            bool expand=!item.Expanded;expansion[item.Key]=expand;ClearRows();BuildEntries();Reflow(false,offset);
             var first=entries.First(e=>e.Key==item.Key);
-            if(!item.Expanded && first.Top<offset)scroll.Value=Math.Min(Limit,first.Top);
+            if(expand && first.Top<offset)scroll.Value=Math.Min(Limit,first.Top);
         }
 
         private void ClearRows()
@@ -197,18 +220,20 @@ namespace QuotaDesk
 
         private void MeasureEntries(int width)
         {
-            width=Math.Min(width,Px(850));
+            width=Math.Min(width,TrackLimit);
             int y = Px(8);
             const TextFormatFlags wrap = TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix | TextFormatFlags.TextBoxControl;
             foreach (var entry in entries)
             {
-                entry.Top = y;
+                entry.Top=y;
+                if(entry.MeasuredWidth==width && entry.MeasuredScale==scale){y+=entry.Height+Px(entry.Day?5:14);continue;}
+                entry.MeasuredWidth=width;entry.MeasuredScale=scale;
                 if (entry.Day) { entry.Width = width; entry.Height = Px(30); }
                 else
                 {
-                    int max=Math.Max(1,Math.Min(Math.Min(width-Px(12),Px(entry.User?590:735)),width*(entry.User?82:96)/100));
+                    int max=Math.Max(1,Math.Min(Math.Min(width-Px(12),Px(entry.User?590:onPaper?930:735)),width*(entry.User?80:98)/100));
                     int inset = Px(16);
-                    string normalized=entry.Expanded?entry.Body:entry.Document.Text;
+                    string normalized=entry.Slice?entry.Body:entry.Document.Text;
                     entry.Preview = entry.Error ? normalized.Split('\n')[0] : normalized;
                     if(entry.Error)entry.Preview=RelayJson.Short(entry.Preview,105);
                     if(!entry.Expanded && entry.Preview.Length>8000)entry.Preview=RelayJson.Short(entry.Preview,8000);
@@ -231,12 +256,12 @@ namespace QuotaDesk
                     if(!entry.Expanded)entry.CanFold=entry.Preview.Length<normalized.Length;
                     else if(!entry.Continuation)entry.CanFold=entry.CanFold || measured.Height>maxBody;
                     if (entry.Preview.Length < normalized.Length) entry.Preview = entry.Preview.TrimEnd() + "…";
-                    bool full = entry.HasFull;
                     int header = AuthorWidth(entry.Author) + Px(6) + TextRenderer.MeasureText(entry.Time ?? "", Ui.Small).Width + Px(7);
                     if (!entry.User && !entry.Empty) header += Math.Min(LineHeight, Px(24)) + Px(7);
-                    int tools=(entry.Revision==null?0:DraftWidth+Px(5))+(CanRead(entry)?ReadWidth+Px(5):0);
+                    int tools=(entry.Revision==null?0:DraftWidth+Px(5))+(CanRead(entry)?ReadWidth+Px(5):0)+(onPaper && entry.DetailId!=null?FollowupWidth+Px(5):0);
                     header+=tools;
                     entry.Width = Math.Min(max, Math.Max(Px(entry.User ? 98 : 178), Math.Max(header, measured.Width + 12) + 2 * inset));
+                    if(onPaper && !entry.User && !entry.Empty)entry.Width=max;
                     entry.Stacked=!entry.User && !entry.Continuation && header>entry.Width-2*inset;
                     entry.WrapActions=entry.Stacked && tools+AuthorWidth(entry.Author)+Px(37)>entry.Width-2*inset;
                     entry.HeaderHeight=entry.Continuation?0:LineHeight+(entry.WrapActions?LineHeight+Px(3):0)+(entry.Stacked?TextRenderer.MeasureText(entry.Time??"",Ui.Small,new Size(Math.Max(1,entry.Width-2*inset),int.MaxValue),wrap).Height+Px(4):0);
@@ -251,7 +276,7 @@ namespace QuotaDesk
                     }
                     int paragraphs=entry.Preview.Count(ch=>ch=='\n')+1;
                     entry.BodyHeight=(int)Math.Ceiling(entry.BodyHeight*1.16)+paragraphs*Px(4)+Px(3);
-                    entry.Height=Px(24)+entry.HeaderHeight+entry.BodyHeight+Px(full || entry.DetailId!=null?44:12)+(entry.FollowId==null?0:Px(34));
+                    entry.Height=Px(onPaper?17:24)+entry.HeaderHeight+entry.BodyHeight+Px((NeedsExpand(entry) || entry.DetailId!=null && !onPaper)?44:12)+(entry.FollowId==null?0:Px(34));
                 }
                 y+=entry.Height+Px(entry.Day?5:14);
             }
@@ -260,7 +285,10 @@ namespace QuotaDesk
 
         private int AuthorWidth(string name) { return TextRenderer.MeasureText(name, Ui.Bold).Width + 2; }
         private bool CanRead(Entry e){return readReply!=null && e.Answer && !e.Continuation && e.Key!=null;}
-        private int ReadWidth{get{return Math.Max(Px(48),TextRenderer.MeasureText("閱讀",Ui.Small).Width+Px(14));}}
+        private int TrackLimit{get{return Px(onPaper?1020:850);}}
+        private int ReadWidth{get{return Math.Max(Px(66),TextRenderer.MeasureText("閱讀全文",Ui.Small).Width+Px(14));}}
+        private int FollowupWidth{get{return Math.Max(Px(42),TextRenderer.MeasureText("追問",Ui.Small).Width+Px(12));}}
+        private bool NeedsExpand(Entry entry){return entry.HasFull && !(onPaper && CanRead(entry));}
         private int DraftWidth { get { return Math.Max(Px(76), TextRenderer.MeasureText("查看草稿", Ui.Small).Width + Px(12)); } }
         private int LineHeight { get { return Math.Max(Px(25), Ui.Bold.Height + Px(5)); } }
         private void Reflow(bool follow, int offset)
@@ -270,9 +298,14 @@ namespace QuotaDesk
             try
             {
                 int room = Math.Max(1, ClientSize.Width - Px(10));
-                MeasureEntries(room);
-                scroll.Visible = contentHeight > ClientSize.Height;
-                if (scroll.Visible) MeasureEntries(Math.Max(1, room - scroll.Width));
+                int narrow=Math.Max(1,room-scroll.Width);
+                // Every row is at least 30 logical pixels tall. Long histories need only the final scrollbar width.
+                if((long)entries.Count*Px(30)>ClientSize.Height){scroll.Visible=true;MeasureEntries(narrow);}
+                else
+                {
+                    MeasureEntries(room);scroll.Visible=contentHeight>ClientSize.Height;
+                    if(scroll.Visible && Math.Min(room,TrackLimit)!=Math.Min(narrow,TrackLimit))MeasureEntries(narrow);
+                }
                 scroll.Minimum = 0; scroll.LargeChange = Math.Max(1, ClientSize.Height);
                 scroll.SmallChange = Px(30); scroll.Maximum = Math.Max(0, contentHeight - 1);
                 scroll.Value = follow ? Limit : Math.Min(offset, Limit);
@@ -302,14 +335,14 @@ namespace QuotaDesk
                 {
                     Control row;
                     if (visibleRows.TryGetValue(e, out row) && !e.Day &&
-                        ((row.Controls["ReadFull"] != null) != e.HasFull))
+                        ((row.Controls["ReadFull"] != null) != NeedsExpand(e)))
                     { row.Dispose(); visibleRows.Remove(e); }
                     if (!visibleRows.TryGetValue(e, out row))
                     {
                         row = e.Day ? DayLabel(e.Body) : MessageRow(e);
                         visibleRows.Add(e, row); viewport.Controls.Add(row);
                     }
-                    int track=Math.Min(viewport.ClientSize.Width,Px(850));int left=(viewport.ClientSize.Width-track)/2;
+                    int track=Math.Min(viewport.ClientSize.Width,TrackLimit);int left=(viewport.ClientSize.Width-track)/2;
                     int x=e.Day?0:left+(e.User?track-e.Width-Px(6):Px(6));
                     row.SetBounds(x, e.Top - offset, e.Day ? viewport.ClientSize.Width : e.Width, e.Height);
                     if (!e.Day) LayoutMessage(row, e);
@@ -327,11 +360,11 @@ namespace QuotaDesk
 
         private Control MessageRow(Entry entry)
         {
-            var row = new Surface { Dock = DockStyle.None, CornerRadius = 17, Name = entry.User ? "UserBubble" : "ReplyBubble",
-                BackColor = entry.User ? Ui.ColorPair(0xE4EEFF, 0x263A58) : onPaper?Ui.Pale:Ui.Card };
+            Panel row=onPaper && !entry.User?(Panel)new Panel():new Surface{CornerRadius=17};
+            row.Dock=DockStyle.None;row.Name=entry.User?"UserBubble":"ReplyBubble";row.BackColor=entry.User?Ui.ColorPair(0xE4EEFF,0x263A58):Ui.Card;
             var author = Ui.Label(entry.Author, Ui.Bold, Ui.Ink); author.Name = "Author"; author.Dock = DockStyle.None;
             var time = Ui.Label(entry.Time ?? "", Ui.Small, Ui.Muted); time.Name = "Time"; time.Dock = DockStyle.None;
-            if (!entry.Continuation && !entry.User && !entry.Empty) row.Controls.Add(new PictureBox { Name = "Brand", Image = QuotaRing.Mark(entry.Author), SizeMode = PictureBoxSizeMode.Zoom });
+            if (!entry.Continuation && !entry.User && !entry.Empty && TaskRoutes.ServicesList.Contains(entry.Author)) row.Controls.Add(new PictureBox { Name = "Brand", Image = QuotaRing.Mark(entry.Author), SizeMode = PictureBoxSizeMode.Zoom });
             var body = new ReadingBox { Name = "MessageText",  AccessibleName = entry.Author + "的訊息", ReadOnly = true,
                 TabStop = false, Font = Ui.Body, BorderStyle = BorderStyle.None, ScrollBars = RichTextBoxScrollBars.None,
                 DetectUrls = false, BackColor = row.BackColor, ForeColor = Ui.Ink, Margin = Padding.Empty };
@@ -340,7 +373,7 @@ namespace QuotaDesk
             if(entry.DiscussId!=null && replyMenu.Items.Count>0){body.Tag=entry.DiscussId;body.ContextMenuStrip=replyMenu;}
             if(CanRead(entry))
             {
-                var read=(SoftButton)Ui.Button("閱讀",false,(s,e)=>readReply(entry.Key));read.Name="ReadArticle";read.AccessibleName="閱讀完整回覆與存成文件";
+                var read=(SoftButton)Ui.Button("閱讀全文",false,(s,e)=>readReply(entry.Key));read.Name="ReadArticle";read.Tag=entry.Key;read.AccessibleName="閱讀完整回覆與存成文件";
                 read.AutoSize=false;read.Font=Ui.Small;read.Padding=Padding.Empty;read.SetColors(ButtonTone.Quiet);row.Controls.Add(read);
             }
             if (entry.Revision != null)
@@ -349,14 +382,14 @@ namespace QuotaDesk
                 link.Name = "ReplyDraft"; link.Tag = entry.Revision; link.Pill = true; link.SetColors(ButtonTone.Quiet);
                 link.AutoSize = false; link.Font = Ui.Small; link.Padding = Padding.Empty; row.Controls.Add(link);
             }
-            if (entry.HasFull)
+            if (NeedsExpand(entry))
             {
                 var full = Ui.Button(entry.Error ? "查看完整錯誤" : entry.Expanded?"收合":"展開全文", false, (s, e) => Toggle(entry));
                 full.Name = "ReadFull"; full.Font = Ui.Small; full.Padding = Padding.Empty; full.AutoSize = false; row.Controls.Add(full);
             }
             if(entry.DetailId!=null)
             {
-                var detail=Ui.Button("請詳細說明",false,(s,e)=>detailReply(entry.DetailId));detail.Name="ExplainReply";detail.Font=Ui.Small;detail.AutoSize=false;detail.Padding=Padding.Empty;row.Controls.Add(detail);
+                var detail=(SoftButton)Ui.Button(onPaper?"追問":"請詳細說明",false,(s,e)=>detailReply(entry.DetailId));if(onPaper)detail.SetColors(ButtonTone.Quiet);detail.AccessibleName="請詳細說明這則回覆";detail.Name="ExplainReply";detail.Font=Ui.Small;detail.AutoSize=false;detail.Padding=Padding.Empty;row.Controls.Add(detail);
             }
             if(entry.FollowId!=null)
             {
@@ -378,6 +411,7 @@ namespace QuotaDesk
             author.SetBounds(x, y, aw, LineHeight); x += aw + Px(6);
             int edge = row.Width - pad;
             int actionY=y+(entry.WrapActions?LineHeight+Px(3):0);
+            var detail=row.Controls["ExplainReply"];if(onPaper && detail!=null){detail.SetBounds(edge-FollowupWidth,actionY,FollowupWidth,LineHeight);edge-=FollowupWidth+Px(6);}
             var read=row.Controls["ReadArticle"];if(read!=null){read.SetBounds(edge-ReadWidth,actionY,ReadWidth,LineHeight);edge-=ReadWidth+Px(5);}
             if (draft!=null){draft.SetBounds(edge-DraftWidth,actionY,DraftWidth,LineHeight);edge-=DraftWidth+Px(5);}
             int meta=LineHeight+(entry.WrapActions?LineHeight+Px(3):0);
@@ -387,11 +421,11 @@ namespace QuotaDesk
             if (body.Displayed!=entry.Preview){entry.Document.Show(body,entry.Offset,entry.Preview);body.Displayed=entry.Preview;}
             body.SetBounds(pad, y + entry.HeaderHeight + Px(8), Math.Max(1, row.Width - 2 * pad), entry.BodyHeight);
             var full = row.Controls["ReadFull"];
+            if(full!=null)full.Text=entry.Error?"查看完整錯誤":entry.Expanded?"收合":"展開全文";
             if (full != null) full.SetBounds(pad, body.Bottom + Px(2), Math.Max(Px(95), TextRenderer.MeasureText(full.Text, full.Font).Width + Px(18)), Px(27));
-            var detail=row.Controls["ExplainReply"];
-            if(detail!=null)detail.SetBounds(full==null?pad:full.Right+Px(5),body.Bottom+Px(2),Math.Max(Px(100),TextRenderer.MeasureText(detail.Text,detail.Font).Width+Px(12)),Px(27));
+            if(detail!=null && !onPaper)detail.SetBounds(full==null?pad:full.Right+Px(5),body.Bottom+Px(2),Math.Max(Px(100),TextRenderer.MeasureText(detail.Text,detail.Font).Width+Px(12)),Px(27));
             var follow=row.Controls["FollowDiscussion"];
-            if(follow!=null)follow.SetBounds(pad,(detail!=null?detail.Bottom:full==null?body.Bottom:full.Bottom)+Px(3),Math.Min(row.Width-2*pad,Math.Max(Px(126),TextRenderer.MeasureText(follow.Text,follow.Font).Width+Px(18))),Px(29));
+            if(follow!=null)follow.SetBounds(pad,(detail!=null && !onPaper?detail.Bottom:full==null?body.Bottom:full.Bottom)+Px(3),Math.Min(row.Width-2*pad,Math.Max(Px(126),TextRenderer.MeasureText(follow.Text,follow.Font).Width+Px(18))),Px(29));
         }
 
         private void ReadFull(Entry entry)

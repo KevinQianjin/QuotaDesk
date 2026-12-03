@@ -91,6 +91,8 @@ namespace QuotaDesk
                 Check(rpc.Models().All(m=>!string.IsNullOrWhiteSpace(m.Id)),"official app-server accepts the model/list contract");
                 var preview=new CardPreview{Project=new RelayProject{Root=root},Request=new CardRequest{Target=Services.Codex},Session=id};
                 Check(new FileInfo(file).Length>RelayJson.MaxBytes && rpc.OpenCardThread(preview)==id,"official CLI recovers long persisted thread using only its latest status and metadata");
+                preview.Session=null;preview.WorkspaceWrite=true;
+                Guid local;Check(Guid.TryParse(rpc.OpenCardThread(preview),out local),"official app-server accepts a writable folder without starting a model turn");
             }
         }
     }

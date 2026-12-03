@@ -1,12 +1,12 @@
-# 剩餘額度 · QuotaDesk 2.23.0
+# 剩餘額度 · QuotaDesk 2.23.1
 
 在同一個視窗查看 Codex、DeepSeek、Antigravity 的 Gemini 與 Kimi 額度，也可以把選定服務的圖示放在工作列時鐘旁。介面採繁體中文，適用於具備 .NET Framework 4.7.2 或更新版本的 Windows 10、11。
 
-[下載 Windows 執行檔](https://github.com/KevinQianjin/QuotaDesk/releases/download/v2.23.0/QuotaDesk-2.23.0.exe) · [下載 ZIP（含程式、說明、MIT 授權與原始碼）](https://github.com/KevinQianjin/QuotaDesk/releases/download/v2.23.0/QuotaDesk-Windows-2.23.0.zip)
+[下載 Windows 執行檔](https://github.com/KevinQianjin/QuotaDesk/releases/download/v2.23.1/QuotaDesk-2.23.1.exe) · [下載 ZIP（含程式、說明、MIT 授權與原始碼）](https://github.com/KevinQianjin/QuotaDesk/releases/download/v2.23.1/QuotaDesk-Windows-2.23.1.zip)
 
 ## 開啟面板
 
-直接開啟 `QuotaDesk-2.23.0.exe`，或將 ZIP 解壓縮至新資料夾後開啟其中的同名程式。標題列與系統匣圖示會顯示「額度總覽 2.23.0」。如已在執行另一版本，啟動視窗會等候切換。先儲存舊版正在編輯的記錄，再到 Windows 系統匣對舊版圖示按右鍵，選「結束程式」，新版就會自動開啟。兩版共用本機記錄及 Windows 認證管理員中的 DeepSeek 與 Kimi 連線。
+直接開啟 `QuotaDesk-2.23.1.exe`，或將 ZIP 解壓縮至新資料夾後開啟其中的同名程式。標題列與系統匣圖示會顯示「額度總覽 2.23.1」。如已在執行另一版本，啟動視窗會等候切換。先儲存舊版正在編輯的記錄，再到 Windows 系統匣對舊版圖示按右鍵，選「結束程式」，新版就會自動開啟。兩版共用本機記錄及 Windows 認證管理員中的 DeepSeek 與 Kimi 連線。
 
 在 **顯示設定 → 外觀與提示 → 外觀** 可開關 **霧面玻璃外觀**。主頁頂欄、工作區模式切換和輸入區會透出柔和底色。淺色和深色主題各有配色，Windows 高對比或關閉透明效果時會使用實色。
 
@@ -14,21 +14,21 @@
 
 ## 在本機建立、編輯與管理文件
 
-在模型工作區輸入「幫我把上面的日記存成『12月3日日記』.docx」，或在輸入框左下選 **建立本機文件**。第一次選擇儲存位置後，該工作會記住資料夾。Codex、Antigravity 或 DeepSeek 負責撰寫內容，QuotaDesk 在 Windows 建立真正的 Word、Markdown 或純文字檔。多模型協作會把最後的定稿寫入檔案。遇到同名檔時會使用新的名稱。單純把既有回覆存檔，可按回覆上的 **閱讀 → 存成文件**，直接使用原有答案。
+在模型工作區輸入「幫我把上面的日記存成『12月3日日記』.docx」，或在輸入框左下選 **建立本機文件**。每項工作預設有專用的本機資料夾。按 **管理工作 → 選擇本機工作資料夾** 可改用自己的資料夾。在普通工作區，Codex 使用官方 workspace-write 沙箱，Antigravity 使用官方 accept-edits 與沙箱，兩者都在持久的工作資料夾執行。DeepSeek 可交付文件動作，由 QuotaDesk 核對檔名並寫入 Word、Markdown 或 TXT。要用純文字討論，可在 **管理工作** 勾選 **僅文字討論**。多模型協作會把最後的定稿寫入檔案。遇到同名檔時會使用新的名稱。輸入「建立空白 Word」、在詢問 Word 內容時回「空白的」，或選 **文件 → 新增空白文件**，都會直接建檔，模型呼叫次數為零。已有正文可用 **閱讀全文 → 存成文件**，或輸入「把上一則回覆存成 Word」。
 
-- **文件** 列出這項工作存到本機的成果。雙擊可閱讀全文，**開啟文件** 會使用 Windows 預設應用程式，**顯示位置** 會在檔案總管選中該檔。**更多** 可重新命名或移至資源回收筒。[文件清單](https://github.com/KevinQianjin/QuotaDesk/releases/download/v2.23.0/QuotaDesk-2.23.0-documents.png)
+- **文件** 列出這項工作存到本機的成果。雙擊可閱讀全文，**開啟文件** 會使用 Windows 預設應用程式，**顯示位置** 會在檔案總管選中該檔。**更多** 可重新命名或移至資源回收筒。[文件清單](https://github.com/KevinQianjin/QuotaDesk/releases/download/v2.23.1/QuotaDesk-2.23.1-documents.png)
 - 要修改已有的文件，選 **管理工作 → 編輯既有本機文件**，或在文件的 **更多** 選 **用模型編輯這份文件**。輸入修改要求並送出，收到草稿後可檢查差異再套用到原檔。若目前工作的來源或待處理草稿不同，會另開一項文件工作，保留原工作進度。
 - 工作名稱旁的 **管理工作** 可以查看工作詳情與位置、重新命名或刪除工作。刪除工作會清掉對話及程式記錄，另外存出的本機文件會留在原處。
-- 長回覆有固定的最大欄寬。按 **閱讀** 可獨立閱讀及選取全文，並可另存到本機。有表格或等寬圖文的回覆可開啟 **查看圖表**，在獨立的表格或可橫向捲動的圖文檢視器閱讀。[閱讀畫面](https://github.com/KevinQianjin/QuotaDesk/releases/download/v2.23.0/QuotaDesk-2.23.0-article.png)
+- 工作區先載入最近八輪，較早的對話可按需載入。寬視窗會並排顯示工作資料夾與最近文件。按 **閱讀全文** 可放大閱讀完整原文、跳到文末、複製全文或另存。有表格或等寬圖文的回覆可開啟 **查看圖表**，在獨立的表格或可橫向捲動的圖文檢視器閱讀。[閱讀畫面](https://github.com/KevinQianjin/QuotaDesk/releases/download/v2.23.1/QuotaDesk-2.23.1-article.png)
 
 ## 主頁與多模型工作區
 
-開啟程式會直接顯示 **額度總覽**。從底部按 **多模型工作區** 可以建立新工作，按 **工作交接** 可以接續已有的對話或專案。[主頁畫面](https://github.com/KevinQianjin/QuotaDesk/releases/download/v2.23.0/QuotaDesk-2.23.0-overview.png)
+開啟程式會直接顯示 **額度總覽**。從底部按 **多模型工作區** 可以建立新工作，按 **工作交接** 可以接續已有的對話或專案。[主頁畫面](https://github.com/KevinQianjin/QuotaDesk/releases/download/v2.23.1/QuotaDesk-2.23.1-overview.png)
 
 1. 在 **多模型工作區** 選 **單模型** 或 **多模型**，寫下目標。例如「幫我寫一份三天的試用計畫」。單模型可在上方直接選工具，按 **型號與推理** 選擇型號。多模型可選 **討論問題** 或 **一起做出成果**，由第一位模型起草、接下來的模型審閱，再由選定的模型定稿。
 2. 按 **參與模型** 可選擇發言順序、輪數、型號、推理強度和總結模型。「推理強度」會依所選型號顯示可用選項。Codex 採用本機 CLI 回報的層級，Antigravity 採用 CLI 清單中同系列的變體。DeepSeek Flash 與 V4 Pro 支援關閉、低、高、最高，其他型號可沿用平台預設。[Codex 官方介面](https://developers.openai.com/codex/app-server/) · [Antigravity 官方 CLI](https://antigravity.google/docs/cli/headless/) · [DeepSeek 官方推理參數](https://api-docs.deepseek.com/guides/thinking_mode/)
 3. 按 **送出** 即可開始。沿用同一模型或同一團隊時可直接追問。單、多模型互換，更換型號、參與者或總結模型時，會先顯示前後接手對象與共享原文。取消會保留輸入內容。每次送出前都能按 **看原文**，並在輸入框上方查看預計呼叫次數與付費預算。需要用檔案時按 **工作檔案** 選取。
-4. 在同一個輸入框繼續追問，或按回覆下方的 **請詳細說明** 帶入引用。最新回覆、總結與定稿預設全文展開。較早的長回覆先顯示約 28 行，可原地展開或收合。標題、粗體、清單與程式碼會自動排版。另存 `.txt` 可取得排好的純文字，`.md` 保留原始 Markdown。**成果** 可打開或另存文字成稿。選擇工作檔案協作時，可在 **查看差異** 比較草稿，按 **檢查並套用** 後決定是否寫回原檔。[多模型工作區畫面](https://github.com/KevinQianjin/QuotaDesk/releases/download/v2.23.0/QuotaDesk-2.23.0-workspace.png)
+4. 在同一個輸入框繼續追問，或按回覆旁的 **追問** 帶入引用。對話中保留長文預覽，**閱讀全文** 可看完整文章並捲動到最後一段。標題、粗體、清單與程式碼會自動排版。另存 `.txt` 可取得排好的純文字，`.md` 保留原始 Markdown。**成果** 可打開或另存文字成稿。選擇工作檔案協作時，可在 **查看差異** 比較草稿，按 **檢查並套用** 後決定是否寫回原檔。[多模型工作區畫面](https://github.com/KevinQianjin/QuotaDesk/releases/download/v2.23.1/QuotaDesk-2.23.1-workspace.png)
 
 ## 工作交接
 
@@ -54,17 +54,17 @@
 
 在 **工作交接 → 任務對話**，專案名稱旁的圖示和標題下方的文字會顯示目前的處理工具。你的指示靠右，工具的回覆靠左，同一天的訊息共用一個日期。輸入框上方的「本輪交給」並列 **Codex、Antigravity、DeepSeek** 三個按鈕。點選目的地後，輸入框上方會顯示交接方向，例如 **Codex → Antigravity**。按 **預覽交接** 核對檔案、下一步與帳戶額度，再按 **送給 Antigravity**。交回時點 **Codex** 即可。三組工具都支援雙向交接。
 
-任務卡可在發行版預覽。[淺色對話](https://github.com/KevinQianjin/QuotaDesk/releases/download/v2.23.0/QuotaDesk-2.23.0-task.png) · [深色對話](https://github.com/KevinQianjin/QuotaDesk/releases/download/v2.23.0/QuotaDesk-2.23.0-task-dark.png) · [交接確認](https://github.com/KevinQianjin/QuotaDesk/releases/download/v2.23.0/QuotaDesk-2.23.0-approval.png)
+任務卡可在發行版預覽。[淺色對話](https://github.com/KevinQianjin/QuotaDesk/releases/download/v2.23.1/QuotaDesk-2.23.1-task.png) · [深色對話](https://github.com/KevinQianjin/QuotaDesk/releases/download/v2.23.1/QuotaDesk-2.23.1-task-dark.png) · [交接確認](https://github.com/KevinQianjin/QuotaDesk/releases/download/v2.23.1/QuotaDesk-2.23.1-approval.png)
 
 ### 自選型號
 
-在第一次交接按 **選型號**，或在任務卡選工具後按 **型號**。Codex 從本機 CLI 的 `model/list` 讀取可見型號，Antigravity 使用 `agy models`。你可選清單、填入 CLI 型號代號，或沿用預設。DeepSeek 提供專案已設費率的型號，以及 `deepseek-flash` 和 `deepseek-v4-pro`。**採用建議** 會依問答或修訂用途選出一個候選，顯示理由。付費問答會用同一組輸入、輸出 token 比較費用。確認後記住這項工作在該工具選的型號。[型號選擇畫面](https://github.com/KevinQianjin/QuotaDesk/releases/download/v2.23.0/QuotaDesk-2.23.0-models.png) · [DeepSeek 官方費率](https://api-docs.deepseek.com/quick_start/pricing/)
+在第一次交接按 **選型號**，或在任務卡選工具後按 **型號**。Codex 從本機 CLI 的 `model/list` 讀取可見型號，Antigravity 使用 `agy models`。你可選清單、填入 CLI 型號代號，或沿用預設。DeepSeek 提供專案已設費率的型號，以及 `deepseek-flash` 和 `deepseek-v4-pro`。**採用建議** 會依問答或修訂用途選出一個候選，顯示理由。付費問答會用同一組輸入、輸出 token 比較費用。確認後記住這項工作在該工具選的型號。[型號選擇畫面](https://github.com/KevinQianjin/QuotaDesk/releases/download/v2.23.1/QuotaDesk-2.23.1-models.png) · [DeepSeek 官方費率](https://api-docs.deepseek.com/quick_start/pricing/)
 
 ### 讓模型一起討論
 
 1. 開啟 **任務卡 → 模型討論**，輸入一個議題。選 2 至 3 位參與者，可選不同工具，也可在同一工具指定不同型號。
 2. 選 1 至 3 輪。每輪依畫面順序發言，下一位會看到前面的意見。「總結」預設沿用第 1 位，也可以另選工具與具體型號，包括未參加前面討論的模型。總結會整理共識、分歧和下一步。例如，兩位模型討論一輪，包含總結共呼叫三次。
-3. **預覽討論** 顯示順序、最多呼叫次數、DeepSeek 預算及共享原文。預設只分享議題與本場發言。在單模型對話中可另勾選 **引用上則回覆**。對任一則已完成的單模型回覆按右鍵，選 **引用這則回覆開討論**，會直接勾選該段。勾選 **附上此任務的交接內容** 才加入工作資料。可在原文頁先核對所選檔案、草稿及歷史。按 **開始討論** 後，任務卡逐則顯示發言；按 **停止討論** 會取消當前請求及後續輪次。已送出的 API 請求依平台實際用量計費。[討論設定畫面](https://github.com/KevinQianjin/QuotaDesk/releases/download/v2.23.0/QuotaDesk-2.23.0-discussion.png)
+3. **預覽討論** 顯示順序、最多呼叫次數、DeepSeek 預算及共享原文。預設只分享議題與本場發言。在單模型對話中可另勾選 **引用上則回覆**。對任一則已完成的單模型回覆按右鍵，選 **引用這則回覆開討論**，會直接勾選該段。勾選 **附上此任務的交接內容** 才加入工作資料。可在原文頁先核對所選檔案、草稿及歷史。按 **開始討論** 後，任務卡逐則顯示發言；按 **停止討論** 會取消當前請求及後續輪次。已送出的 API 請求依平台實際用量計費。[討論設定畫面](https://github.com/KevinQianjin/QuotaDesk/releases/download/v2.23.1/QuotaDesk-2.23.1-discussion.png)
 
 總結下方的 **帶入交接對話** 會在同一張任務卡帶入這份總結全文，預選發起討論時的工具與型號。可以改選其他模型、寫追問或選「修改草稿」，預覽後再送出。也可從 **更多 → 移除帶入的討論總結** 撤回引用。
 
@@ -81,7 +81,7 @@
 - 執行期間可排入一條給同一工具的下一步。**排隊指示** 可以取回修改或撤回。上一輪成功、原檔與授權範圍相符才會送出。重開程式、中斷、暫停或內容變動後，待辦保留供你確認。
 - **接手設定** 可綁定本機 CLI 對話。Antigravity 桌面版的對話可先在官方 CLI 的 `/resume` 選單切到 Other 並匯入，再貼上對話識別碼。用 **從指定對話帶入摘要** 可先讓該 CLI 整理一份摘要，在任務卡確認後再選下一個工具。清空識別碼後，下次由該工具建立新對話。DeepSeek 使用官方 API，後續內容保存在這張任務卡。[Antigravity 官方對話管理](https://antigravity.google/docs/cli/commands/resume) · [Codex App Server](https://developers.openai.com/codex/app-server/) · [DeepSeek 多輪對話](https://api-docs.deepseek.com/guides/multi_round_chat/)
 - **自動交接** 預設關閉，每個來源可指定一個下一棒。確認範圍後，明確的額度耗盡回報可觸發一次接手。已綁定的外部 Codex 對話須有近期停筆紀錄，外部 Antigravity 工作須有本次停筆確認及近期額度回報。401、403、一般 429、逾時、帳目未明及專案預算不足會停止。排隊指示只送往當時確認的工具。範圍或預算變更後需要重新啟用。
-- DeepSeek 沿用 Windows 認證管理員中的 API 金鑰，執行前再次檢查專案預算。Codex 和 Antigravity 使用各自官方 CLI 的登入狀態與額度，金額由各平台帳戶規則決定。Antigravity 經原版 headless 介面工作，並受每次呼叫的唯讀任務限制。本機腳本入口僅支援原有的 API 平台。專案的回覆與版本可在 **清理程式檔案** 中一併檢查及刪除。
+- DeepSeek 沿用 Windows 認證管理員中的 API 金鑰，執行前再次檢查專案預算。Codex 和 Antigravity 使用各自官方 CLI 的登入狀態與額度，金額由各平台帳戶規則決定。Antigravity 經原版 headless 介面工作。模型工作區的執行者可在工作資料夾編輯檔案，討論的其他參與者及交接預覽使用唯讀模式。本機腳本入口僅支援原有的 API 平台。專案的回覆與版本可在 **清理程式檔案** 中一併檢查及刪除。
 - 使用者應有權把選取的資料交給目的平台，並遵守帳戶與所屬組織的使用條件。Google 公開條款明列原版 CLI 整合的允許方式。各平台可更新條款與額度規則。[Google Antigravity 條款](https://antigravity.google/terms) · [OpenAI 使用條款](https://openai.com/policies/terms-of-use/) · [DeepSeek 開放平台條款](https://cdn.deepseek.com/policies/en-US/deepseek-open-platform-terms-of-service.html)
 
 ### 交接流程

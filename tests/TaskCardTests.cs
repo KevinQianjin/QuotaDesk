@@ -50,8 +50,11 @@ namespace QuotaDesk
                 argv[argv.IndexOf("--input-format")+1]!="stream-json" || RelayJson.List(RelayJson.Get(msg,"message"),"content").Length==0)return 8;
             File.AppendAllText(Path.Combine(dir,"agy-efforts"),(argv.Contains("--effort")?argv[argv.IndexOf("--effort")+1]:"inherit")+"\n");
             File.AppendAllText(Path.Combine(dir,"agy-models"),(argv.Contains("--model")?argv[argv.IndexOf("--model")+1]:"inherit")+"\n");
-            if(!argv.Contains("--sandbox") || !argv.Contains("plan") || !argv.Contains("--disable-slash-commands") || argv.Contains("--dangerously-skip-permissions") ||
+            bool writable=argv[argv.IndexOf("--mode")+1]=="accept-edits";
+            if(!argv.Contains("--sandbox") || (!writable && !argv.Contains("plan")) || !argv.Contains("--disable-slash-commands") || argv.Contains("--dangerously-skip-permissions") ||
                 !argv[argv.IndexOf("--settings")+1].Contains("command(*)") || RelayJson.Str(msg,"event")!="user")return 7;
+            var rules=argv[argv.IndexOf("--settings")+1];if(writable==rules.Contains("write_file(*)"))return 7;
+            if(writable && File.Exists(Path.Combine(dir,"native-file")))File.WriteAllText(Path.Combine(Directory.GetCurrentDirectory(),"native-agy.txt"),"Antigravity 寫入完成");
             string session=argv.Contains("--conversation")?argv[argv.IndexOf("--conversation")+1]:ExampleThread;
             File.AppendAllText(Path.Combine(dir,"agy-inputs"),RelayJson.Encode(msg)+"\n");
             File.AppendAllText(Path.Combine(dir,"agy-calls"),session+"\n");
@@ -65,7 +68,7 @@ namespace QuotaDesk
         }
         private static int CardRpc(string folder,TextReader input,TextWriter output)
         {
-            var root=File.ReadAllText(Path.Combine(folder,"cwd"));string line;
+            var root=File.ReadAllText(Path.Combine(folder,"cwd"));string line;bool writable=false;
 
             while((line=input.ReadLine())!=null)
             {
@@ -92,7 +95,8 @@ namespace QuotaDesk
                 else if(method=="thread/turns/list")result=new {data=new[]{new {id="previous",status="completed",items=new object[0]}}};
                 else if(method=="thread/start" || method=="thread/resume")
                 {
-                    if(RelayJson.Str(param,"sandbox")!="read-only" || RelayJson.Str(param,"approvalPolicy")!="never" ||
+                    writable=RelayJson.Str(param,"sandbox")=="workspace-write";
+                    if((!writable && RelayJson.Str(param,"sandbox")!="read-only") || RelayJson.Str(param,"approvalPolicy")!="never" ||
                         method=="thread/resume" && (!known || !object.Equals(RelayJson.Get(param,"excludeTurns"),true)))return 12;
                     string fault=Path.Combine(folder,"resume-fault");
                     if(method=="thread/resume" && File.Exists(fault))
@@ -103,7 +107,7 @@ namespace QuotaDesk
                         output.WriteLine(RelayJson.Encode(new {id,error=new {code=-32602,message="model unavailable on this account"}}));continue;
                     }
                     var cfg=RelayJson.Map(RelayJson.Get(param,"config"));
-                    if(!object.Equals(cfg["features.shell_tool"],false) || !object.Equals(cfg["features.unified_exec"],false) ||
+                    if((!writable && (!object.Equals(cfg["features.shell_tool"],false) || !object.Equals(cfg["features.unified_exec"],false))) ||
                         !object.Equals(cfg["features.apps"],false) || !object.Equals(cfg["web_search"],"disabled") || RelayJson.Map(cfg["mcp_servers"]).Count!=0)return 14;
                     File.AppendAllText(Path.Combine(folder,"codex-models"),method+" "+RelayJson.Str(param,"model")+"\n");
                     File.AppendAllText(Path.Combine(folder,"codex-card-calls"),method+"\n");
@@ -113,7 +117,11 @@ namespace QuotaDesk
                 }
                 else if(method=="turn/start")
                 {
-                    if(!known || RelayJson.Str(RelayJson.Get(param,"sandboxPolicy"),"type")!="readOnly")return 13;
+                    var policy=RelayJson.Get(param,"sandboxPolicy");
+                    if(!known || RelayJson.Str(policy,"type")!=(writable?"workspaceWrite":"readOnly"))return 13;
+                    if(writable){string cwd=File.ReadAllText(cwdFile);var roots=RelayJson.List(policy,"writableRoots");
+                        if(roots.Length!=1 || (string)roots[0]!=cwd || !object.Equals(RelayJson.Get(policy,"networkAccess"),false) || !object.Equals(RelayJson.Get(policy,"excludeTmpdirEnvVar"),true))return 13;
+                        if(File.Exists(Path.Combine(folder,"native-file")))File.WriteAllText(Path.Combine(cwd,"native-codex.txt"),"Codex 寫入完成");}
                     File.AppendAllText(Path.Combine(folder,"codex-efforts"),RelayJson.Str(param,"effort")+"\n");
                     File.AppendAllText(Path.Combine(folder,"codex-models"),method+" "+RelayJson.Str(param,"model")+"\n");
                     var text=File.ReadAllText(Path.Combine(folder,"card-reply"));

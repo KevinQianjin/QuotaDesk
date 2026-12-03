@@ -159,10 +159,10 @@ namespace QuotaDesk
                 if(writable && File.Exists(Path.Combine(store.Sidecar("workspace"),"projects.json")))
                     try { LoadRelay(); } catch(Exception ex) { footer.Text="工作紀錄 · "+ex.Message; }
             };
-            Shown += async (s, e) => { if (writable) { timer.Start(); BindCodexWatch(); SyncAntigravity(true); await Task.WhenAll(SyncCodex(), RefreshBalance(deep), RefreshBalance(kimi)); } };
+            Shown += async (s, e) => { if (writable) { timer.Start(); BindCodexWatch(); await Task.WhenAll(SyncAntigravity(true), SyncCodex(), RefreshBalance(deep), RefreshBalance(kimi)); } };
             codexTimer.Tick += async (s, e) => await SyncCodex();
             codexChanges.Tick += async (s, e) => { codexChanges.Stop(); await SyncCodex(false); };
-            antigravityTimer.Tick += (s, e) => SyncAntigravity(false);
+            antigravityTimer.Tick += async (s,e)=>await SyncAntigravity(false);
             timer.Tick += async (s, e) => await Task.WhenAll(RefreshBalance(deep), RefreshBalance(kimi));
             clockTimer.Tick += (s, e) =>
             {
@@ -370,58 +370,61 @@ namespace QuotaDesk
             return rows.Count == 0 ? null : new ManualSnapshot { RecordedUtc = record.RecordedUtc, Rows = rows };
         }
 
-        private void ConfigureAntigravity()
+        private async void ConfigureAntigravity()
         {
             if (!writable || closing) return;
             using (var dialog = new AntigravityForm(antigravity)) dialog.ShowDialog(this);
-            SyncAntigravity(true);
+            await SyncAntigravity(true);
         }
 
-        private void SyncAntigravity(bool checkSettings)
+        private Task agRead;
+        private bool recheckAg;
+        private Task SyncAntigravity(bool checkSettings)
         {
-            if (closing || !writable) return;
-            string before = agConnection == null ? null : agConnection.Id, oldHint = agHint;
-            var beforeSample = agSample; bool hadReceipt = agHasReceipt;
-            if (checkSettings || DateTime.UtcNow >= agSettingsCheck)
+            if(closing || !writable)return Task.FromResult(false);
+            if(agRead!=null && !agRead.IsCompleted){recheckAg|=checkSettings;return agRead;}
+            return agRead=ReadAntigravity(checkSettings);
+        }
+        private async Task ReadAntigravity(bool checkSettings)
+        {
+            do
             {
-                agSettingsCheck = DateTime.UtcNow.AddSeconds(30);
-                try
-                {
-                    var current = antigravity.Current();
-                    if (current == null || current.Id != before) agSample = null;
-                    agConnection = current;
-                    if (current != null && !agUpgradeChecked)
+                recheckAg=false;
+                bool verify=checkSettings || DateTime.UtcNow>=agSettingsCheck;
+                if(verify)agSettingsCheck=DateTime.UtcNow.AddSeconds(30);
+                var current=agConnection;var sample=agSample;string before=current==null?null:current.Id;
+                bool upgraded=agUpgradeChecked,receipt=false;string config=agConfigHint,hint=null;
+                await Task.Run(()=>{
+                    if(verify)
                     {
-                        antigravity.UpgradeLegacy();
-                        agUpgradeChecked = true;
+                        try
+                        {
+                            current=antigravity.Current();
+                            if(current==null || current.Id!=before)sample=null;
+                            if(current!=null && !upgraded){antigravity.UpgradeLegacy();upgraded=true;}
+                            config=current!=null && !antigravity.IsActive(current)?"AG-06 · 接收器或狀態列設定已變更，可在同步設定重新連接。":null;
+                        }
+                        catch(Exception){config="無法讀取 Antigravity 同步設定，請檢查檔案格式與權限。";}
                     }
-                    agConfigHint = current != null && !antigravity.IsActive(current)
-                        ? "AG-06 · 接收器或狀態列設定已變更，可在同步設定重新連接。" : null;
-                }
-                catch (Exception) { agConfigHint = "無法讀取 Antigravity 同步設定，請檢查檔案格式與權限。"; }
-            }
-            agHint = agConfigHint; agHasReceipt = false;
-            if (agConnection != null || checkSettings)
-                CheckedSource(Services.Antigravity);
-            if (agConnection != null)
-            {
-                try
-                {
-                    var latest = AntigravityFeed.Latest(antigravity.Folder, agConnection.Id);
-                    if (latest != null && (agSample == null || latest.RecordedUtc != agSample.RecordedUtc ||
-                        !AntigravityFeed.SameRows(agSample, latest))) agSample = latest;
-                    var issue = AntigravityFeed.LastIssue(antigravity.Folder, agConnection.Id);
-                    agHasReceipt = issue != null;
-                    if (agHint == null && issue != null && (agSample == null || issue.ReceivedUtc >= agSample.RecordedUtc))
-                        agHint = AntigravityFeed.Explain(issue.Code) + "  " + LocalTime.Display(issue.ReceivedUtc);
-                    else if (agHint == null && agSample == null) agHint = AntigravityFeed.Explain(null);
-                }
-                catch (Exception) { agHint = "無法讀取 Antigravity 的本機額度記錄。"; }
-            }
-            antigravityTimer.Enabled = agConnection != null || agConfigHint != null;
-            if (before != (agConnection == null ? null : agConnection.Id) || beforeSample != agSample || oldHint != agHint || hadReceipt != agHasReceipt)
-                RenderManual(Services.Antigravity);
-            UpdateRefreshButton();
+                    hint=config;if(current==null)return;
+                    try
+                    {
+                        var latest=AntigravityFeed.Latest(antigravity.Folder,current.Id);
+                        if(latest!=null && (sample==null || latest.RecordedUtc!=sample.RecordedUtc || !AntigravityFeed.SameRows(sample,latest)))sample=latest;
+                        var issue=AntigravityFeed.LastIssue(antigravity.Folder,current.Id);receipt=issue!=null;
+                        if(hint==null && issue!=null && (sample==null || issue.ReceivedUtc>=sample.RecordedUtc))hint=AntigravityFeed.Explain(issue.Code)+"  "+LocalTime.Display(issue.ReceivedUtc);
+                        else if(hint==null && sample==null)hint=AntigravityFeed.Explain(null);
+                    }
+                    catch(Exception){hint="無法讀取 Antigravity 的本機額度記錄。";}
+                });
+                if(closing || IsDisposed || resourcesDisposed)return;
+                bool changed=before!=(current==null?null:current.Id) || agSample!=sample || agHint!=hint || agHasReceipt!=receipt;
+                agConnection=current;agSample=sample;agHasReceipt=receipt;agConfigHint=config;agHint=hint;agUpgradeChecked=upgraded;
+                if(current!=null || checkSettings)CheckedSource(Services.Antigravity);
+                antigravityTimer.Enabled=current!=null || config!=null;
+                if(changed)RenderManual(Services.Antigravity);UpdateRefreshButton();
+                checkSettings=recheckAg;
+            }while(recheckAg);
         }
 
         private async void ConfigureCodex()
@@ -612,8 +615,7 @@ namespace QuotaDesk
         private async void RequestRefresh()
         {
             if (!refresh.Enabled || closing) return;
-            SyncAntigravity(true);
-            await Task.WhenAll(SyncCodex(true, true), RefreshBalance(deep), RefreshBalance(kimi));
+            await Task.WhenAll(SyncAntigravity(true), SyncCodex(true, true), RefreshBalance(deep), RefreshBalance(kimi));
             if (!closing && !HasConnections) footer.Text = SetupHint;
         }
 

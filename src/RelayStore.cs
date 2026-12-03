@@ -75,7 +75,7 @@ namespace QuotaDesk
     internal sealed class RelayProject
     {
         public string Id = Guid.NewGuid().ToString("N"), Job = Guid.NewGuid().ToString("N");
-        public string OutputFolder;
+        public string OutputFolder,WorkFolder;
         public string Root, Name, Goal, Thread, Context = "", Evidence = "", SourceStatus, Progress = "", Draft, LastRunKey;
         public string[] Files = new string[0];
         public bool ReviewThreadFiles;
@@ -113,6 +113,7 @@ namespace QuotaDesk
     {
         public string Path,Hash,Job,Project,Turn;
         public long Length,Stamp;
+        internal RelayExport Copy(){return (RelayExport)MemberwiseClone();}
     }
     internal sealed class RelayReceipt
     {

@@ -122,6 +122,7 @@ namespace QuotaDesk
             lines.Add("");lines.Add("開始後，所選平台會處理以下資料。請只加入你有權轉交的內容。");
             lines.Add(plan.InWorkspace?"「共享原文」列出本輪要求、引用及隨附的工作紀錄。":plan.Share?"每位參與者都會收到「共享原文」中的任務內容。":(plan.Excerpt.Length>0?"每位參與者都會收到議題與你選取的回覆。":"每位參與者都會收到這個議題。"));
             if(!plan.Single)lines.Add("之後的發言者還會收到前面每則發言的前 "+plan.ExcerptLimit.ToString("N0")+" 字。你可以在任務卡隨時停止討論。");
+            if(plan.WorkFolder!=null){lines.Add("");lines.Add("本機工作資料夾（本輪定稿工具使用）");lines.Add(plan.WorkFolder);}
             if(plan.LocalTarget!=null){lines.Add("");lines.Add("本機文件位置");lines.Add(plan.LocalTarget);}
             schedule.Controls.Add(Reader("DiscussionSchedule",string.Join("\n",lines)));
             packet.Controls.Add(Reader("DiscussionPacket",plan.Body));

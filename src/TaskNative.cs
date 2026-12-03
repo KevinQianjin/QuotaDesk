@@ -29,7 +29,8 @@ namespace QuotaDesk
             string session=preview.Session;
             var config=new Dictionary<string,object>{{"features.shell_tool",false},{"features.unified_exec",false},
                 {"features.apps",false},{"features.browser_use",false},{"web_search","disabled"},{"mcp_servers",new Dictionary<string,object>()}};
-            var start=new Dictionary<string,object>{{"cwd",preview.Project.Root},{"sandbox","read-only"},{"approvalPolicy","never"},{"config",config}};
+            if(preview.WorkspaceWrite){config.Remove("features.shell_tool");config.Remove("features.unified_exec");}
+            var start=new Dictionary<string,object>{{"cwd",preview.Project.Root},{"sandbox",preview.WorkspaceWrite?"workspace-write":"read-only"},{"approvalPolicy","never"},{"config",config}};
             bool resume=!string.IsNullOrEmpty(session);
             if(resume)
             {
@@ -40,6 +41,9 @@ namespace QuotaDesk
             }
             if(preview.Request.Model!=null)start.Add("model",preview.Request.Model);
             var result=Call(resume?"thread/resume":"thread/start",start);
+            var policy=RelayJson.Get(result,"sandbox");
+            if(preview.WorkspaceWrite && policy!=null && RelayJson.Str(policy,"type")!="workspaceWrite")
+                throw new RelayRefused("官方 Codex CLI 未授予工作區寫入。請核對 CLI 的沙箱設定或組織管理原則；也可在「文件」直接新增空白文件。");
             var thread=RelayJson.Get(result,"thread");string actual=ThreadId(RelayJson.Str(thread,"id"));
             if((resume && !string.Equals(actual,session,StringComparison.OrdinalIgnoreCase)) || !SameDir(RelayJson.Str(thread,"cwd"),preview.Project.Root))
                 throw new IOException("Codex 回報的對話或目錄與選取的不符。");
@@ -53,6 +57,7 @@ namespace QuotaDesk
             var early=new List<object>();int earlyBytes=0;
             var turnArgs=new Dictionary<string,object>{{"threadId",actual},{"input",new[]{new {type="text",text=input}}},
                 {"approvalPolicy","never"},{"sandboxPolicy",new {type="readOnly",networkAccess=false}}};
+            if(preview.WorkspaceWrite)turnArgs["sandboxPolicy"]=new {type="workspaceWrite",writableRoots=new[]{preview.Project.Root},networkAccess=false,excludeTmpdirEnvVar=true,excludeSlashTmp=true};
             if(preview.Request.Model!=null)turnArgs.Add("model",preview.Request.Model);
             if(preview.Request.Effort!=null)turnArgs.Add("effort",CardModels.CheckEffort(Services.Codex,preview.Request.Model,preview.Request.Effort));
             var result=Call("turn/start",turnArgs,e=>{
@@ -125,8 +130,10 @@ namespace QuotaDesk
         }
         internal static CardNativeAnswer Run(string exe,CardPreview preview,Action<string> accepted,Action<string> activity,CancellationToken cancel)
         {
-            var settings=new {toolPermission="strict",permissions=new {deny=new[]{"command(*)","unsandboxed(*)","read_file(*)","write_file(*)","read_url(*)","execute_url(*)","mcp(*)"}}};
-            string args="--mode plan --sandbox --disable-slash-commands --input-format stream-json --output-format stream-json --settings "+Quote(RelayJson.Encode(settings));
+            var blocked=new List<string>{"command(*)","unsandboxed(*)","read_url(*)","execute_url(*)","mcp(*)"};
+            if(!preview.WorkspaceWrite)blocked.AddRange(new[]{"read_file(*)","write_file(*)"});
+            var settings=new {toolPermission=preview.WorkspaceWrite?"request-review":"strict",permissions=new {deny=blocked.ToArray()}};
+            string args="--mode "+(preview.WorkspaceWrite?"accept-edits":"plan")+" --sandbox --disable-slash-commands --input-format stream-json --output-format stream-json --settings "+Quote(RelayJson.Encode(settings));
             if(preview.Request.Model!=null)args+=" --model "+Quote(CardModels.ModelId(preview.Request.Model));
             if(preview.Request.Effort!=null)args+=" --effort "+Quote(CardModels.CheckEffort(Services.Antigravity,preview.Request.Model,preview.Request.Effort));
             if(!string.IsNullOrEmpty(preview.Session))args+=" --conversation "+RelayCodex.ThreadId(preview.Session);

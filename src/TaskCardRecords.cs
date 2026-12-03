@@ -24,7 +24,7 @@ namespace QuotaDesk
     {
         public string Id,Source,Target,Model,Message,Quote,Reply,State,Flow,Note,TransferNote,Revision,Discussion,Phase,ContinueTo,ContinueModel,Effort,ContinueEffort;
         public bool OpensDiscussion,Artifact,GroupFinal,Solo;
-        public string WorkRoute;
+        public string WorkRoute,DocumentName;
         public string ReplyHash;
         public int ReplyBytes;
         public long Time;
@@ -61,6 +61,7 @@ namespace QuotaDesk
         internal RelayProject Project;
         internal CardRequest Request;
         internal string Source,Body,Instruction,SourceSession,Session,Stamp,Scope,Fallback,FallbackSession;
+        internal bool WorkspaceWrite;
         internal RelayRate Rate;
         internal int IncludedTurns;
         internal bool IncludesDraft;
@@ -81,6 +82,11 @@ namespace QuotaDesk
         internal const string Question="Answer the user's follow-up directly, in their language. Use the supplied task history and file excerpts as reference. Keep short answers direct. For substantive replies, give the conclusion, supporting evidence and next step in the user\u0027s language. Preserve code, lists and tables. Do not edit files or invoke tools.";
         internal readonly RelayStore Store;
         private long generation;
+        private readonly Dictionary<string,long> jobVersions=new Dictionary<string,long>();
+        internal long VersionFor(string job)
+        {
+            lock(Store.Gate){long value;return job!=null && jobVersions.TryGetValue(job,out value)?value:0;}
+        }
         internal TaskCardRecords(RelayStore store){Store=store;}
         internal long Version{get{return System.Threading.Interlocked.Read(ref generation);}}
         internal static string Hash(string value){return RelayJson.Hash(Encoding.UTF8.GetBytes(value));}
@@ -94,13 +100,7 @@ namespace QuotaDesk
                 if(state!=null && state.Job!=p.Job)throw new IOException("任務卡識別不符。");
                 if(state!=null)
                 {
-                    if(full)foreach(var t in state.Turns.Where(t=>t.ReplyHash!=null))
-                    {
-                        string name=t.ReplyHash+".answer";if(!AnswerFile(name))throw new IOException("回覆檔案識別不符。");
-                        string path=Path.Combine(Store.JobDir(p.Job),name);var info=new FileInfo(path);
-                        if(info.Exists && info.Length==t.ReplyBytes && info.Length<=16*1024*1024)t.Reply=File.ReadAllText(path,RelayJson.Utf8);
-                        else t.Reply+="\n〔全文檔案已清除或變更〕";
-                    }
+                    if(full)foreach(var t in state.Turns.Where(t=>t.ReplyHash!=null))t.Reply=FullReply(p,t);
                     return state;
                 }
                 var flow=Store.Flows.Read(p);
@@ -110,6 +110,14 @@ namespace QuotaDesk
                 Seed(state,flow);
                 return state;
             }
+        }
+        internal string FullReply(RelayProject p,CardTurn turn)
+        {
+            if(turn.ReplyHash==null)return turn.Reply;
+            string name=turn.ReplyHash+".answer";if(!AnswerFile(name))throw new IOException("回覆檔案識別不符。");
+            var info=new FileInfo(Path.Combine(Store.JobDir(p.Job),name));
+            if(info.Exists && info.Length==turn.ReplyBytes && info.Length<=16*1024*1024)return File.ReadAllText(info.FullName,RelayJson.Utf8);
+            return turn.Reply+"\n〔全文檔案已清除或變更〕";
         }
         internal static void Seed(TaskCardRecord card,RelayFlow flow)
         {
@@ -149,7 +157,7 @@ namespace QuotaDesk
                 finally{foreach(var pair in originals)pair.Key.Reply=pair.Value;}
                 resources.ExceptWith(card.Turns.Select(t=>t.ReplyHash));
                 foreach(string hash in resources)if(AnswerFile(hash+".answer"))File.Delete(Path.Combine(dir,hash+".answer"));
-                System.Threading.Interlocked.Increment(ref generation);
+                jobVersions[card.Job]=System.Threading.Interlocked.Increment(ref generation);
             }
         }
         internal void Decision(RelayProject p,string flow,string note)

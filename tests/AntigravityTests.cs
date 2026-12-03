@@ -223,10 +223,10 @@ namespace QuotaDesk
                 form.Show(); Application.DoEvents();
                 var ag = form.Controls.Find("Antigravity", true).Single();
                 InDialog<AntigravityForm>(() => Btn(ag, "CLI 同步").PerformClick(), d => Btn(d, "啟用同步").PerformClick());
-                Check(HasText(ag, "16.00%") && HasText(ag, "AG-01") && setup.IsActive(setup.Current()), "first-run UI keeps manual record until first report");
+                Until(()=>HasText(ag, "16.00%") && HasText(ag, "AG-01") && setup.IsActive(setup.Current()), "first-run UI keeps manual record until first report");
                 InvokeHelper(setup, setup.Current().Id, "{\"quota\":{\"claude-weekly\":{}}}");
                 Btn(form, "重新整理").PerformClick(); Application.DoEvents();
-                Check(HasText(ag, "AG-03") && HasText(ag, "16.00%"), "a callback without Gemini has a reason and keeps the manual reading");
+                Until(()=>HasText(ag, "AG-03") && HasText(ag, "16.00%"), "a callback without Gemini has a reason and keeps the manual reading");
                 InDialog<AntigravityForm>(() => Btn(ag, "同步設定").PerformClick(), d =>
                 {
                     Check(HasText(d, "AG-03") && Btn(d, "測試接收器") != null && Btn(d, "開啟 CLI") != null,
@@ -258,7 +258,7 @@ namespace QuotaDesk
             {
                 form.Show(); Application.DoEvents();
                 var ag = form.Controls.Find("Antigravity", true).Single();
-                Check(HasText(ag, "93.78%") && handler.Calls == 0, "restart restores the last report without network and without CLI running");
+                Until(()=>HasText(ag, "93.78%") && handler.Calls == 0, "restart restores the last report without network and without CLI running");
                 Check(HasText(ag, "無法讀取 Antigravity 同步設定"), "cache and config failure can both be seen on restart");
                 InDialog<AntigravityForm>(() => Btn(ag, "同步設定").PerformClick(), d =>
                 {
@@ -267,9 +267,9 @@ namespace QuotaDesk
                 });
                 File.WriteAllText(setup.SettingsPath, settings);
                 Btn(form, "重新整理").PerformClick(); Application.DoEvents();
-                Check(HasText(ag, "93.78%") && !HasText(ag, "無法讀取"), "refresh recovers when the configuration is repaired");
+                Until(()=>HasText(ag, "93.78%") && !HasText(ag, "無法讀取"), "refresh recovers when the configuration is repaired");
                 InDialog<AntigravityForm>(() => Btn(ag, "同步設定").PerformClick(), d => Btn(d, "停用同步").PerformClick());
-                Check(HasText(ag, "16.00%") && !HasText(ag, "93.78%") && setup.Current() == null, "disabling in the UI restores the original manual record");
+                Until(()=>HasText(ag, "16.00%") && !HasText(ag, "93.78%") && setup.Current() == null, "disabling in the UI restores the original manual record");
             }
         }
     }
