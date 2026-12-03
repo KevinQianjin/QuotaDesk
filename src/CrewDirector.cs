@@ -30,7 +30,7 @@ namespace QuotaDesk
         public int Next,Rounds=1;
         public bool Continuous;
         public bool? Motion;
-        public List<string> Instructions=new List<string>();
+        public List<string> Instructions=new List<string>(),PendingGuidance=new List<string>();
         public List<CrewReport> Reports=new List<CrewReport>(),History=new List<CrewReport>();
 
         internal static CrewState Defaults(bool withDeepSeek)
@@ -99,7 +99,7 @@ namespace QuotaDesk
             lock(gate){
                 if(cancel!=null)throw new RelayRefused("暫停協作後即可重新分工。");
                 Update(p,s=>{
-                    if(s.Goal!=settings.Goal.Trim()){s.Directive="";s.Instructions.Clear();}
+                    if(s.Goal!=settings.Goal.Trim()){s.Directive="";s.Instructions.Clear();s.PendingGuidance.Clear();}
                     s.History.AddRange(s.Reports);if(s.History.Count>48)s.History.RemoveRange(0,s.History.Count-48);
                     s.Goal=settings.Goal.Trim();s.Members=settings.Members;s.Rounds=settings.Rounds;s.Continuous=settings.Continuous;
                     s.Round=1;s.Next=0;s.InFlight=s.InFlightTarget=null;s.Delivered=null;s.Reports.Clear();s.Status="尚未開始";s.Detail="";
@@ -112,7 +112,7 @@ namespace QuotaDesk
         internal void Guide(RelayProject p,string text)
         {
             text=CrewState.TextCheck(text,800,"指導");
-            Update(p,s=>{s.Directive=text;s.Instructions.Add(text);if(s.Instructions.Count>16)s.Instructions.RemoveAt(0);});
+            Update(p,s=>{s.Directive=text;s.PendingGuidance.Add(text);s.Instructions.Add(text);if(s.Instructions.Count>16)s.Instructions.RemoveAt(0);});
         }
 
         internal void Resolve(RelayProject p,bool skip)
@@ -163,17 +163,18 @@ namespace QuotaDesk
                     var member=state.Members[state.Next];
                     string id=Guid.NewGuid().ToString("N");string phase=state.Phase();
                     var intent=member.Writes && state.Delivered==null?WorkspaceDocumentIntent.Resolve(state.Goal,current.Name,false,null):null;
-                    if(intent==null || !intent.Blank && intent.Body==null)hub.CheckCrewQuota(member.Service);
+                    bool direct=intent!=null && (intent.Blank || intent.Body!=null) && string.IsNullOrWhiteSpace(state.Directive);
+                    if(!direct)hub.CheckCrewQuota(member.Service);
                     string target=intent==null?null:WorkspaceDocuments.Available(folder,intent.Name);
                     string topic="專案目標\n"+state.Goal+"\n\n你的角色\n"+member.Role+"\n\n指派給你的任務\n"+member.Task;
-                    string directions=string.Join("\n",state.Instructions.AsEnumerable().Reverse().Take(3).Reverse());
+                    int sent;string directions=Directions(state,out sent);
                     if(directions.Length>0)topic+="\n\n主管最新指導（最近一則優先）\n"+directions;
                     string excerpts=Evidence(current,folder);
                     var plan=hub.PreviewDiscussion(current.Id,topic,new[]{member.Seat()},1,false,null,excerpts,null,true,target!=null,id,true,target,true,phase,member.Writes);
                     Update(p,s=>{s.InFlight=id;s.InFlightTarget=target;s.Status="進行中";s.Detail=phase+" · "+member.Service;});
                     var before=member.Writes && target==null && member.Service!=Services.DeepSeek?hub.Documents.NativeSnapshot(folder):null;
                     token.ThrowIfCancellationRequested();
-                    if(intent!=null && (intent.Blank || intent.Body!=null)){
+                    if(direct){
                         if(!hub.BeginReview(current.Id))throw new RelayRefused("工作正在使用中。");
                         try{
                             token.ThrowIfCancellationRequested();
@@ -197,6 +198,7 @@ namespace QuotaDesk
                         throw new RelayRefused(completed.Note??"本步尚未產生要求的文件。");
                     Update(p,s=>{
                         if(target!=null)s.Delivered=target;
+                        if(!direct && sent>0)s.PendingGuidance.RemoveRange(0,Math.Min(sent,s.PendingGuidance.Count));
                         var summary=RelayJson.Short(ReplyDocument.Normalize(completed.Reply),150);
                         if(produced.Count==0)s.Reports.Add(new CrewReport{Seat=s.Next,Turn=completed.Id,Phase=phase,Text=summary});
                         else foreach(var file in produced)s.Reports.Add(new CrewReport{Seat=s.Next,Turn=completed.Id,Phase=phase,Text=summary,File=file.Path});
@@ -216,6 +218,15 @@ namespace QuotaDesk
             if(hub.Store.ResetPending)return;
             var active=hub.Store.Get(p.Id);if(active==null || active.Closed || active.HiddenFromList || active.Job!=p.Job)return;
             Update(p,s=>{s.Status=status;s.Detail=detail;});
+        }
+
+        private static string Directions(CrewState state,out int sent)
+        {
+            bool pending=state.PendingGuidance.Count>0;
+            var queue=pending?state.PendingGuidance.AsEnumerable():state.Instructions.AsEnumerable().Reverse();
+            var batch=new List<string>();int size=0;
+            foreach(string line in queue){if(size+line.Length+1>3450)break;batch.Add(line);size+=line.Length+1;}
+            sent=pending?batch.Count:0;if(!pending)batch.Reverse();return string.Join("\n",batch);
         }
 
         private string Evidence(RelayProject p,string folder)

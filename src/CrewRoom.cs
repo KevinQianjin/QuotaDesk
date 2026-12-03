@@ -132,7 +132,7 @@ namespace QuotaDesk
             var text=state.Members.Select(m=>m.Role+"  ·  "+m.Service).ToArray();int selected=seats.SelectedIndex;
             if(!seats.Items.Cast<string>().SequenceEqual(text)){seats.Items.Clear();seats.Items.AddRange(text);seats.SelectedIndex=Math.Max(0,Math.Min(selected,text.Length-1));}
             bool pending=!active && state.InFlight!=null;status.Text=pending?"上一步待核對 · "+state.Members[state.Next].Role:state.Status+"  ·  第 "+(state.Status=="已完成"?Math.Max(1,state.Round-1):state.Round)+" 輪";
-            lastGuide.Text=state.Status=="需處理" || pending?state.Detail:!string.IsNullOrWhiteSpace(state.Directive)?"主管指導 · "+state.Directive:string.IsNullOrWhiteSpace(state.Goal)?"請在「分工設定」填寫目標及指派角色。":"專案目標 · "+state.Goal;
+            lastGuide.Text=state.Status=="需處理" || pending?state.Detail:!string.IsNullOrWhiteSpace(state.Directive)?(state.PendingGuidance.Count>0?"待傳達指導 · ":"主管指導 · ")+state.Directive:string.IsNullOrWhiteSpace(state.Goal)?"請在「分工設定」填寫目標及指派角色。":"專案目標 · "+state.Goal;
             var latest=state.History.Concat(state.Reports).Reverse().ToArray();
             if(!reports.Items.Cast<CrewReport>().Select(r=>r.Turn+r.File).SequenceEqual(latest.Select(r=>r.Turn+r.File))){
                 string prior=(reports.SelectedItem as CrewReport??new CrewReport()).Turn;reports.BeginUpdate();try{reports.Items.Clear();reports.Items.AddRange(latest);

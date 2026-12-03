@@ -169,8 +169,8 @@ namespace QuotaDesk
             Color bg1=Ui.Dark?Color.FromArgb(36,45,55):Color.FromArgb(235,240,238),bg2=Ui.Dark?Color.FromArgb(30,35,43):Color.FromArgb(249,246,239);
             using(var brush=new LinearGradientBrush(ClientRectangle,bg1,bg2,68f))g.FillRectangle(brush,ClientRectangle);
             if(state==null || state.Members==null)return;
-            unit=(float)(Math.Min(Width/10.5,Height/5.45)*zoom);cx=Width*.5f;cy=Height*.54f;
-            Room(g);var items=new List<Tuple<float,Action>>();var labelItems=new List<Action>();var taken=new List<RectangleF>();
+            unit=(float)(Math.Min(Width/10.5,Height/5.45)*zoom);cx=Width*.5f;cy=Height*.57f;
+            Room(g);var items=new List<Tuple<float,Action>>();var labelItems=new List<Action>();var taken=new List<RectangleF>();var replies=new List<Tuple<PointF,CrewReport,Color>>();
             var boss=new V(-.55,0,-.65);bool bossWalk=delivering!=null && delivering.Seat==-1;V supervisor=bossWalk?Walking(boss):boss;
             Box(g,boss,.76,.06,.64,Color.FromArgb(216,188,127));items.Add(Tuple.Create(Depth(supervisor),(Action)(()=>Person(g,supervisor.Add(0,.06,0),Color.FromArgb(168,129,64),bossWalk?"歸檔":"主管",motion?watch.Elapsed.TotalSeconds:0,true))));
             items.Add(Tuple.Create(Depth(cabinet),(Action)(()=>Cabinet(g))));
@@ -185,7 +185,7 @@ namespace QuotaDesk
                 labelItems.Add(()=>{
                     var ap=P(actor.Add(0,.55,0));hits.Add(new Hit{Area=new RectangleF(ap.X-unit*.35f,ap.Y-unit*.57f,unit*.70f,unit*1.15f),Seat=seat});
                     var point=P(desk.Add(0,0,.82));Nameplate(g,point,member.Role+" · "+member.Service,c,seat,taken);
-                    if(report!=null && (seat==selection || report==state.Reports.LastOrDefault()))Bubble(g,P(actor.Add(0,1.25,0)),report,c,taken);
+                    if(report!=null && (seat==selection || report==state.Reports.LastOrDefault()))replies.Add(Tuple.Create(P(actor.Add(0,1.09,0)),report,c));
                     else if(seat==state.Next && (running || pose=="需處理" || pose=="已停止" || pose=="已暫停"))Nameplate(g,P(actor.Add(0,1.22,0)),pose+(running?"…":""),c,seat,taken);
                 });
             }
@@ -193,6 +193,12 @@ namespace QuotaDesk
             Nameplate(g,P(supervisor.Add(0,1.21,0)),"你 · 主管",Color.FromArgb(145,103,38),-1,taken);
             Nameplate(g,P(cabinet.Add(0,1.59,0)),"檔案櫃  "+documents,Color.FromArgb(66,102,89),-2,taken);
             foreach(var label in labelItems)label();
+            var visible=replies.OrderBy(r=>r.Item1.X).ToList();
+            if(Width<450 && visible.Count>1)visible=new List<Tuple<PointF,CrewReport,Color>>{visible.LastOrDefault(r=>r.Item2.Seat==selection)??visible.Last()};
+            for(int i=0;i<visible.Count;i++){
+                var reply=visible[i];float x=visible.Count==1?reply.Item1.X:Width*(i==0?.26f:.74f);
+                Bubble(g,new PointF(x,Ui.Small.Height+18),reply.Item1,reply.Item2,reply.Item3,taken);
+            }
         }
         private RectangleF Place(PointF point,float width,float height,List<RectangleF> taken)
         {
@@ -210,14 +216,16 @@ namespace QuotaDesk
             TextRenderer.DrawText(g,text,font,Rectangle.Round(r),seat==selection||!Ui.Dark?Color.FromArgb(43,57,58):Color.White,TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis|TextFormatFlags.NoPrefix);
             hits.Add(new Hit{Area=r,Seat=seat});
         }
-        private void Bubble(Graphics g,PointF point,CrewReport report,Color c,List<RectangleF> taken)
+        private void Bubble(Graphics g,PointF point,PointF speaker,CrewReport report,Color c,List<RectangleF> taken)
         {
             var font=Ui.Small;string body=RelayJson.Short((report.Text??"").Replace("\n"," ").Trim(),64);if(body.Length==0)return;
             float w=Math.Min(220,Math.Max(104,Width*.29f));var r=Place(point,w,font.Height*2+13,taken);
+            float tailX=Math.Max(r.Left+16,Math.Min(r.Right-16,speaker.X));
+            using(var connector=new Pen(Color.FromArgb(78,c),1.3f)){connector.DashStyle=DashStyle.Dot;g.DrawLine(connector,new PointF(tailX,r.Bottom+5),speaker);}
             using(var fill=new SolidBrush(Ui.Dark?Color.FromArgb(64,72,87):Color.White))
             using(var path=Rounded(r,13))using(var pen=new Pen(Color.FromArgb(160,c),1.3f)){
                 g.FillPath(fill,path);g.DrawPath(pen,path);
-                var tail=new[]{new PointF(r.Left+19,r.Bottom-1),new PointF(r.Left+13,r.Bottom+6),new PointF(r.Left+30,r.Bottom-1)};g.FillPolygon(fill,tail);g.DrawLines(pen,tail);}
+                var tail=new[]{new PointF(tailX-8,r.Bottom-1),new PointF(tailX,r.Bottom+6),new PointF(tailX+8,r.Bottom-1)};g.FillPolygon(fill,tail);g.DrawLines(pen,tail);}
             var area=Rectangle.Round(r);area.Inflate(-9,-4);TextRenderer.DrawText(g,body,font,area,Ui.Dark?Color.White:Color.FromArgb(43,55,62),TextFormatFlags.WordBreak|TextFormatFlags.EndEllipsis|TextFormatFlags.NoPrefix);
             hits.Add(new Hit{Area=r,Seat=report.Seat,Turn=report.Turn});
         }

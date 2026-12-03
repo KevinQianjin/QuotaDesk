@@ -62,7 +62,7 @@ namespace QuotaDesk
             {
                 output.WriteLine(RelayJson.Encode(new {@event="init",conversation_id=session}));
                 output.WriteLine(RelayJson.Encode(new {@event="step_update",step_update=new {step_type="agent_response",text_delta="part"}}));
-                output.WriteLine(RelayJson.Encode(new {@event="result",result=new {status="SUCCESS",conversation_id=session,response=File.ReadAllText(Path.Combine(dir,"card-reply"))}}));
+                output.WriteLine(RelayJson.Encode(new {@event="result",result=new {status="SUCCESS",conversation_id=session,response=File.ReadAllText(Path.Combine(dir,File.Exists(Path.Combine(dir,"agy-reply"))?"agy-reply":"card-reply"))}}));
             }
             return 0;
         }
