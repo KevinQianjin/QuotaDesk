@@ -24,12 +24,12 @@ namespace QuotaDesk
                     new CrewMember{Service=Services.DeepSeek,Role="驗核者",Task="檢查文件"}};
                 director.Configure(p,plan);var held=new TaskCompletionSource<bool>();api.Wait=held;
                 var first=director.Start(p);Check(SpinWait.SpinUntil(()=>{lock(api.Packets)return api.Packets.Count==1;},10000),"first paid seat dispatched");
-                director.Guide(p,"核對資源分配");director.Pause();held.SetResult(true);first.GetAwaiter().GetResult();
+                foreach(string guide in new[]{"保留專案代號","使用繁體中文","補上負責人","核對資源分配"})director.Guide(p,guide);director.Pause();held.SetResult(true);first.GetAwaiter().GetResult();
                 var state=director.Read(p);Check(state.Status=="已暫停" && state.Round==1 && state.Next==1 && state.Reports.Count==1,"pause drains exactly one active seat");
                 director.Start(p).GetAwaiter().GetResult();state=director.Read(p);
                 Check(state.Status=="已完成" && state.Reports.Count==3 && state.Round==2,"finite collaboration finishes the assigned seats in order: "+state.Status+" "+state.Detail);
                 Check(File.Exists(state.Delivered) && RelayFiles.Content(state.Delivered,true).Contains("正式交付") && state.Reports[1].File==state.Delivered,"verified native file appears as a receipt for its actual executor");
-                Check(api.Packets.Last().Contains("核對資源分配") && api.Packets.Last().Contains("正式交付") && api.Packets.Last().Contains("驗核者"),"verifier receives current supervisor directions and the saved document content");
+                Check(api.Packets.Last().Contains("核對資源分配") && api.Packets.Last().Contains("保留專案代號") && director.Read(p).PendingGuidance.Count==0 && api.Packets.Last().Contains("正式交付") && api.Packets.Last().Contains("驗核者"),"verifier receives current supervisor directions and the saved document content");
                 Check(h.Cards.Read(p,false).Group==null && new CrewDirector(h).Read(p).Reports.Count==3,"room survives restart without changing solo workspace settings");
                 plan.Goal="整理接下來的工作";plan.Continuous=true;plan.Members=plan.Members.Take(2).ToArray();director.Configure(p,plan);
                 File.WriteAllText(Path.Combine(fx,"native-file"),"track");
@@ -54,7 +54,8 @@ namespace QuotaDesk
         {
             var dir=Directory.CreateDirectory(Path.Combine(temp,"crew-desktop")).FullName;var p=FlowProject(dir);
             p.Name="月報編輯室";p.Files=new string[0];string cli=ExampleCli(dir,p.Root,"card");
-            File.WriteAllText(Path.Combine(Path.GetDirectoryName(cli),"card-reply"),"目標與交付欄位已整理完成。請執行者建立月報，再由驗核者核對。");
+            File.WriteAllText(Path.Combine(Path.GetDirectoryName(cli),"agy-reply"),"月報可分成本月成果、待解問題及下月安排三段。");
+            File.WriteAllText(Path.Combine(Path.GetDirectoryName(cli),"card-reply"),"本月工作紀要\n\n本月成果\n完成工作盤點及日程核對。\n\n下月安排\n逐項確認負責人與交付日期。");
             var api=new CardApiFixture{Answer="已核對月報中的工作項目與交付日期，可交給主管審閱。"};
             using(var h=new RelayController(Path.Combine(dir,"state"),s=>new Connection("fixture","local"),()=>cli,()=>null,s=>null,api,null,null,()=>cli))
             using(var room=new CrewRoom(h,null,true)){
