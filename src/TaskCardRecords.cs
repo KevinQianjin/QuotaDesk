@@ -22,7 +22,7 @@ namespace QuotaDesk
 
     internal sealed class CardTurn
     {
-        public string Id,Source,Target,Model,Message,Quote,Reply,State,Flow,Note,TransferNote,Revision,Discussion,Phase;
+        public string Id,Source,Target,Model,Message,Quote,Reply,State,Flow,Note,TransferNote,Revision,Discussion,Phase,ContinueTo,ContinueModel;
         public bool OpensDiscussion;
         public long Time;
         public bool Edit;
@@ -30,7 +30,7 @@ namespace QuotaDesk
     }
     internal sealed class CardRequest
     {
-        public string Target,Model,Message,Quote;
+        public string Target,Model,Message,Quote,SummaryTurnId;
         public bool Edit;
         internal CardRequest Copy(){return (CardRequest)MemberwiseClone();}
     }
@@ -162,9 +162,15 @@ namespace QuotaDesk
                 }
             }
             message.AppendLine("\n## 任務進度");
-            var recent=state.Turns.Where(t=>!string.IsNullOrEmpty(t.Reply) || t.State=="已記錄").Reverse().Take(12).Reverse().ToArray();
+            var recent=state.Turns.Where(t=>(request.SummaryTurnId==null || t.Id!=request.SummaryTurnId) && (!string.IsNullOrEmpty(t.Reply) || t.State=="已記錄")).Reverse().Take(12).Reverse().ToArray();
             foreach(var t in recent)
                 message.AppendLine(t.Target+" · "+RelayJson.Short(t.Message,950)).AppendLine(RelayJson.Short(t.Reply,2400)).AppendLine(RelayJson.Short(t.Note,400));
+            if(!string.IsNullOrEmpty(request.SummaryTurnId))
+            {
+                var summary=state.Turns.LastOrDefault(t=>t.Id==request.SummaryTurnId && t.Discussion!=null && t.Phase=="討論總結" && t.State=="已完成");
+                if(summary==null || string.IsNullOrWhiteSpace(summary.Reply))throw new RelayRefused("這份討論總結已不在任務卡，請重新選擇。");
+                message.AppendLine("\n## 跟進的討論總結").AppendLine(summary.Target+" · "+CardModels.Label(summary.Model)).AppendLine(summary.Reply);
+            }
             if(!string.IsNullOrWhiteSpace(request.Quote))message.AppendLine("\n## 使用者選取的段落").AppendLine(RelayJson.Short(request.Quote,4000));
             message.AppendLine("\n## 本輪要求").AppendLine(request.Message.Trim());
             var result=new CardPreview{Project=p.Copy(),Request=request.Copy(),Source=state.Owner,Body=RelayFiles.Scrub(message.ToString()),
@@ -177,7 +183,7 @@ namespace QuotaDesk
             if(state.AutoScope==result.Scope && state.AutoTo.TryGetValue(request.Target,out next) && next!=request.Target &&
                 TaskRoutes.Allowed(request.Target,next) && TaskRoutes.Allowed(state.Owner,next))result.Fallback=next;
             result.FallbackSession=Session(state,result.Fallback);
-            result.Stamp=Hash(RelayJson.Encode(new {result.Source,result.SourceSession,result.Session,result.Scope,result.Instruction,result.Body,result.Fallback,result.FallbackSession,request.Target,request.Model,result.Rate,p.PausedAt}));
+            result.Stamp=Hash(RelayJson.Encode(new {result.Source,result.SourceSession,result.Session,result.Scope,result.Instruction,result.Body,result.Fallback,result.FallbackSession,request.Target,request.Model,request.SummaryTurnId,result.Rate,p.PausedAt}));
             return result;
         }
     }

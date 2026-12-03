@@ -69,7 +69,10 @@ namespace QuotaDesk
             {
                 line=line.TrimStart('\uFEFF');if(line.Length==0)continue;
                 var request=RelayJson.Decode<object>(line);string method=RelayJson.Str(request,"method");
-                var param=RelayJson.Get(request,"params");long id=RelayJson.Count(request,"id");object result;
+                var param=RelayJson.Get(request,"params");string tid=RelayJson.Str(param,"threadId");Guid parsed;
+                string cwdFile=Guid.TryParse(tid,out parsed)?Path.Combine(folder,"rpc-thread-"+parsed.ToString()):null;
+                bool known=tid==ExampleThread || (cwdFile!=null && File.Exists(cwdFile));
+                long id=RelayJson.Count(request,"id");object result;
                 if(method=="initialized")continue;
                 if(method=="initialize")result=new {userAgent="fixture"};
                 else if(method=="model/list")
@@ -80,14 +83,15 @@ namespace QuotaDesk
                 }
                 else if(method=="thread/read")
                 {
-                    string cwd=File.Exists(Path.Combine(folder,"last-rpc-cwd"))?File.ReadAllText(Path.Combine(folder,"last-rpc-cwd")):root;
-                    result=new {thread=new {id=ExampleThread,cwd,status=new {type="idle"}}};
+                    if(!known)return 12;
+                    string cwd=File.Exists(cwdFile)?File.ReadAllText(cwdFile):root;
+                    result=new {thread=new {id=tid,cwd,status=new {type="idle"}}};
                 }
                 else if(method=="thread/turns/list")result=new {data=new[]{new {id="previous",status="completed",items=new object[0]}}};
                 else if(method=="thread/start" || method=="thread/resume")
                 {
                     if(RelayJson.Str(param,"sandbox")!="read-only" || RelayJson.Str(param,"approvalPolicy")!="never" ||
-                        method=="thread/resume" && (RelayJson.Str(param,"threadId")!=ExampleThread || !object.Equals(RelayJson.Get(param,"excludeTurns"),true)))return 12;
+                        method=="thread/resume" && (!known || !object.Equals(RelayJson.Get(param,"excludeTurns"),true)))return 12;
                     string fault=Path.Combine(folder,"resume-fault");
                     if(method=="thread/resume" && File.Exists(fault))
                     {
@@ -102,16 +106,17 @@ namespace QuotaDesk
                     File.AppendAllText(Path.Combine(folder,"codex-models"),method+" "+RelayJson.Str(param,"model")+"\n");
                     File.AppendAllText(Path.Combine(folder,"codex-card-calls"),method+"\n");
                     string cwd=RelayJson.Str(param,"cwd");File.WriteAllText(Path.Combine(folder,"last-rpc-cwd"),cwd);
-                    result=new {thread=new {id=ExampleThread,cwd,status=new {type="idle"}}};
+                    if(method=="thread/start")tid=cwd==root?ExampleThread:Guid.NewGuid().ToString();
+                    File.WriteAllText(Path.Combine(folder,"rpc-thread-"+tid),cwd);result=new {thread=new {id=tid,cwd,status=new {type="idle"}}};
                 }
                 else if(method=="turn/start")
                 {
-                    if(RelayJson.Str(param,"threadId")!=ExampleThread || RelayJson.Str(RelayJson.Get(param,"sandboxPolicy"),"type")!="readOnly")return 13;
+                    if(!known || RelayJson.Str(RelayJson.Get(param,"sandboxPolicy"),"type")!="readOnly")return 13;
                     File.AppendAllText(Path.Combine(folder,"codex-models"),method+" "+RelayJson.Str(param,"model")+"\n");
                     var text=File.ReadAllText(Path.Combine(folder,"card-reply"));
-                    output.WriteLine(RelayJson.Encode(new {method="item/completed",@params=new {threadId=ExampleThread,turnId="next",item=new {type="agentMessage",text}}}));
+                    output.WriteLine(RelayJson.Encode(new {method="item/completed",@params=new {threadId=tid,turnId="next",item=new {type="agentMessage",text}}}));
                     output.WriteLine(RelayJson.Encode(new {id,result=new {turn=new {id="next"}}}));
-                    output.WriteLine(RelayJson.Encode(new {method="turn/completed",@params=new {threadId=ExampleThread,turn=new {id="next",status="completed"}}}));continue;
+                    output.WriteLine(RelayJson.Encode(new {method="turn/completed",@params=new {threadId=tid,turn=new {id="next",status="completed"}}}));continue;
                 }
                 else return 15;
                 output.WriteLine(RelayJson.Encode(new {id,result}));

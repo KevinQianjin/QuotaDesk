@@ -87,6 +87,7 @@ namespace QuotaDesk
             if(view.Project.ShareContext && !string.IsNullOrWhiteSpace(view.Project.Context))included.Add("已選對話");
             if(view.Project.ShareContext && !string.IsNullOrWhiteSpace(view.Project.Evidence))included.Add("驗證紀錄");
             if(view.IncludesDraft)included.Add("目前草稿");
+            if(view.Request.SummaryTurnId!=null)included.Add("選定的討論總結全文");
             included.Add(view.Project.Files.Length+" 個工作檔"+(view.Project.DiffOnly && view.Project.Files.Length>0?"的差異":""));
             string contents=string.Join("、",included);
             if(view.Project.Files.Length>0)contents+="\n"+string.Join("\n",view.Project.Files.Select(f=>"•  "+f));

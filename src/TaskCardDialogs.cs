@@ -112,7 +112,7 @@ namespace QuotaDesk
                         if(string.IsNullOrWhiteSpace(value.Text))throw new RelayRefused("請先貼上要帶入的本機 CLI 對話識別碼。");
                         string bound=RelayCodex.ThreadId(value.Text.Trim());
                         if(!string.Equals(first,bound,StringComparison.OrdinalIgnoreCase))hub.BindCardSession(p.Id,p.Job,service,bound);
-                        ChooseTarget(service);kind.SelectedIndex=0;quote=null;
+                        ChooseTarget(service);kind.SelectedIndex=0;quote=summaryRef=null;
                         input.Text="請根據這段對話整理交接摘要，列出已完成的工作、變更過的檔案、尚待確認的事項與下一步。";
                         form.DialogResult=DialogResult.Retry;
                     }

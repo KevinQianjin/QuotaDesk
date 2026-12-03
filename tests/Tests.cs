@@ -111,7 +111,7 @@ namespace QuotaDesk
             catch (Exception ex) { Console.Error.WriteLine(ex); return 1; }
             finally
             {
-                try { Directory.Delete(temp,true); }
+                try { if(args.Contains("--official-history"))RelayFiles.RemoveDirectory(temp);else Directory.Delete(temp,true); }
                 catch(IOException) { if(!args.Contains("--official-history")) throw; }
             }
         }

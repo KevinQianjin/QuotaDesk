@@ -17,18 +17,19 @@ namespace QuotaDesk
     internal sealed class DiscussionPlan
     {
         internal RelayProject Project;
-        internal string Id,Topic,Body,Stamp;
+        internal string Id,Topic,Body,Stamp,Excerpt;
+        internal DiscussionSeat Summarizer,ReturnTo;
         internal int Rounds;
         internal bool Share;
         internal DiscussionSeat[] Seats;
         internal int Calls{get{return Rounds*Seats.Length+1;}}
         internal int ExcerptLimit{get{return Math.Min(6000,(690*1024-Encoding.UTF8.GetByteCount(Body)-8192)/(3*Math.Max(1,Calls-1)));}}
-        internal int PaidCalls{get{return Seats.Count(s=>s.Rate!=null)*Rounds+(Seats[0].Rate==null?0:1);}}
+        internal int PaidCalls{get{return Seats.Count(s=>s.Rate!=null)*Rounds+(Summarizer.Rate==null?0:1);}}
         internal string Heading(int index)
         {
             return index==Calls-1?"討論總結":"第 "+(index/Seats.Length+1)+" 輪 · 第 "+(index%Seats.Length+1)+" 位發言";
         }
-        internal DiscussionSeat Speaker(int index){return Seats[index==Calls-1?0:index%Seats.Length];}
+        internal DiscussionSeat Speaker(int index){return index==Calls-1?Summarizer:Seats[index%Seats.Length];}
         internal string Instruction(int index)
         {
             string role=index==Calls-1?"整理共識、仍有分歧的理由，以及一個可執行的下一步。保留少數意見。":
@@ -50,26 +51,38 @@ namespace QuotaDesk
             lock(busy){string current;if(discussions.TryGetValue(project,out current) && current==job)Cancel(project);}
         }
 
-        internal DiscussionPlan PreviewDiscussion(string project,string topic,IEnumerable<DiscussionSeat> requested,int rounds,bool share)
+        private static DiscussionSeat SelectSeat(RelayProject project,DiscussionSeat option)
+        {
+            if(option==null || !TaskRoutes.ServicesList.Contains(option.Service))throw new RelayRefused("請選擇支援的討論工具。");
+            var seat=new DiscussionSeat{Service=option.Service,Model=CardModels.ModelId(option.Model)};
+            if(seat.Service==Services.DeepSeek)seat.Rate=CardModels.Rate(project,seat.Service,seat.Model);
+            return seat;
+        }
+        internal DiscussionPlan PreviewDiscussion(string project,string topic,IEnumerable<DiscussionSeat> requested,int rounds,bool share,
+            DiscussionSeat summary=null,string excerpt=null,DiscussionSeat returnTo=null)
         {
             var p=CardProject(project);topic=(topic??"").Trim();
             if(topic.Length<1 || topic.Length>6000 || RelayFiles.HasCredential(topic))throw new RelayRefused("請填寫 1 到 6,000 字的討論議題，並移除憑證。");
-            var seats=requested.Select(s=>new DiscussionSeat{Service=s.Service,Model=CardModels.ModelId(s.Model)}).ToArray();
+            var seats=requested.Select(s=>SelectSeat(p,s)).ToArray();
             if(rounds<1 || rounds>3 || seats.Length<2 || seats.Length>3)throw new RelayRefused("請選 2 至 3 位參與者，以及 1 至 3 輪討論。");
-            foreach(var seat in seats)
-            {
-                if(!TaskRoutes.ServicesList.Contains(seat.Service))throw new RelayRefused("請選擇支援的討論工具。");
-                if(seat.Service==Services.DeepSeek)seat.Rate=CardModels.Rate(p,seat.Service,seat.Model);
-            }
+            var chair=summary==null?seats[0]:SelectSeat(p,summary);
+            chair=seats.FirstOrDefault(s=>s.Service==chair.Service && s.Model==chair.Model)??chair;
+            var state=Cards.Read(p);string lastModel;
+            state.ModelChoices.TryGetValue(state.Owner,out lastModel);
+            var origin=returnTo??new DiscussionSeat{Service=state.Owner,Model=lastModel};
+            TaskRoutes.Check(state.Owner,origin.Service);
+            origin=new DiscussionSeat{Service=origin.Service,Model=CardModels.ModelId(origin.Model)};
             foreach(var group in seats.GroupBy(s=>s.Service))
             {
                 if(group.Count()>1 && (group.Any(s=>s.Model==null && s.Rate==null) || group.Select(s=>s.Label).Distinct().Count()!=group.Count()))
                     throw new RelayRefused("同一個工具可加入兩次，請分別指定不同型號。");
             }
-            string body=share?Cards.Prepare(p,Cards.Read(p),new CardRequest{Target=Services.Codex,Message=topic}).Body:"## 討論議題\n"+topic;
-            var plan=new DiscussionPlan{Project=p,Id=Guid.NewGuid().ToString("N"),Topic=topic,Body=body,Seats=seats,Rounds=rounds,Share=share};
+            string body=share?Cards.Prepare(p,state,new CardRequest{Target=Services.Codex,Message=topic}).Body:"## 討論議題\n"+topic;
+            excerpt=RelayJson.Short(RelayFiles.Scrub(excerpt),4000);
+            if(excerpt.Length>0)body+="\n\n## 引用的單模型回覆\n"+excerpt;
+            var plan=new DiscussionPlan{Excerpt=excerpt,Summarizer=chair,ReturnTo=origin,Project=p,Id=Guid.NewGuid().ToString("N"),Topic=topic,Body=body,Seats=seats,Rounds=rounds,Share=share};
             plan.Stamp=TaskCardRecords.Hash(RelayJson.Encode(new {scope=TaskCardRecords.Scope(p),topic,body,rounds,share,
-                seats=seats.Select(s=>new {s.Service,s.Model,s.Rate}).ToArray()}));
+                seats=seats.Select(s=>new {s.Service,s.Model,s.Rate}).ToArray(),summary=new {chair.Service,chair.Model,chair.Rate},origin=new {origin.Service,origin.Model}}));
             return plan;
         }
 
@@ -81,7 +94,7 @@ namespace QuotaDesk
             try
             {
                 await Task.Run(async ()=>{
-                    var plan=PreviewDiscussion(id,approved.Topic,approved.Seats,approved.Rounds,approved.Share);
+                    var plan=PreviewDiscussion(id,approved.Topic,approved.Seats,approved.Rounds,approved.Share,approved.Summarizer,approved.Excerpt,approved.ReturnTo);
                     if(plan.Project.Job!=approved.Project.Job || plan.Stamp!=approved.Stamp)throw new RelayRefused("議題、參與型號、工作內容或預算已變更，請重新預覽。");
                     lock(Store.Gate)
                     {
@@ -95,7 +108,7 @@ namespace QuotaDesk
                     RelayDraft workspace=null;
                     try
                     {
-                        if(plan.Seats.Any(s=>s.Rate==null))
+                        if(plan.Summarizer.Rate==null || plan.Seats.Any(s=>s.Rate==null))
                         {
                             workspace=new RelayDraft{Job=plan.Project.Job,Folder=Path.Combine(Path.GetTempPath(),"QuotaDesk-"+plan.Project.Job+"-"+plan.Id)};
                             Directory.CreateDirectory(workspace.Folder);
@@ -125,6 +138,7 @@ namespace QuotaDesk
             var flow=Store.Flows.Begin(p,"模型討論",seat.Service,seat.Rate!=null?seat.Rate.Model:CardModels.Label(seat.Model));
             string heading=plan.Heading(index);
             var turn=new CardTurn{Id=Guid.NewGuid().ToString("N"),Discussion=plan.Id,Phase=heading,OpensDiscussion=index==0,Time=DateTime.UtcNow.Ticks,
+                ContinueTo=index==plan.Calls-1?plan.ReturnTo.Service:null,ContinueModel=index==plan.Calls-1?plan.ReturnTo.Model:null,
                 Target=seat.Service,Model=seat.Rate!=null?seat.Rate.Model:seat.Model,Message=index==0?plan.Topic:heading,State="處理中",Flow=flow.Id};
             try
             {

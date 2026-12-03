@@ -46,6 +46,20 @@ namespace QuotaDesk
                 var same=hub.PreviewDiscussion(p.Id,"比較兩個方案",other,1,false);hub.RunDiscussion(same).GetAwaiter().GetResult();
                 Check(http.Models.Skip(3).SequenceEqual(new[]{"deepseek-flash","deepseek-v4-pro","deepseek-flash"}),"two models from the same provider can debate as separate participants");
                 int count=http.Packets.Count;
+                var chair=new DiscussionSeat{Service=Services.DeepSeek,Model="deepseek-v4-pro"};
+                var origin=new DiscussionSeat{Service=Services.Codex,Model="sample-pro"};var native=new[]{seats[2],seats[1]};
+                var roundTrip=hub.PreviewDiscussion(p.Id,"檢視這則回覆",native,1,false,chair,"指定引用一段單模型回覆",origin);
+                Check(roundTrip.PaidCalls==1 && roundTrip.Calls==3 && roundTrip.Speaker(2).Model==chair.Model && roundTrip.Body.Contains("指定引用"),"an outside model can summarize and its one paid call is shown");
+                var staleChair=hub.PreviewDiscussion(p.Id,"題目",native,1,false,chair);staleChair.Summarizer.Model="deepseek-flash";
+                Reject(()=>hub.RunDiscussion(staleChair).GetAwaiter().GetResult(),"changing only the summary model invalidates the original approval");
+                http.Answer="獨立模型的總結："+new string('結',4500)+"全文結尾";hub.RunDiscussion(roundTrip).GetAwaiter().GetResult();
+                var result=hub.Cards.Read(p).Turns.Last();
+                Check(http.Models.Last()==chair.Model && http.Packets.Count==count+1 && result.ContinueTo==origin.Service && result.ContinueModel==origin.Model,
+                    "summary dispatch is independent and remembers the originating single model");
+                var follow=new CardRequest{Target=origin.Service,Model=origin.Model,SummaryTurnId=result.Id,Message="依共識繼續"};
+                var next=hub.PreviewCard(p.Id,follow);Check(next.Body.Contains("跟進的討論總結") && next.Body.Contains("全文結尾") && next.Session==ExampleThread,"single follow-up carries the complete chosen summary and original bound session");
+                hub.SendCard(next).GetAwaiter().GetResult();Check(hub.Cards.Read(p).Turns.Last().Discussion==null && http.Packets.Count==count+1,"returning to single mode executes exactly one requested turn");
+                count=http.Packets.Count;
                 http.Answer="[STOP_DISCUSSION] 本議題無法繼續。";
                 Reject(()=>hub.RunDiscussion(hub.PreviewDiscussion(p.Id,"停止標記",other,2,false)).GetAwaiter().GetResult(),"a participant can decline the topic and end the deliberation");
                 Check(http.Packets.Count==count+1 && hub.Cards.Read(p).Turns.Last().Note.Contains("參與者要求結束"),"declined prompts never advance to another speaker");
@@ -94,11 +108,32 @@ namespace QuotaDesk
                     InDialog<DiscussionSetupDialog>(open.PerformClick,d=>{
                         ((TextBox)d.Controls.Find("DiscussionTopic",true)[0]).Text="新功能應先公開測試，還是先做小規模試行？";
                         Check(d.Controls.Find("DiscussionCount",true)[0].Text.Contains("3 次"),"setup shows turn count and optional third seat");
+                        ((ComboBox)d.Controls.Find("DiscussionChair",true)[0]).SelectedItem=Services.DeepSeek;
+                        InDialog<CardModelDialog>(((Button)d.Controls.Find("DiscussionChairModel",true)[0]).PerformClick,picker=>{
+                            var list=(ComboBox)picker.Controls.Find("ModelChoices",true)[0];
+                            Until(()=>list.Items.Count>2,"summary seat reads its own model catalogue");
+                            list.SelectedItem=list.Items.Cast<object>().OfType<CardModel>().Single(m=>m.Id=="deepseek-v4-pro");
+                            ((Button)picker.Controls.Find("ModelApply",true)[0]).PerformClick();
+                        });
                         SaveDialogShot(d,shots,"QuotaDesk-2.21.0-discussion");((Button)d.Controls.Find("DiscussionPreview",true)[0]).PerformClick();
                     });
-                    Until(()=>error!=null || (confirmed && !hub.Busy(p.Id) && history.Transcript.Contains("討論總結")),"live conversation ends with a visible summary");
+                    Until(()=>error!=null || (confirmed && !hub.Busy(p.Id) && history.Transcript.Contains("討論總結") && history.Controls.Find("FollowDiscussion",true).Length>0),"live conversation ends with a visible summary");
                     if(error!=null)throw error;
-                    Check(open.Text=="模型討論" && hub.Cards.Read(p).Turns.Count==3 && http.Packets.Count==0,"real UI starts two CLI participants then returns to the composer");
+                    Check(open.Text=="模型討論" && hub.Cards.Read(p).Turns.Count==3 && http.Models.SequenceEqual(new[]{"deepseek-v4-pro"}),"UI runs two CLI participants and an independently chosen paid summarizer");
+                    ((Button)history.Controls.Find("FollowDiscussion",true)[0]).PerformClick();
+                    var composer=(TextBox)view.Controls.Find("CardMessage",true)[0];composer.Text="請依共識繼續。";
+                    Check(((RadioButton)view.Controls.Find("TargetCodex",true)[0]).Checked && view.Controls.Find("CardHint",true)[0].Text.Contains("總結"),"follow action selects the originating single model and attaches the summary");
+                    InDialog<CardConfirmDialog>(((Button)view.Controls.Find("CardSend",true)[0]).PerformClick,d=>{
+                        ((Button)d.Controls.Find("CardPreviewDetails",true)[0]).PerformClick();
+                        Check(d.Controls.Find("CardDoc",true)[0].Text.Contains("跟進的討論總結"),"attached summary appears in single-turn preview before sending");
+                        ((Button)d.Controls.Find("ConfirmCardTurn",true)[0]).PerformClick();
+                    });
+                    Until(()=>open.Enabled && !hub.Busy(p.Id) && hub.Cards.Read(p).Turns.Count==4 && hub.Cards.Read(p).Turns.Last().State=="已完成","single model continues working on the same card");
+                    InDialog<DiscussionSetupDialog>(open.PerformClick,d=>{
+                        Check(d.Controls.Find("DiscussionQuote",true)[0].Visible && !((CheckBox)d.Controls.Find("DiscussionQuote",true)[0]).Checked,"new debate from single mode can explicitly include the latest answer");
+                        ((Button)d.Controls.Find("DiscussionCancel",true)[0]).PerformClick();
+                    });
+                    Check(http.Packets.Count==1 && hub.Cards.Read(p).Turns.Count==4,"opening another discussion does not send anything");
                 }
             }
         }
