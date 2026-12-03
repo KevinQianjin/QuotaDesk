@@ -59,23 +59,31 @@ jobs:
           if ($LASTEXITCODE -ne 0 -or (Get-FileHash $codex).Hash -ne 'ca2ad541683b3743e62bc3fb8b4d226bb4b88b555314e902a9851b45dd5fcaf7') { throw 'Official CLI checksum mismatch.' }
           & ./bin/QuotaDesk.Tests.exe --official-history $codex
           if ($LASTEXITCODE -ne 0) { throw 'Official read-only protocol check failed.' }
-      - name: Verify official Antigravity CLI streaming startup with empty input
+      - name: Verify an official Antigravity streamed resume without a model turn
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $agy = Join-Path $env:RUNNER_TEMP 'agy-check.exe'
+          $agy = Join-Path $env:RUNNER_TEMP 'agy.exe'
           curl.exe --fail --silent --show-error --location --retry 2 -o $agy 'https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.23-4790387785728000/windows-x64/cli_windows_x64.exe'
           if ($LASTEXITCODE -ne 0 -or (Get-FileHash $agy -Algorithm SHA512).Hash -ne '8c87ca1fa199422588b0de45d246f959e37afc070093c3e31a0961b74ab687039d605f182ac1cbd8b1af14413f0546074b96319d58e8900246c324d060199cdd') { throw 'Antigravity release checksum mismatch.' }
-          $empty = Join-Path $env:RUNNER_TEMP 'empty-stdin.txt'
-          [IO.File]::WriteAllBytes($empty, [byte[]]@())
-          $outFile = Join-Path $env:RUNNER_TEMP 'agy-output.txt'
-          $errFile = Join-Path $env:RUNNER_TEMP 'agy-diagnostics.txt'
-          $argsList = @('--mode','plan','--sandbox','--disable-slash-commands','--input-format','stream-json','--output-format','stream-json')
-          $child = Start-Process -FilePath $agy -ArgumentList $argsList -RedirectStandardInput $empty -RedirectStandardOutput $outFile -RedirectStandardError $errFile -PassThru -NoNewWindow
-          if (!$child.WaitForExit(35000)) { $child.Kill(); throw 'Antigravity streaming startup timed out.' }
-          $report = (Get-Content -Raw $outFile) + (Get-Content -Raw $errFile)
-          if ($report -match '--print took' -or ($child.ExitCode -ne 0 -and $report -notmatch 'authenticat|sign in|log in')) { throw "Antigravity did not accept the streaming flags: $report" }
-          Write-Host 'Official Windows CLI accepted the stream invocation with no user input or account.'
+          $id = [guid]::NewGuid().ToString()
+          $psi = [Diagnostics.ProcessStartInfo]::new()
+          $psi.FileName = $agy
+          $psi.WorkingDirectory = $env:RUNNER_TEMP
+          $psi.UseShellExecute = $false
+          $psi.CreateNoWindow = $true
+          $psi.RedirectStandardInput = $true
+          $psi.RedirectStandardOutput = $true
+          $psi.RedirectStandardError = $true
+          foreach ($arg in @('--mode','plan','--sandbox','--disable-slash-commands','--input-format','stream-json','--output-format','stream-json','--conversation',$id)) { $psi.ArgumentList.Add($arg) }
+          $proc = [Diagnostics.Process]::Start($psi)
+          $output = $proc.StandardOutput.ReadToEndAsync()
+          $diagnostic = $proc.StandardError.ReadToEndAsync()
+          $proc.StandardInput.Close()
+          if (!$proc.WaitForExit(60000)) { $proc.Kill($true); $proc.WaitForExit(); throw ("Timeout awaiting nonexistent session: " + $diagnostic.Result) }
+          $report = $output.Result + $diagnostic.Result
+          if ($proc.ExitCode -eq 0 -or $report -match '--print took' -or $output.Result -notmatch '"event"\s*:\s*"result"' -or $report -notmatch 'conversation|authenticat') { throw "Failed to obtain the expected streamed diagnostic for a new random session: $report" }
+          Write-Host 'Verified the official Windows CLI emits a structured stream result for a nonexistent session with no model call.'
       - name: Check native model selection, discussions and approval on Windows
         if: ${{ !cancelled() }}
         shell: pwsh
