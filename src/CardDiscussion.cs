@@ -20,19 +20,19 @@ namespace QuotaDesk
         public DiscussionSeat Summary,Solo;
         public bool Single;
         public int Rounds;
-        public bool Produce;
+        public bool Produce,LocalDocument;
     }
     internal sealed class DiscussionPlan
     {
         internal RelayProject Project;
-        internal string Id,Topic,Body,Stamp,Excerpt;
+        internal string Id,Topic,Body,Stamp,Excerpt,LocalTarget;
         internal DiscussionSeat Summarizer,ReturnTo;
         internal int Rounds;
         internal bool Share,InWorkspace,Produce,Single,InheritSummary;
         internal string PreviousRoute,Route;
         internal bool Switching{get{return InWorkspace && !string.IsNullOrEmpty(PreviousRoute) && PreviousRoute!=Route;}}
         internal CardPreview FilePreview;
-        internal bool FileDraft{get{return Produce && Share && Project.Files.Length>0;}}
+        internal bool FileDraft{get{return Produce && LocalTarget==null && Share && Project.Files.Length>0;}}
         internal DiscussionSeat[] Seats;
         internal int Calls{get{return Single?1:Rounds*Seats.Length+1;}}
         internal int ExcerptLimit{get{return Math.Min(6000,(690*1024-Encoding.UTF8.GetByteCount(Body)-8192)/(3*Math.Max(1,Calls-1)));}}
@@ -50,6 +50,7 @@ namespace QuotaDesk
         internal DiscussionSeat Speaker(int index){return index==Calls-1?Summarizer:Seats[index%Seats.Length];}
         internal string Instruction(int index)
         {
+            if(LocalTarget!=null && index==Calls-1)return "你負責撰寫文件正文，QuotaDesk 會在使用者的 Windows 電腦將回覆直接寫入指定的 "+Path.GetExtension(LocalTarget)+" 文件。請根據指示、對話和提供的參考內容交付可用的完整正文。保留標題、分段和清單。省略存檔說明、製檔腳本、路徑與寒暄。若必要的原文不足，只回傳 [DOCUMENT_NEEDS_INPUT] 加上需要補充的問題。遇到平台限制以 [STOP_DISCUSSION] 說明。";
             if(Single)return FileDraft?RelayRunner.HandoffInstruction:Produce?
                 "根據使用者的指示與提供的工作記錄，直接提交可使用的完整成稿。保留清單、表格與程式碼。只回傳公開結果，勿呼叫工具或改動檔案。":TaskCardRecords.Question;
             string role=index==Calls-1?"整理共識、仍有分歧的理由，以及一個可執行的下一步。保留少數意見。":
@@ -83,8 +84,9 @@ namespace QuotaDesk
             return seat;
         }
         internal DiscussionPlan PreviewDiscussion(string project,string topic,IEnumerable<DiscussionSeat> requested,int rounds,bool share,
-            DiscussionSeat summary=null,string excerpt=null,DiscussionSeat returnTo=null,bool workspace=false,bool produce=false,string discussionId=null,bool single=false)
+            DiscussionSeat summary=null,string excerpt=null,DiscussionSeat returnTo=null,bool workspace=false,bool produce=false,string discussionId=null,bool single=false,string localTarget=null)
         {
+            if(localTarget!=null){if(!workspace || !produce)throw new RelayRefused("本機文件需要從工作區建立。");localTarget=WorkspaceDocuments.CheckTarget(localTarget);}
             var p=CardProject(project);topic=(topic??"").Trim();
             if(topic.Length<1 || topic.Length>6000 || RelayFiles.HasCredential(topic))throw new RelayRefused("請填寫 1 到 6,000 字的討論議題，並移除憑證。");
             var seats=requested.Select(s=>SelectSeat(p,s)).ToArray();
@@ -104,7 +106,7 @@ namespace QuotaDesk
                     throw new RelayRefused("同一個工具可加入兩次，請分別指定不同型號。");
             }
             string id=discussionId??Guid.NewGuid().ToString("N");
-            var filePreview=share?Cards.Prepare(p,state,new CardRequest{Target=chair.Service,Model=chair.Model,Effort=chair.Effort,Message=topic,Edit=produce && p.Files.Length>0,OmitDiscussion=id}):null;
+            var filePreview=share?Cards.Prepare(p,state,new CardRequest{Target=chair.Service,Model=chair.Model,Effort=chair.Effort,Message=topic,Edit=produce && localTarget==null && p.Files.Length>0,OmitDiscussion=id}):null;
             string body=share?filePreview.Body:"## 討論議題\n"+topic;
             if(workspace && !share)
             {
@@ -124,8 +126,8 @@ namespace QuotaDesk
             }
             excerpt=RelayJson.Short(RelayFiles.Scrub(excerpt),4000);
             if(excerpt.Length>0)body+="\n\n## 引用的回覆\n"+excerpt;
-            var plan=new DiscussionPlan{InheritSummary=summary==null,Single=single,PreviousRoute=workspace?PriorRecipients(state,p):null,Route=Recipients(seats,chair,single),FilePreview=filePreview,InWorkspace=workspace,Produce=produce,Excerpt=excerpt,Summarizer=chair,ReturnTo=origin,Project=p,Id=id,Topic=topic,Body=body,Seats=seats,Rounds=rounds,Share=share};
-            plan.Stamp=TaskCardRecords.Hash(RelayJson.Encode(new {scope=TaskCardRecords.Scope(p),topic,body,rounds,share,workspace,produce,single,plan.PreviousRoute,
+            var plan=new DiscussionPlan{LocalTarget=localTarget,InheritSummary=summary==null,Single=single,PreviousRoute=workspace?PriorRecipients(state,p):null,Route=Recipients(seats,chair,single),FilePreview=filePreview,InWorkspace=workspace,Produce=produce,Excerpt=excerpt,Summarizer=chair,ReturnTo=origin,Project=p,Id=id,Topic=topic,Body=body,Seats=seats,Rounds=rounds,Share=share};
+            plan.Stamp=TaskCardRecords.Hash(RelayJson.Encode(new {scope=TaskCardRecords.Scope(p),topic,body,rounds,share,workspace,produce,single,localTarget,plan.PreviousRoute,
                 seats=seats.Select(s=>new {s.Service,s.Model,s.Effort,s.Rate}).ToArray(),summary=new {chair.Service,chair.Model,chair.Effort,chair.Rate},origin=new {origin.Service,origin.Model,origin.Effort}}));
             return plan;
         }
@@ -161,7 +163,7 @@ namespace QuotaDesk
             try
             {
                 await Task.Run(async ()=>{
-                    var plan=PreviewDiscussion(id,approved.Topic,approved.Seats,approved.Rounds,approved.Share,approved.InheritSummary?null:approved.Summarizer,approved.Excerpt,approved.ReturnTo,approved.InWorkspace,approved.Produce,approved.Id,approved.Single);
+                    var plan=PreviewDiscussion(id,approved.Topic,approved.Seats,approved.Rounds,approved.Share,approved.InheritSummary?null:approved.Summarizer,approved.Excerpt,approved.ReturnTo,approved.InWorkspace,approved.Produce,approved.Id,approved.Single,approved.LocalTarget);
                     if(plan.Project.Job!=approved.Project.Job || plan.Stamp!=approved.Stamp)throw new RelayRefused("議題、參與型號、工作內容或預算已變更，請重新預覽。");
                     lock(Store.Gate)
                     {
@@ -169,7 +171,7 @@ namespace QuotaDesk
                         if(previous.Turns.Any(t=>t.Discussion==approved.Id))throw new RelayRefused("這場討論已開始過，可在任務卡查看發言。");
                         if(plan.InWorkspace)
                         {
-                            var options=previous.Group??new GroupSettings();options.Single=plan.Single;options.Produce=plan.Produce;
+                            var options=previous.Group??new GroupSettings();options.Single=plan.Single;if(plan.LocalTarget==null)options.Produce=plan.Produce;
                             if(plan.Single)options.Solo=plan.Seats[0];
                             else{options.Seats=plan.Seats;options.Summary=plan.InheritSummary?null:plan.Summarizer;options.Rounds=plan.Rounds;}
                             previous.Group=options;
@@ -235,11 +237,32 @@ namespace QuotaDesk
                 if(answer.Length==0)throw new RelayRefused("模型這次沒有回傳發言，討論已停止。");
                 cancel.ThrowIfCancellationRequested();
                 Store.Flows.Step(flow,FlowStage.Model,FlowState.Done,"已收到本次發言。");
-                string revision=null;bool final=index==plan.Calls-1;
+                string revision=null,note="已回覆";bool final=index==plan.Calls-1;
                 if(plan.FileDraft && final)
                 {
                     answer=StageCardDraft(plan.FilePreview,flow,answer,cancel,out revision);
                     Store.Flows.Step(flow,FlowStage.Result,FlowState.Review,"工作副本已就緒，可比較後套用。",true);
+                }
+                else if(final && plan.LocalTarget!=null && answer.StartsWith("[DOCUMENT_NEEDS_INPUT]",StringComparison.Ordinal))
+                {
+                    answer=answer.Substring("[DOCUMENT_NEEDS_INPUT]".Length).Trim();if(answer.Length==0)answer="請補充要寫入文件的內容。";
+                    note="等待補充內容，尚未建立文件。";Store.Flows.Step(flow,FlowStage.Result,FlowState.Review,note,true);
+                }
+                else if(final && plan.LocalTarget!=null)
+                {
+                    FinishCard(p,turn.Id,null,null,"已完成","正在寫入本機文件",answer,flow.Id);
+                    try
+                    {
+                        string path=Documents.Create(p,plan.LocalTarget,answer,turn.Id);
+                        note="已存到本機 · "+Path.GetFileName(path);
+                        Store.Flows.Step(flow,FlowStage.Result,FlowState.Done,note,true);
+                    }
+                    catch(Exception ex)
+                    {
+                        if(!(ex is IOException || ex is UnauthorizedAccessException || ex is ArgumentException || ex is System.Xml.XmlException))throw;
+                        note="本機寫入未完成。"+ex.Message+" 可按「閱讀」再存檔，無須重新詢問模型。";
+                        Store.Flows.Step(flow,FlowStage.Result,FlowState.Review,note,true);
+                    }
                 }
                 else
                 {
@@ -247,7 +270,7 @@ namespace QuotaDesk
                     Store.Flows.Step(flow,FlowStage.Verify,FlowState.Skipped,"本輪沒有檔案修訂。");
                     Store.Flows.Step(flow,FlowStage.Result,FlowState.Done,heading+"已完成。",true);
                 }
-                FinishCard(p,turn.Id,null,null,"已完成","已回覆",answer,flow.Id,revision);
+                FinishCard(p,turn.Id,null,null,"已完成",note,answer,flow.Id,revision);
                 return answer;
             }
             catch(Exception ex)

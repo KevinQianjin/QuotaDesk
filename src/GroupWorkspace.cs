@@ -18,7 +18,9 @@ namespace QuotaDesk
         private readonly RichTextBox output=new RichTextBox{Name="GroupOutput",ReadOnly=true,DetectUrls=false,Dock=DockStyle.Fill,BorderStyle=BorderStyle.None};
         private readonly CardConversation history;
         private readonly Button send,files,configure,export,compare,dropQuote,preview;
-        private readonly SegmentedBar mode=new SegmentedBar("GroupMode","單模型","多模型"),pages=new SegmentedBar("GroupPages","對話","成果");
+        private readonly WorkspaceDocumentList documents;
+        private readonly ContextMenuStrip projectMenu=new ContextMenuStrip();
+        private readonly SegmentedBar mode=new SegmentedBar("GroupMode","單模型","多模型"),pages=new SegmentedBar("GroupPages","對話","成果","文件");
         private Action arrangeWelcome;
         private readonly Panel welcome=new Panel{Dock=DockStyle.Fill,BackColor=Ui.Card};
         private readonly Label participants=Ui.Label("",Ui.Small,Ui.Muted);
@@ -50,9 +52,12 @@ namespace QuotaDesk
             var grid=QuotaToolUi.Layout(this,"多模型工作區",new Size(940,704),62,56,-1,29,112);
             grid.Padding=new Padding(25,15,25,19);
             MinimumSize=new Size(450,415);FormBorderStyle=FormBorderStyle.Sizable;
-            var head=Row(-1,-1,97);
-            head.Controls.Add(Ui.Label("模型工作區",Ui.Heading,Ui.Ink),0,0);
-            head.Controls.Add(projects,1,0);var create=ActionButton("GroupNew","新增工作",false,()=>Choose(null));head.Controls.Add(create,2,0);grid.Controls.Add(head,0,0);
+            var head=Row(168,-1,100,98);
+            var title=Ui.Label("模型工作區",Ui.Heading,Ui.Ink);head.Controls.Add(title,0,0);
+            head.Controls.Add(projects,1,0);var create=ActionButton("GroupNew","新增工作",false,()=>Choose(null));head.Controls.Add(create,2,0);
+            var manageWork=DiscussionSetupDialog.DiscussionButton("管理工作","GroupManage",false);manageWork.Click+=(s,e)=>MenuFor(manageWork);head.Controls.Add(manageWork,3,0);
+            foreach(var b in new[]{create,manageWork}){b.Dock=DockStyle.None;b.Anchor=AnchorStyles.Left|AnchorStyles.Right;((SoftButton)b).Pill=false;}
+            grid.Controls.Add(head,0,0);
             var tools=Row(210,-1,122,132);tools.Padding=new Padding(0,4,0,8);
             tools.Controls.Add(mode,0,0);mode.SelectedIndex=1;
             var selection=new Panel{Dock=DockStyle.Fill,Margin=new Padding(12,0,6,0)};
@@ -67,23 +72,25 @@ namespace QuotaDesk
             grid.Controls.Add(canvas,0,2);
             var chat=new Panel{Dock=DockStyle.Fill,BackColor=Ui.Card};
             var results=Ui.Table(1,2);Ui.Col(results,-1);Ui.Row(results,50);Ui.Row(results,-1);results.Padding=new Padding(10);
-            canvas.Controls.Add(results);canvas.Controls.Add(chat);
+            documents=new WorkspaceDocumentList(hub,()=>Current,ChooseDocumentFolder,EditLocalFile);documents.Visible=false;
+            canvas.Controls.Add(documents);canvas.Controls.Add(results);canvas.Controls.Add(chat);
             Action<string> follow=handoff==null?null:(Action<string>)(turn=>Guard(()=>handoff(projectId,turn)));
-            history=new CardConversation(id=>Guard(()=>Inspect(id)),follow,null,Explain);history.OnPaper();chat.Controls.Add(history);
+            history=new CardConversation(id=>Guard(()=>Inspect(id)),follow,null,Explain,id=>Guard(()=>{WorkspaceFileUi.ReadReply(this,hub,Current,id);documents.RefreshFiles(null);}));history.OnPaper();chat.Controls.Add(history);
             BuildWelcome();chat.Controls.Add(welcome);
             var actions=Row(-1,105,110);actions.Controls.Add(versions,0,0);
             compare=ActionButton("GroupCompare","查看差異",false,()=>Guard(()=>Inspect(SelectedVersion==null?null:SelectedVersion.Revision)));actions.Controls.Add(compare,1,0);
-            export=ActionButton("GroupExport","另存文字…",false,()=>Guard(Export));actions.Controls.Add(export,2,0);results.Controls.Add(actions,0,0);
+            export=ActionButton("GroupExport","存成文件…",false,()=>Guard(Export));actions.Controls.Add(export,2,0);results.Controls.Add(actions,0,0);
             var paper=new Panel{Dock=DockStyle.Fill,BackColor=Ui.Card,Padding=new Padding(12)};output.BackColor=Ui.Card;output.ForeColor=Ui.Ink;output.Font=Ui.Body;paper.Controls.Add(output);results.Controls.Add(paper,0,1);
             versions.SelectedIndexChanged+=(s,e)=>ShowVersion();results.Visible=false;
-            pages.Changed+=()=>{bool read=pages.SelectedIndex==1;results.Visible=read;chat.Visible=!read;if(read)results.BringToFront();else chat.BringToFront();};
+            pages.Changed+=()=>{int page=pages.SelectedIndex;results.Visible=page==1;chat.Visible=page==0;documents.Visible=page==2;
+                if(page==2){documents.RefreshFiles(null);documents.BringToFront();}else if(page==1)results.BringToFront();else chat.BringToFront();};
             status.Name="GroupStatus";grid.Controls.Add(status,0,3);
             var well=new Surface{Name="GlassComposer",Frosted=true,CornerRadius=21,Padding=new Padding(14,9,14,7)};
             var composer=Ui.Table(1,2);Ui.Col(composer,-1);Ui.Row(composer,-1);Ui.Row(composer,42);
             input.Font=Ui.Body;input.ForeColor=Ui.Ink;input.BackColor=Ui.Card;input.Margin=new Padding(3,3,3,6);
             composer.Controls.Add(input,0,0);well.Controls.Add(composer);grid.Controls.Add(well,0,4);
             var footer=Row(125,96,80,92,-1,115);
-            purpose.Items.AddRange(new object[]{"討論問題","一起做出成果"});purpose.SelectedIndex=0;footer.Controls.Add(purpose,0,0);
+            purpose.Items.AddRange(new object[]{"討論問題","一起做出成果","建立本機文件"});purpose.SelectedIndex=0;footer.Controls.Add(purpose,0,0);
             files=ActionButton("GroupFiles","工作檔案",false,()=>Guard(ChooseFiles));footer.Controls.Add(files,1,0);
             preview=ActionButton("GroupPreview","看原文",false,()=>Submit(true));footer.Controls.Add(preview,2,0);
             dropQuote=ActionButton("GroupDropQuote","移除引用",false,()=>{quote=quoteId=null;RefreshWork(true);});dropQuote.Visible=false;footer.Controls.Add(dropQuote,3,0);
@@ -91,7 +98,7 @@ namespace QuotaDesk
             projects.SelectedIndexChanged+=(s,e)=>{if(!binding)Guard(()=>Choose((projects.SelectedItem as RelayProject)));};
             input.KeyDown+=(s,e)=>{if(e.Control && e.KeyCode==Keys.Enter && send.Enabled && !preparing && (Current==null || !hub.Busy(projectId))){e.SuppressKeyPress=true;Start();}};
             input.TextChanged+=(s,e)=>UpdateButtons();
-            purpose.SelectedIndexChanged+=(s,e)=>{if(!binding){settings.Produce=purpose.SelectedIndex==1;UpdateButtons();}};
+            purpose.SelectedIndexChanged+=(s,e)=>{if(!binding){settings.Produce=purpose.SelectedIndex>0;settings.LocalDocument=purpose.SelectedIndex==2;UpdateButtons();}};
             provider.SelectedIndexChanged+=(s,e)=>{
                 if(binding || !settings.Single || !TaskRoutes.ServicesList.Contains(provider.Text))return;
                 var next=new DiscussionSeat{Service=provider.Text};var p=Current;
@@ -99,26 +106,31 @@ namespace QuotaDesk
                 settings.Solo=next;RefreshWork(true);
             };
             mode.Changed+=()=>{if(!binding){settings.Single=mode.SelectedIndex==0;SetMode();RefreshWork(true);}};
-            bool? compact=null;
+            bool? compact=null;float lastDpi=0;
             Action fit=()=>{
                 if(!IsHandleCreated || grid.Width<1)return;
                 float scale;using(var g=CreateGraphics())scale=g.DpiX/96f;
                 bool narrow=grid.Width<Math.Max(720*scale,TextRenderer.MeasureText("多模型工作區",Ui.Heading).Width*4);
                 history.SetScale(scale);
-                if(compact==narrow)return;compact=narrow;
+                if(compact==narrow && Math.Abs(lastDpi-scale)<.01f)return;compact=narrow;lastDpi=scale;
                 Func<int,int> px=n=>Math.Max(1,(int)Math.Round(n*scale));
                 grid.SuspendLayout();head.SuspendLayout();tools.SuspendLayout();footer.SuspendLayout();
                 try
                 {
                     grid.Padding=new Padding(px(narrow?12:25),px(narrow?6:15),px(narrow?12:25),px(narrow?8:19));
-                    int line=Math.Max(px(39),projects.PreferredHeight+8);
+                    var headerWidth=TextRenderer.MeasureText("管理工作",manageWork.Font).Width+px(27);
+                    head.ColumnStyles[0].Width=narrow?0:Math.Max(px(150),title.PreferredWidth+px(18));title.Visible=!narrow;
+                    head.ColumnStyles[2].Width=head.ColumnStyles[3].Width=headerWidth;
+                    create.Height=manageWork.Height=Math.Max(px(34),manageWork.Font.Height+px(12));
+                    int line=Math.Max(px(39),projects.PreferredHeight+px(8));
                     grid.RowStyles[0].Height=narrow?line:Math.Max(line,px(62));
                     grid.RowStyles[1].Height=narrow?line*2+px(9):px(56);
-                    grid.RowStyles[3].Height=Math.Max(px(29),status.Font.Height+px(7));
-                    grid.RowStyles[4].Height=px(narrow?137:116);
+                    bool documentPage=pages.SelectedIndex==2;status.Visible=well.Visible=!documentPage;
+                    grid.RowStyles[3].Height=documentPage?0:Math.Max(px(29),status.Font.Height+px(7));
+                    grid.RowStyles[4].Height=documentPage?0:px(narrow?137:116);
                     tools.RowCount=footer.RowCount=2;
                     if(tools.RowStyles.Count==1){Ui.Row(tools,0);Ui.Row(footer,0);}
-                    tools.ColumnStyles[0].Width=px(narrow?142:193);tools.ColumnStyles[2].Width=px(narrow?90:114);tools.ColumnStyles[3].Width=px(narrow?98:130);
+                    tools.ColumnStyles[0].Width=px(narrow?142:193);tools.ColumnStyles[2].Width=px(narrow?90:114);tools.ColumnStyles[3].Width=px(narrow?158:184);
                     tools.RowStyles[1].Height=narrow?line:0;
                     tools.SetColumnSpan(selection,1);tools.SetCellPosition(selection,new TableLayoutPanelCellPosition(narrow?0:1,narrow?1:0));
                     tools.SetColumnSpan(selection,narrow?3:1);
@@ -132,7 +144,7 @@ namespace QuotaDesk
                 }
                 finally{footer.ResumeLayout(true);tools.ResumeLayout(true);head.ResumeLayout(true);grid.ResumeLayout(true);}
             };
-            ClientSizeChanged+=(s,e)=>fit();Shown+=(s,e)=>fit();
+            pages.Changed+=()=>{compact=null;fit();};ClientSizeChanged+=(s,e)=>fit();Shown+=(s,e)=>fit();
             clock.Tick+=(s,e)=>Guard(()=>RefreshWork(false));
             VisibleChanged+=(s,e)=>clock.Enabled=Visible;FormClosing+=(s,e)=>{if(!hub.Store.ResetPending)Guard(SaveInput);};
             Shown+=(s,e)=>Guard(()=>{var last=hub.Store.Index.LastGroupProject;Choose(hub.Store.Listed().FirstOrDefault(p=>p.Id==last));});
@@ -187,7 +199,7 @@ namespace QuotaDesk
                 mode.SelectedIndex=settings.Single?0:1;
                 provider.Visible=settings.Single;participants.Visible=!settings.Single;provider.SelectedItem=settings.Solo.Service;
                 configure.Text=settings.Single?"型號與推理":"參與模型";purpose.Items[0]=settings.Single?"問答":"討論問題";
-                purpose.Items[1]=settings.Single?"撰寫成果":"一起做出成果";purpose.SelectedIndex=settings.Produce?1:0;
+                purpose.Items[1]=settings.Single?"撰寫成果":"一起做出成果";purpose.SelectedIndex=settings.LocalDocument?2:settings.Produce?1:0;
             }
             finally{binding=false;}
         }
@@ -212,6 +224,7 @@ namespace QuotaDesk
             if(binding || settings==null || RelayFiles.HasCredential(input.Text))return;
             drafts[job??""]=input.Text;
             var p=Current;
+            if(p==null && projectId!=null)return;
             if(p==null && !string.IsNullOrWhiteSpace(input.Text))p=EnsureProject();
             if(p==null || p.Job!=job)return;
             lock(hub.Store.Gate)
@@ -253,6 +266,80 @@ namespace QuotaDesk
             if(title.Length>0 && !RelayFiles.HasCredential(title))p.Name=RelayJson.Short(title,48);
             p.Root=Path.Combine(hub.Store.JobDir(p.Job),"group-files");Directory.CreateDirectory(p.Root);hub.Store.Put(p);
             projectId=p.Id;job=p.Job;drafts.Remove("");LoadProjects();Remember();return p.Copy();
+        }
+        private void ChooseDocumentFolder()
+        {
+            var p=EnsureProject();if(hub.Busy(p.Id))throw new RelayRefused("請等本輪完成後再選擇文件資料夾。");
+            using(var pick=new FolderBrowserDialog{Description="這項工作的文件要存在哪個本機資料夾？",SelectedPath=WorkspaceFileUi.Folder(p)})
+                if(pick.ShowDialog(this)==DialogResult.OK)hub.Documents.SetFolder(p,pick.SelectedPath);
+        }
+        private void MenuFor(Control anchor)
+        {
+            var p=Current;while(projectMenu.Items.Count>0){var item=projectMenu.Items[0];projectMenu.Items.RemoveAt(0);item.Dispose();}Ui.StyleMenu(projectMenu);
+            projectMenu.Items.Add("編輯既有本機文件…",null,(s,e)=>Guard(()=>{using(var pick=new OpenFileDialog{Filter="工作文件 (*.docx;*.md;*.txt)|*.docx;*.md;*.txt",InitialDirectory=WorkspaceFileUi.Folder(Current)})if(pick.ShowDialog(this)==DialogResult.OK)EditLocalFile(pick.FileName);}));
+            projectMenu.Items.Add("選擇文件資料夾…",null,(s,e)=>Guard(()=>{ChooseDocumentFolder();pages.SelectedIndex=2;documents.RefreshFiles(null);}));
+            if(p!=null)
+            {
+                projectMenu.Items.Add("查看工作詳情",null,(s,e)=>Guard(()=>ProjectDetails(p)));
+                projectMenu.Items.Add("開啟工作資料夾",null,(s,e)=>Guard(()=>WorkspaceDocuments.OpenFolder(p.OutputFolder??p.Root)));
+                projectMenu.Items.Add(new ToolStripSeparator());
+                projectMenu.Items.Add("重新命名工作…",null,(s,e)=>Guard(()=>RenameWork(p))).Enabled=!hub.Busy(p.Id);
+                projectMenu.Items.Add("刪除工作…",null,(s,e)=>Guard(()=>DeleteWork(p))).Enabled=!hub.Busy(p.Id);
+            }
+            projectMenu.Show(anchor,new Point(0,anchor.Height));
+        }
+        private void EditLocalFile(string file)
+        {
+            file=WorkspaceDocuments.Resolve(file);if(!File.Exists(file))throw new IOException("找不到這份本機文件。");
+            var p=EnsureProject();string folder=Path.GetDirectoryName(file);
+            string prefix=RelayFiles.Root(p.Root)+Path.DirectorySeparatorChar;
+            bool inside=file.StartsWith(prefix,StringComparison.OrdinalIgnoreCase);
+            string relative=inside?RelayFiles.Relative(file.Substring(prefix.Length)):Path.GetFileName(file);
+            bool dedicated=p.Draft!=null || (!inside && (!p.GroupWorkspace || p.Files.Length!=0)) ||
+                p.Files.Any(f=>!string.Equals(f,relative,StringComparison.OrdinalIgnoreCase));
+            if(dedicated)
+            {
+                SaveInput();p=new RelayProject{GroupWorkspace=true,Name=Path.GetFileName(file),Root=folder,OutputFolder=folder,OriginalProvider="工作區",LastOpened=DateTime.UtcNow.Ticks};
+                hub.Store.Put(p);Choose(p);relative=Path.GetFileName(file);inside=true;
+            }
+            if(!hub.BeginReview(p.Id))throw new IOException("請等本輪完成後再編輯文件。");
+            try
+            {
+                p=hub.Store.Get(p.Id).Copy();if(!inside)p.Root=folder;
+                p.Files=new[]{relative};p.DiffOnly=false;hub.Store.Put(p);
+                settings.LocalDocument=false;settings.Produce=true;share=true;SetMode();pages.SelectedIndex=0;
+                if(input.TextLength==0)input.Text="請修改「"+Path.GetFileName(file)+"」："+Environment.NewLine;
+                RefreshWork(true);input.Select(input.TextLength,0);input.Focus();
+            }
+            finally{hub.EndReview(p.Id);}
+        }
+        private void ProjectDetails(RelayProject p)
+        {
+            var saved=hub.Documents.List(p);var record=hub.Cards.Read(p);
+            string body="工作目標\n"+(string.IsNullOrWhiteSpace(p.Goal)?p.Name:p.Goal)+"\n\n工作目錄\n"+p.Root+
+                "\n\n文件儲存位置\n"+(p.OutputFolder??"尚未選擇")+"\n\n工作紀錄位置\n"+hub.Store.JobDir(p.Job)+
+                "\n\n對話與文件\n"+record.Turns.Count+" 則紀錄 · "+saved.Count+" 份本機文件";
+            using(var d=new DocumentReader(p.Name,body,false,null,null))d.ShowDialog(this);
+        }
+        private void RenameWork(RelayProject p)
+        {
+            string name=WorkspaceFileUi.NameDialog(this,"重新命名工作",p.Name);if(name==null)return;
+            if(RelayFiles.HasCredential(name))throw new IOException("請移除名稱中的憑證。");
+            if(!hub.BeginReview(p.Id))throw new IOException("這項工作正在更新，請稍後再試。");
+            try
+            {
+                lock(hub.Store.Gate){var current=Current;if(current==null || current.Job!=p.Job)throw new IOException("這項工作已變更。");
+                    var next=current.Copy();next.Name=name;hub.Store.Put(next);}
+                LoadProjects();
+            }
+            finally{hub.EndReview(p.Id);}
+        }
+        private void DeleteWork(RelayProject p)
+        {
+            var plan=hub.DataFiles.Plan(DataScope.WorkspaceEntry,p.Id);
+            string message="刪除「"+p.Name+"」以及這項工作的 "+plan.Selected.Count+" 筆程式紀錄？\n\n已存到本機的文件會保留在原資料夾。";
+            if(MessageBox.Show(this,message,"刪除工作",MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
+            hub.DataFiles.Clear(plan);drafts.Remove(p.Job);input.Clear();projectId=job=null;Choose(null);
         }
         private void ChooseFiles()
         {
@@ -302,7 +389,7 @@ namespace QuotaDesk
             using(var dialog=new DiscussionSetupDialog(hub,p,input.Text,settings.Seats[0],null,false,settings,settings.Produce,true))
             {
                 if(dialog.ShowDialog(this)!=DialogResult.OK)return false;
-                settings.Seats=dialog.Seats;settings.Summary=dialog.Summary;settings.Rounds=dialog.Rounds;settings.Produce=purpose.SelectedIndex==1;
+                settings.Seats=dialog.Seats;settings.Summary=dialog.Summary;settings.Rounds=dialog.Rounds;settings.Produce=purpose.SelectedIndex>0;
                 lock(hub.Store.Gate){var state=hub.Cards.Read(p);state.Group=settings;hub.Cards.Save(state);}
                 RefreshWork(true);return true;
             }
@@ -344,10 +431,16 @@ namespace QuotaDesk
                 p=EnsureProject();
                 if(p.GroupWorkspace && p.Name=="多模型工作" && !hub.Cards.Read(p,false).Turns.Any())
                 {p.Name=RelayJson.Short(message.Split('\n')[0].Trim(),48);hub.Store.Put(p);LoadProjects();}
-                var config=settings;bool attach=share;string cite=quote;
+                var config=settings;bool attach=share;string cite=quote,target=null;
+                if(config.LocalDocument || ((!attach || !config.Produce) && WorkspaceDocuments.Requested(message)))
+                {
+                    string name=WorkspaceDocuments.Suggested(message,p.Name);
+                    target=Directory.Exists(p.OutputFolder)?WorkspaceDocuments.Available(p.OutputFolder,name):WorkspaceFileUi.Destination(this,p,name);
+                    if(target==null)return;
+                }
                 var seats=config.Single?new[]{config.Solo}:config.Seats;
                 var plan=await Task.Run(()=>hub.PreviewDiscussion(p.Id,message,seats,config.Single?1:config.Rounds,attach,
-                    config.Single?null:config.Summary,cite,null,true,config.Produce,null,config.Single));
+                    config.Single?null:config.Summary,cite,null,true,config.Produce || target!=null,null,config.Single,target));
                 if(IsDisposed || job!=p.Job)return;
                 if(inspectOnly){using(var look=new DiscussionConfirmDialog(plan,hub.Store,true))look.ShowDialog(this);return;}
                 bool confirmed=false;
@@ -365,6 +458,13 @@ namespace QuotaDesk
                 var run=hub.RunWorkspace(plan,confirmed);
                 if(!run.IsFaulted && input.Text.Trim()==message){input.Clear();quote=quoteId=null;SaveInput();}
                 pages.SelectedIndex=0;preparing=false;RefreshWork(true);await run;
+                if(!IsDisposed && job==p.Job)RefreshWork(true);
+                if(!IsDisposed && job==p.Job && target!=null)
+                {
+                    var final=hub.Cards.Read(p,false).Turns.LastOrDefault(t=>t.Discussion==plan.Id);
+                    if(final!=null && hub.Documents.List(p).Any(f=>f.Turn==final.Id && string.Equals(f.Path,target,StringComparison.OrdinalIgnoreCase)))
+                    {pages.SelectedIndex=2;documents.RefreshFiles(target);}
+                }
             }
             catch(OperationCanceledException){if(!IsDisposed)status.Text="已停止本輪工作。";}
             catch(Exception ex){if(!IsDisposed)status.Text=RelayFiles.Scrub(ex.Message);}
@@ -383,20 +483,24 @@ namespace QuotaDesk
             configure.Enabled=files.Enabled=purpose.Enabled=projects.Enabled=mode.Enabled=provider.Enabled=!preparing && !busy;
             dropQuote.Visible=quoteId!=null;dropQuote.Enabled=!preparing && !busy;
             preview.Enabled=!preparing && !busy && !string.IsNullOrWhiteSpace(input.Text);
-            send.Enabled=running || preview.Enabled;send.Text=running?"停止本輪":switchPending?"確認交接…":paid?"付費送出":"送出";
+            bool revision=share && settings.Produce && !settings.LocalDocument && p!=null && p.Files.Length>0;
+            bool local=settings.LocalDocument || (!revision && WorkspaceDocuments.Requested(input.Text));
+            send.Enabled=running || preview.Enabled;send.Text=running?"停止本輪":switchPending?"確認交接…":local?(paid?"付費建立":"建立文件"):paid?"付費送出":revision?"送出修訂":"送出";
         }
         private void RefreshWork(bool force)
         {
             var p=Current;
+            if(projectId!=null && p==null){Choose(null);return;}
             if(p!=null && (p.Closed || p.HiddenFromList || p.Job!=job)){Choose(null);return;}
             bool busy=p!=null && hub.Busy(p.Id);
             string stamp=job+"/"+hub.Cards.Version+"/"+busy;
             if(!force && stamp==lastView)return;bool switched=lastView==null;lastView=stamp;
             var record=p==null?null:hub.Cards.Read(p);
-            var turns=record==null?new List<CardTurn>():record.Turns.Where(t=>t.Discussion!=null).ToList();
+            var turns=record==null?new List<CardTurn>():record.Turns.ToList();
             var saved=p==null?new HashSet<string>():new HashSet<string>(TaskCardDrafts.Versions(p,hub.Store).Select(f=>Path.GetFileName(f).Substring(5,32)));
             history.Bind(turns,turns.Count==0?"寫下目標，讓模型一起討論或製作成果。":"",busy,saved,null,switched);
-            welcome.Visible=turns.Count==0;if(welcome.Visible){arrangeWelcome();welcome.BringToFront();}else history.BringToFront();
+            bool empty=turns.Count==0;history.Visible=!empty;welcome.Visible=empty;if(empty){arrangeWelcome();welcome.BringToFront();}else history.BringToFront();
+            if(pages.SelectedIndex==2)documents.RefreshFiles(null);
             var seats=(settings.Single?new[]{settings.Solo}:settings.Seats).Select(s=>Resolved(s,p)).ToArray();
             var chair=settings.Single || settings.Summary==null?seats[0]:Resolved(settings.Summary,p);
             string previous=p==null?null:RelayController.PriorRecipients(record,p);
@@ -449,16 +553,9 @@ namespace QuotaDesk
         private void Export()
         {
             var t=SelectedVersion;var p=Current;if(t==null || p==null)return;
-            using(var dialog=new SaveFileDialog{FileName="協作成果.md",Filter="Markdown (*.md)|*.md|文字 (*.txt)|*.txt",OverwritePrompt=true})
-                if(dialog.ShowDialog(this)==DialogResult.OK)
-                {
-                    bool created=!File.Exists(dialog.FileName);
-                    bool plain=string.Equals(Path.GetExtension(dialog.FileName),".txt",StringComparison.OrdinalIgnoreCase);
-                    byte[] bytes=RelayJson.Utf8.GetBytes(plain?versionPage.Text:t.Reply);
-                    LocalFiles.Write(dialog.FileName,stream=>stream.Write(bytes,0,bytes.Length),!created);
-                    hub.DataFiles.TrackExport(p,dialog.FileName,created);
-                }
+            string target=WorkspaceFileUi.Destination(this,p,WorkspaceDocuments.Suggested(t.Message,p.Name));
+            if(target!=null){hub.Documents.Create(p,target,t.Reply,t.Id);pages.SelectedIndex=2;documents.RefreshFiles(target);}
         }
-        protected override void Dispose(bool disposing){if(disposing)clock.Dispose();base.Dispose(disposing);}
+        protected override void Dispose(bool disposing){if(disposing){clock.Dispose();projectMenu.Dispose();}base.Dispose(disposing);}
     }
 }

@@ -9,7 +9,7 @@ using System.Windows.Forms;
 namespace QuotaDesk
 {
     // The reading view owns display offsets. The stored answer and the text sent to a model keep their original bytes.
-    internal sealed class ReplyDocument
+    internal sealed partial class ReplyDocument
     {
         [Flags] private enum Face { Plain=0, Bold=1, Italic=2, Code=4, Strike=8 }
         private sealed class Span { internal int Start,Length; internal Face Style; }
@@ -25,6 +25,12 @@ namespace QuotaDesk
         private static readonly Regex Divider=new Regex(@"^\s*(?:(?:-\s*){3,}|(?:\*\s*){3,}|(?:_\s*){3,})$");
         private static readonly Regex TableRule=new Regex(@"^\s*\|?\s*:?-{3,}:?\s*(?:\|\s*:?-{3,}:?\s*)+\|?\s*$");
         private readonly List<Span> spans=new List<Span>();
+        internal sealed class ReadingBlock
+        {
+            internal string Name;internal bool Table;internal readonly List<string[]> Rows=new List<string[]>();
+            public override string ToString(){return Name;}
+        }
+        internal readonly List<ReadingBlock> Blocks=new List<ReadingBlock>();
         internal readonly string Text;
         internal bool Styled {get{return spans.Count!=0;}}
         internal bool HasCode {get;private set;}
@@ -33,11 +39,12 @@ namespace QuotaDesk
         internal static string Normalize(string value){return (value??"").Replace("\r\n","\n").Replace('\r','\n');}
         internal static ReplyDocument Literal(string source){return new ReplyDocument(Normalize(source));}
 
-        internal static ReplyDocument Parse(string source)
+        internal static ReplyDocument Parse(string source,bool includeBlocks=false)
         {
             var lines=Normalize(source).Split('\n');
             var text=new StringBuilder();var styles=new List<Span>();var paragraph=new StringBuilder();
             Action flush=()=>{if(paragraph.Length!=0){Inline(paragraph.ToString(),text,styles,Face.Plain);paragraph.Length=0;}};
+            var blocks=new List<ReadingBlock>();ReadingBlock block=null;
             bool first=true,table=false;char fence='\0';int fenceWidth=0;
             for(int i=0;i<lines.Length;i++)
             {
@@ -46,18 +53,22 @@ namespace QuotaDesk
                     while(mark<left.Length && left[mark]==left[0])mark++;
                 if(fence!='\0')
                 {
-                    if(mark>=fenceWidth && left[0]==fence && left.Substring(mark).Trim().Length==0){fence='\0';continue;}
+                    if(mark>=fenceWidth && left[0]==fence && left.Substring(mark).Trim().Length==0){fence='\0';block=null;continue;}
+                    if(includeBlocks)block.Rows.Add(new[]{line});
                     if(!first)text.Append('\n');first=false;Add(text,styles,line,Face.Code);continue;
                 }
-                if(mark>=3 && (left[0]!='`' || left.IndexOf('`',mark)<0)){flush();table=false;fence=left[0];fenceWidth=mark;continue;}
+                if(mark>=3 && (left[0]!='`' || left.IndexOf('`',mark)<0)){
+                    flush();table=false;fence=left[0];fenceWidth=mark;
+                    if(includeBlocks){string kind=RelayJson.Short(left.Substring(mark).Trim(),28);block=new ReadingBlock{Name=kind.Length==0?"等寬圖文":kind+" 原文"};blocks.Add(block);}continue;
+                }
                 if(table && TableRule.IsMatch(line))continue;
                 bool tableHead=line.IndexOf('|')>=0 && i+1<lines.Length && TableRule.IsMatch(lines[i+1]);
                 table=tableHead || (table && line.IndexOf('|')>=0 && line.Trim().Length!=0);
                 var heading=Heading.Match(line);var bullet=Bullet.Match(line);
                 bool rule=Divider.IsMatch(line),quote=left.StartsWith(">",StringComparison.Ordinal);
                 bool named=line=="結論" || line=="依據" || line=="下一步";
-                bool block=table || heading.Success || bullet.Success || quote || rule || named || line.Trim().Length==0;
-                if(!block)
+                bool structured=table || heading.Success || bullet.Success || quote || rule || named || line.Trim().Length==0;
+                if(!structured)
                 {
                     if(paragraph.Length==0){if(!first)text.Append('\n');first=false;}else paragraph.Append('\n');
                     paragraph.Append(line);continue;
@@ -65,7 +76,16 @@ namespace QuotaDesk
                 flush();if(!first)text.Append('\n');first=false;
                 if(rule)continue;
                 Face face=heading.Success || tableHead || named?Face.Bold:Face.Plain;
-                if(table)line=TableLine(line);
+                if(table)
+                {
+                    line=TableLine(line);
+                    if(includeBlocks)
+                    {
+                        if(tableHead){block=new ReadingBlock{Name="表格",Table=true};blocks.Add(block);}
+                        var cells=line.Split('\t');for(int n=0;n<cells.Length;n++){var cell=new StringBuilder();Inline(cells[n],cell,new List<Span>(),Face.Plain);cells[n]=cell.ToString();}
+                        block.Rows.Add(cells);
+                    }
+                }
                 else if(heading.Success)line=heading.Groups[1].Value;
                 else if(quote)line="　"+left.Substring(1).TrimStart(' ');
                 else if(bullet.Success)
@@ -77,7 +97,7 @@ namespace QuotaDesk
                 }
                 Inline(line,text,styles,face);
             }
-            flush();var result=new ReplyDocument(text.ToString());result.spans.AddRange(styles);
+            flush();var result=new ReplyDocument(text.ToString());result.spans.AddRange(styles);result.Blocks.AddRange(blocks);
             result.HasCode=styles.Exists(s=>(s.Style&Face.Code)!=0);return result;
         }
 
@@ -250,12 +270,12 @@ namespace QuotaDesk
 
         internal void Show(RichTextBox box,int start,string visible)
         {
-            if(!Styled || visible.Length==0){box.Text=visible;return;}
+            if(visible.Length==0){box.Clear();return;}
             var rtf=new StringBuilder();rtf.Append(@"{\rtf1\ansi\deff0\uc1{\fonttbl{\f0\fnil ");
             string font=Ui.Body.FontFamily.Name;Escape(rtf,font,0,font.Length);rtf.Append(@";}{\f1\fmodern ");
             string mono=FontFamily.GenericMonospace.Name;Escape(rtf,mono,0,mono.Length);
             Color ink=Ui.Ink;rtf.Append(@";}}{\colortbl ;\red").Append(ink.R).Append(@"\green").Append(ink.G).Append(@"\blue").Append(ink.B);
-            rtf.Append(@";}\pard\cf1\f0\fs").Append((int)Math.Round(Ui.Body.SizeInPoints*2)).Append(' ');
+            rtf.Append(@";}\pard\sa55\sl270\slmult1\cf1\f0\fs").Append((int)Math.Round(Ui.Body.SizeInPoints*2)).Append(' ');
             int at=0,end=start+visible.Length;
             int lo=0,hi=spans.Count;
             while(lo<hi){int mid=lo+(hi-lo)/2;if(spans[mid].Start+spans[mid].Length<=start)lo=mid+1;else hi=mid;}

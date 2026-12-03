@@ -14,6 +14,7 @@ namespace QuotaDesk
         internal readonly RelayApi Api;
         internal readonly RelayRunner Runner;
         internal readonly QuotaDataFiles DataFiles;
+        internal readonly WorkspaceDocuments Documents;
         internal Action<Action> CloseForReset;
         private volatile bool maintaining;
         private readonly Func<string> cli, profile;
@@ -32,7 +33,7 @@ namespace QuotaDesk
         internal string Address { get { return gateway==null?"未啟用":"http://127.0.0.1:"+gateway.Port+"/v1"; } }
         internal RelayController(string home,Func<string,Connection> keys,Func<string> cli,Func<string> profile,Func<string,DateTime?> depleted,System.Net.Http.HttpMessageHandler transport=null,RecordStore records=null,AntigravitySetup integration=null,Func<string> agyPath=null)
         {
-            Store=new RelayStore(home);Cards=Store.Cards;DataFiles=new QuotaDataFiles(this,records,integration); Api=new RelayApi(Store,keys,transport); Runner=new RelayRunner(Store,Api);
+            Store=new RelayStore(home);Documents=new WorkspaceDocuments(Store);Cards=Store.Cards;DataFiles=new QuotaDataFiles(this,records,integration); Api=new RelayApi(Store,keys,transport); Runner=new RelayRunner(Store,Api);
             this.cli=cli;this.profile=profile;this.depleted=depleted;antigravityCli=agyPath??TaskAntigravity.Find;
             foreach(var project in Store.Projects().Where(p=>!p.Closed)) Runner.Restore(project);
             Configure();

@@ -45,7 +45,7 @@ namespace QuotaDesk
             if (path.Length<2 || !Directory.Exists(path) || path==Path.GetPathRoot(path).TrimEnd(Path.DirectorySeparatorChar) || path.StartsWith(@"\\"))
                 throw new IOException("請選擇實際的本機專案資料夾。");
             for (var d=new DirectoryInfo(path); d!=null; d=d.Parent)
-                if ((d.Attributes&FileAttributes.ReparsePoint)!=0) throw new IOException("請選擇實際資料夾，路徑含有轉接點。");
+                if(LocalWorkspacePath.Redirects(d.FullName,d.Attributes))throw new IOException("請選擇實際資料夾，路徑含有轉接點。");
             return path;
         }
         internal static string Relative(string value)
@@ -65,7 +65,7 @@ namespace QuotaDesk
             foreach (var part in Relative(name).Split('/'))
             {
                 path=Path.Combine(path,part);
-                if ((File.Exists(path)||Directory.Exists(path)) && (File.GetAttributes(path)&FileAttributes.ReparsePoint)!=0)
+                if ((File.Exists(path)||Directory.Exists(path)) && LocalWorkspacePath.Redirects(path,File.GetAttributes(path)))
                     throw new IOException("工作檔包含轉接點。");
             }
             return path;
@@ -94,7 +94,7 @@ namespace QuotaDesk
         {
             return ((XmlElement)p).GetElementsByTagName("t","http://schemas.openxmlformats.org/wordprocessingml/2006/main").Cast<XmlNode>().ToArray();
         }
-        internal static string Content(string path)
+        internal static string Content(string path,bool forReading=false)
         {
             if (!File.Exists(path)) return "";
             if (Path.GetExtension(path).Equals(".docx",StringComparison.OrdinalIgnoreCase))
@@ -104,7 +104,13 @@ namespace QuotaDesk
                     if(new FileInfo(path).Length>32*1024*1024) throw new IOException(Path.GetFileName(path)+" 超過 Word 檔案大小上限。");
                     using (var s=File.OpenRead(path))
                     using (var z=new ZipArchive(s,ZipArchiveMode.Read))
-                        return string.Join("\n",Paragraphs(WordXml(z)).Select(p=>string.Concat(Runs(p).Select(n=>n.InnerText))));
+                    {
+                        var paragraphs=Paragraphs(WordXml(z));
+                        if(forReading)return string.Join("\n",paragraphs.Select(p=>string.Concat(((XmlElement)p).GetElementsByTagName("*").Cast<XmlNode>()
+                            .Where(n=>n.NamespaceURI==p.NamespaceURI && (n.LocalName=="t" || n.LocalName=="tab" || n.LocalName=="br" || n.LocalName=="cr"))
+                            .Select(n=>n.LocalName=="t"?n.InnerText:n.LocalName=="tab"?"\t":"\n"))));
+                        return string.Join("\n",paragraphs.Select(p=>string.Concat(Runs(p).Select(n=>n.InnerText))));
+                    }
                 }
                 catch(InvalidDataException){throw new IOException(Path.GetFileName(path)+" 無法讀取 Word 內容，請另存一份 .docx。");}
                 catch(XmlException){throw new IOException(Path.GetFileName(path)+" 的 Word 內容不完整。");}

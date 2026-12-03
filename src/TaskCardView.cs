@@ -64,7 +64,7 @@ namespace QuotaDesk
             pauseItem=MenuLink("暫停這項工作","CardPause",Pause);
 
             dropSummary=MenuLink("移除帶入的討論總結","DropDiscussionSummary",()=>{summaryRef=null;UpdateComposer();});dropSummary.Visible=false;
-            history=new CardConversation(id=>Guard(()=>Versions(id)),id=>Guard(()=>FollowDiscussion(id)),id=>OpenDiscussion(id),DetailReply);main.Controls.Add(history,0,1);
+            history=new CardConversation(id=>Guard(()=>Versions(id)),id=>Guard(()=>FollowDiscussion(id)),id=>OpenDiscussion(id),DetailReply,id=>Guard(()=>WorkspaceFileUi.ReadReply(this,hub,hub.Store.Get(projectId),id)));main.Controls.Add(history,0,1);
             tray=new Surface{Name="CardComposer",CornerRadius=23};main.Controls.Add(tray,0,2);
             compose=Ui.Table(1,3);Ui.Col(compose,-1);Ui.Row(compose,44);Ui.Row(compose,-1);Ui.Row(compose,27);tray.Controls.Add(compose);
             pick=Columns(74,-1,-1,-1,105);pick.Name="CardTargets";

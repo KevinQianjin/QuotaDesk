@@ -20,7 +20,7 @@ namespace QuotaDesk
             internal bool User, Day, Empty, Error;
             internal bool HasFull { get { return !Continuation && (Error || CanFold); } }
             internal int Top, Height, Width, BodyHeight,HeaderHeight;
-            internal bool Stacked;
+            internal bool Stacked,WrapActions;
         }
 
         private readonly Panel viewport = new Panel { Dock = DockStyle.Fill };
@@ -28,7 +28,7 @@ namespace QuotaDesk
         private readonly List<Entry> entries = new List<Entry>(), messages=new List<Entry>();
         private readonly Dictionary<string,bool> expansion=new Dictionary<string,bool>();
         private readonly Dictionary<Entry, Control> visibleRows = new Dictionary<Entry, Control>();
-        private readonly Action<string> openDraft,followDiscussion,detailReply;
+        private readonly Action<string> openDraft,followDiscussion,detailReply,readReply;
         private readonly Font codeFont=new Font(FontFamily.GenericMonospace,Ui.Body.Size);
         private readonly ContextMenuStrip copyMenu = new ContextMenuStrip(), replyMenu=new ContextMenuStrip();
         private string transcript = "";
@@ -45,9 +45,9 @@ namespace QuotaDesk
         internal string Transcript { get { return string.Join("\n\n",messages.Select(e=>e.Day?e.Body:e.Author+"  "+e.Time+"\n"+e.Document.Text)); } }
         internal bool HasDraftLink { get { return entries.Any(e => e.Revision != null); } }
 
-        internal CardConversation(Action<string> draft,Action<string> follow=null,Action<string> discuss=null,Action<string> detail=null)
+        internal CardConversation(Action<string> draft,Action<string> follow=null,Action<string> discuss=null,Action<string> detail=null,Action<string> read=null)
         {
-            openDraft = draft;followDiscussion=follow;detailReply=detail;
+            openDraft = draft;followDiscussion=follow;detailReply=detail;readReply=read;
             Name = "CardHistory";
             AccessibleName = "任務對話紀錄";
             Dock = DockStyle.Fill;
@@ -172,7 +172,7 @@ namespace QuotaDesk
                         if(boundary>=at)end=boundary+1;
                         if(char.IsHighSurrogate(value[end-1]))end--;
                     }
-                    var piece=new Entry{Key=original.Key,Part=part,Offset=at,Document=original.Document,Expanded=true,Continuation=part>0,User=original.User,
+                    var piece=new Entry{Key=original.Key,Part=part,Offset=at,Document=original.Document,Answer=original.Answer,Expanded=true,Continuation=part>0,User=original.User,
                         Author=original.Author,Time=original.Time,Body=value.Substring(at,end-at),Revision=part==0?original.Revision:null,
                         CanFold=part==0 && end<value.Length,DetailId=end==value.Length?original.DetailId:null,
                         FollowId=end==value.Length?original.FollowId:null,DiscussId=original.DiscussId};
@@ -197,7 +197,8 @@ namespace QuotaDesk
 
         private void MeasureEntries(int width)
         {
-            int y = Px(4);
+            width=Math.Min(width,Px(850));
+            int y = Px(8);
             const TextFormatFlags wrap = TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix | TextFormatFlags.TextBoxControl;
             foreach (var entry in entries)
             {
@@ -205,7 +206,7 @@ namespace QuotaDesk
                 if (entry.Day) { entry.Width = width; entry.Height = Px(30); }
                 else
                 {
-                    int max = Math.Min(width, Math.Max(Px(166), width * (entry.User ? 77 : 89) / 100));
+                    int max=Math.Max(1,Math.Min(Math.Min(width-Px(12),Px(entry.User?590:735)),width*(entry.User?82:96)/100));
                     int inset = Px(16);
                     string normalized=entry.Expanded?entry.Body:entry.Document.Text;
                     entry.Preview = entry.Error ? normalized.Split('\n')[0] : normalized;
@@ -233,10 +234,12 @@ namespace QuotaDesk
                     bool full = entry.HasFull;
                     int header = AuthorWidth(entry.Author) + Px(6) + TextRenderer.MeasureText(entry.Time ?? "", Ui.Small).Width + Px(7);
                     if (!entry.User && !entry.Empty) header += Math.Min(LineHeight, Px(24)) + Px(7);
-                    if (entry.Revision != null) header += DraftWidth + Px(4);
+                    int tools=(entry.Revision==null?0:DraftWidth+Px(5))+(CanRead(entry)?ReadWidth+Px(5):0);
+                    header+=tools;
                     entry.Width = Math.Min(max, Math.Max(Px(entry.User ? 98 : 178), Math.Max(header, measured.Width + 12) + 2 * inset));
                     entry.Stacked=!entry.User && !entry.Continuation && header>entry.Width-2*inset;
-                    entry.HeaderHeight=entry.Continuation?0:LineHeight+(entry.Stacked?TextRenderer.MeasureText(entry.Time??"",Ui.Small,new Size(Math.Max(1,entry.Width-2*inset),int.MaxValue),wrap).Height+Px(4):0);
+                    entry.WrapActions=entry.Stacked && tools+AuthorWidth(entry.Author)+Px(37)>entry.Width-2*inset;
+                    entry.HeaderHeight=entry.Continuation?0:LineHeight+(entry.WrapActions?LineHeight+Px(3):0)+(entry.Stacked?TextRenderer.MeasureText(entry.Time??"",Ui.Small,new Size(Math.Max(1,entry.Width-2*inset),int.MaxValue),wrap).Height+Px(4):0);
                     entry.BodyHeight = Math.Max(Ui.Body.Height + 6, TextRenderer.MeasureText(entry.Preview, Ui.Body,
                         new Size(Math.Max(1, entry.Width - 2 * inset - 6), int.MaxValue), wrap).Height + 6);
                     if(entry.Document.Styled)
@@ -246,14 +249,18 @@ namespace QuotaDesk
                         if(entry.Document.HasCode)styled=Math.Max(styled,TextRenderer.MeasureText(entry.Preview,codeFont,area,wrap).Height);
                         entry.BodyHeight=Math.Max(entry.BodyHeight,styled+Px(9));
                     }
-                    entry.Height=Px(12)+entry.HeaderHeight+entry.BodyHeight+Px(full || entry.DetailId!=null?44:12)+(entry.FollowId==null?0:Px(34));
+                    int paragraphs=entry.Preview.Count(ch=>ch=='\n')+1;
+                    entry.BodyHeight=(int)Math.Ceiling(entry.BodyHeight*1.16)+paragraphs*Px(4)+Px(3);
+                    entry.Height=Px(24)+entry.HeaderHeight+entry.BodyHeight+Px(full || entry.DetailId!=null?44:12)+(entry.FollowId==null?0:Px(34));
                 }
-                y += entry.Height + Px(entry.Day ? 3 : 8);
+                y+=entry.Height+Px(entry.Day?5:14);
             }
             contentHeight = y;
         }
 
         private int AuthorWidth(string name) { return TextRenderer.MeasureText(name, Ui.Bold).Width + 2; }
+        private bool CanRead(Entry e){return readReply!=null && e.Answer && !e.Continuation && e.Key!=null;}
+        private int ReadWidth{get{return Math.Max(Px(48),TextRenderer.MeasureText("閱讀",Ui.Small).Width+Px(14));}}
         private int DraftWidth { get { return Math.Max(Px(76), TextRenderer.MeasureText("查看草稿", Ui.Small).Width + Px(12)); } }
         private int LineHeight { get { return Math.Max(Px(25), Ui.Bold.Height + Px(5)); } }
         private void Reflow(bool follow, int offset)
@@ -302,7 +309,8 @@ namespace QuotaDesk
                         row = e.Day ? DayLabel(e.Body) : MessageRow(e);
                         visibleRows.Add(e, row); viewport.Controls.Add(row);
                     }
-                    int x = e.Day ? 0 : e.User ? viewport.ClientSize.Width - e.Width - Px(4) : Px(4);
+                    int track=Math.Min(viewport.ClientSize.Width,Px(850));int left=(viewport.ClientSize.Width-track)/2;
+                    int x=e.Day?0:left+(e.User?track-e.Width-Px(6):Px(6));
                     row.SetBounds(x, e.Top - offset, e.Day ? viewport.ClientSize.Width : e.Width, e.Height);
                     if (!e.Day) LayoutMessage(row, e);
                 }
@@ -330,6 +338,11 @@ namespace QuotaDesk
             row.Controls.AddRange(new Control[] { author, time, body });
             entry.Document.Show(body,entry.Offset,entry.Preview);body.Displayed=entry.Preview;author.Visible=time.Visible=!entry.Continuation;
             if(entry.DiscussId!=null && replyMenu.Items.Count>0){body.Tag=entry.DiscussId;body.ContextMenuStrip=replyMenu;}
+            if(CanRead(entry))
+            {
+                var read=(SoftButton)Ui.Button("閱讀",false,(s,e)=>readReply(entry.Key));read.Name="ReadArticle";read.AccessibleName="閱讀完整回覆與存成文件";
+                read.AutoSize=false;read.Font=Ui.Small;read.Padding=Padding.Empty;read.SetColors(ButtonTone.Quiet);row.Controls.Add(read);
+            }
             if (entry.Revision != null)
             {
                 var link = (SoftButton)Ui.Button("查看草稿", false, (s, e) => openDraft(entry.Revision));
@@ -357,19 +370,22 @@ namespace QuotaDesk
 
         private void LayoutMessage(Control row, Entry entry)
         {
-            int pad = Px(16), x = pad, y = Px(8);
+            int pad=Px(16),x=pad,y=Px(11);
             Control brand = row.Controls["Brand"], draft = row.Controls["ReplyDraft"];
             if (brand != null) { int side = Math.Min(LineHeight, Px(24)); brand.SetBounds(x, y + (LineHeight - side) / 2, side, side); x += side + Px(7); }
             var author = row.Controls["Author"];
             int aw = AuthorWidth(entry.Author);
             author.SetBounds(x, y, aw, LineHeight); x += aw + Px(6);
             int edge = row.Width - pad;
-            if (draft != null) { int w = DraftWidth; draft.SetBounds(edge - w, y, w, LineHeight); edge -= w + Px(4); }
-            if(entry.Stacked)row.Controls["Time"].SetBounds(pad,y+LineHeight,row.Width-2*pad,entry.HeaderHeight-LineHeight);
+            int actionY=y+(entry.WrapActions?LineHeight+Px(3):0);
+            var read=row.Controls["ReadArticle"];if(read!=null){read.SetBounds(edge-ReadWidth,actionY,ReadWidth,LineHeight);edge-=ReadWidth+Px(5);}
+            if (draft!=null){draft.SetBounds(edge-DraftWidth,actionY,DraftWidth,LineHeight);edge-=DraftWidth+Px(5);}
+            int meta=LineHeight+(entry.WrapActions?LineHeight+Px(3):0);
+            if(entry.Stacked)row.Controls["Time"].SetBounds(pad,y+meta,row.Width-2*pad,entry.HeaderHeight-meta);
             else row.Controls["Time"].SetBounds(x, y, Math.Max(1, edge - x), LineHeight);
             var body = (ReadingBox)row.Controls["MessageText"];
             if (body.Displayed!=entry.Preview){entry.Document.Show(body,entry.Offset,entry.Preview);body.Displayed=entry.Preview;}
-            body.SetBounds(pad, y + entry.HeaderHeight + Px(4), Math.Max(1, row.Width - 2 * pad), entry.BodyHeight);
+            body.SetBounds(pad, y + entry.HeaderHeight + Px(8), Math.Max(1, row.Width - 2 * pad), entry.BodyHeight);
             var full = row.Controls["ReadFull"];
             if (full != null) full.SetBounds(pad, body.Bottom + Px(2), Math.Max(Px(95), TextRenderer.MeasureText(full.Text, full.Font).Width + Px(18)), Px(27));
             var detail=row.Controls["ExplainReply"];

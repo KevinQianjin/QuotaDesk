@@ -7,7 +7,7 @@ using System.Text.RegularExpressions;
 
 namespace QuotaDesk
 {
-    internal enum DataScope { History, Project, Reset }
+    internal enum DataScope { History, Project, WorkspaceEntry, Reset }
     internal sealed class DataFile
     {
         internal string Path,Kind,Job,Project,ExportHash,ScratchRoot;
@@ -23,7 +23,7 @@ namespace QuotaDesk
         internal readonly HashSet<string> Directories=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         internal bool Accept(DataFile item)
         {
-            if(item.Retain)return false;
+            if(item.Retain || (Scope==DataScope.WorkspaceEntry && item.ExportHash!=null))return false;
             return Scope==DataScope.Reset || (Scope==DataScope.History?item.History:Project!=null && Job!=null && (item.Project==Project || Job==item.Job));
         }
         internal List<DataFile> Selected {get{return Items.Values.Where(Accept).OrderBy(Order).ThenBy(f=>f.Path).ToList();}}
@@ -152,7 +152,7 @@ namespace QuotaDesk
                     if(draft==null || draft.Job!=job || !GuidName(draft.Project) || (owner!=null && draft.Project!=owner))continue;
                     if(Owned(draft.Folder,job,projects))
                     {
-                        if(draft.Applying!=null && (scope==DataScope.Reset || (scope==DataScope.Project && plan.Project==draft.Project)))
+                        if(draft.Applying!=null && (scope==DataScope.Reset || ((scope==DataScope.Project || scope==DataScope.WorkspaceEntry) && plan.Project==draft.Project)))
                             plan.Applying=true;
                         Scratch(plan,draft.Folder,job,draft.Project,archived);tracked.Add(draft.Folder);
                     }
@@ -204,6 +204,8 @@ namespace QuotaDesk
                 if(Directory.Exists(session) && Real(session))plan.Directories.Add(session);
             }
             plan.Directories.Add(jobs);plan.Directories.Add(Store.Home);
+            if(scope==DataScope.WorkspaceEntry)
+                foreach(string external in exports.Select(f=>f.Path).Concat(originals)){DataFile row;if(plan.Items.TryGetValue(external,out row))row.Retain=true;}
             return plan;
         }
         private void DashboardFiles(DataFilePlan plan)
@@ -278,7 +280,7 @@ namespace QuotaDesk
             hub.Maintain(()=>{
                 var now=Plan(approved.Scope,approved.Project);
                 if(now.Applying)throw new IOException("工作正在套用或還原修訂，請先完成後再清理。");
-                if(approved.Scope==DataScope.Project && (now.Project==null || now.Job==null || now.Job!=approved.Job))
+                if((approved.Scope==DataScope.Project || approved.Scope==DataScope.WorkspaceEntry) && (now.Project==null || now.Job==null || now.Job!=approved.Job))
                     throw new IOException("所選專案已變更，請重新查看清單。");
                 var old=approved.Selected;var files=now.Selected;
                 if(old.Count!=files.Count || old.Any(f=>!now.Items.ContainsKey(f.Path) || !now.Accept(now.Items[f.Path]) ||
@@ -287,7 +289,9 @@ namespace QuotaDesk
                 bool reset=now.Scope==DataScope.Reset;
                 var current=now.Project==null?null:Store.Get(now.Project);
                 string indexPath=Path.Combine(Store.Home,"projects.json");
-                var affected=Store.Index.Projects.Where(p=>(now.Scope==DataScope.Project && p==current) || (reset && (p.Paid || p.Auto || p.AllowGateway || p.Watch))).ToList();
+                bool remove=now.Scope==DataScope.WorkspaceEntry;
+                if(remove && (current.Draft!=null || Store.Entries(current.Job).Any(r=>r.Status=="已送出" || r.Status=="待核對")))throw new IOException("請先處理待核對的費用或草稿，再刪除工作。");
+                var affected=Store.Index.Projects.Where(p=>((now.Scope==DataScope.Project || remove) && p==current) || (reset && (p.Paid || p.Auto || p.AllowGateway || p.Watch))).ToList();
                 foreach(var p in affected)
                 {
                     p.Paid=p.Auto=p.AllowGateway=p.Watch=false;p.PausedAt=Math.Max(DateTime.UtcNow.Ticks,p.PausedAt+1);
@@ -317,6 +321,12 @@ namespace QuotaDesk
                         if(ForgetConnections!=null)ForgetConnections();
                         DataFile index;if(now.Items.TryGetValue(indexPath,out index)){DeleteReviewed(index);done++;}
                         Store.Index=new RelayIndex();Store.Flows.Forget(null);
+                    }
+                    else if(remove)
+                    {
+                        Store.Index.Exports.RemoveAll(x=>x.Project==current.Id);Store.Index.Projects.Remove(current);
+                        if(Store.Index.LastGroupProject==current.Id)Store.Index.LastGroupProject=null;
+                        Store.Persist();Store.Flows.Forget(current.Job);
                     }
                     else if(now.Scope==DataScope.Project)
                     {
