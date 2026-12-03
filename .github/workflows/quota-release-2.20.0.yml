@@ -58,6 +58,7 @@ jobs:
           & ./bin/QuotaDesk.Tests.exe --official-history $codex
           if ($LASTEXITCODE -ne 0) { throw 'Official read-only protocol check failed.' }
       - name: Capture light, dark and confirmation views on Windows
+        if: ${{ !cancelled() }}
         shell: pwsh
         run: |
           $captures = Join-Path $env:RUNNER_TEMP 'settings-captures'
@@ -91,7 +92,7 @@ jobs:
           id=$(gh api "$repo_api/releases?per_page=50" --jq '.[] | select(.draft and .tag_name=="v2.20.0") | .id')
           test -n "$id"
           draft_api="$repo_api/releases/$id"
-          test "$(gh api "$draft_api" --jq '.target_commitish')" = "51a3549b5cd4b1eb66c95feafa603ae7f240c898"
+          test "$(gh api "$draft_api" --jq '.target_commitish')" = "bdebf9147b8b9210e08e435051ac259ae43e2534"
           git init --quiet "$RUNNER_TEMP/quotadesk-release"
           cd "$RUNNER_TEMP/quotadesk-release"
           git fetch --quiet --depth=1 "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
@@ -101,9 +102,9 @@ jobs:
           files=(QuotaDesk-Windows-2.20.0.zip QuotaDesk-2.20.0.exe LICENSE.txt SHA256SUMS.txt)
           sha256sum --check --strict <<'SUMS'
           986efd97fecc38d8356c7c33efc07b6ebc5f14d898a496eec481124da2cf124b  LICENSE.txt
-          4d2cadc11f619cafcfbe65888837392ca32cdf869355d14382055ccf492140cc  QuotaDesk-2.20.0.exe
-          3fc740d41f9d3414e0ab3510045c7244471c9859531f50d394fa23b1a2fefe89  QuotaDesk-Windows-2.20.0.zip
-          611ee2bbf7fe117af28cdffb633895c78e0f2a84e7487a3e17a8ec1c5ad7dff4  SHA256SUMS.txt
+          2e5137f49b23c839a087c9a29b8cc968fee7174abd4278d2c2cc12cc14e03b9d  QuotaDesk-2.20.0.exe
+          2892adb847c9de2e42359004422726df8288a63070ec79f57c93868a331052f2  QuotaDesk-Windows-2.20.0.zip
+          4b3eeb2bcf6825bb80a219d16f506818a7e44a0b7ff75cef4dad6a588775b870  SHA256SUMS.txt
           SUMS
           for file in "${files[@]}"; do
             digest=$(gh api "$draft_api/assets" --jq ".[] | select(.name == \"$file\") | .digest")
