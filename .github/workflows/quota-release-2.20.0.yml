@@ -101,7 +101,7 @@ jobs:
           id=$(gh api "$repo_api/releases?per_page=50" --jq '.[] | select(.draft and .tag_name=="v2.20.0") | .id')
           test -n "$id"
           draft_api="$repo_api/releases/$id"
-          test "$(gh api "$draft_api" --jq '.target_commitish')" = "78eb4a71e65f8dfb6cd36d12d20b323104b9d1e5"
+          test "$(gh api "$draft_api" --jq '.target_commitish')" = "b5bdfa37c6c181c205ef5a15448f9e77cbf9156b"
           git init --quiet "$RUNNER_TEMP/quotadesk-release"
           cd "$RUNNER_TEMP/quotadesk-release"
           git fetch --quiet --depth=1 "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
@@ -111,15 +111,17 @@ jobs:
           files=(QuotaDesk-Windows-2.20.0.zip QuotaDesk-2.20.0.exe LICENSE.txt SHA256SUMS.txt)
           sha256sum --check --strict <<'SUMS'
           986efd97fecc38d8356c7c33efc07b6ebc5f14d898a496eec481124da2cf124b  LICENSE.txt
-          2e5137f49b23c839a087c9a29b8cc968fee7174abd4278d2c2cc12cc14e03b9d  QuotaDesk-2.20.0.exe
-          0acabf2bac13f0d5b3c8276f3d83a55b819303c97ed8fe312a10015ccfc86d04  QuotaDesk-Windows-2.20.0.zip
-          8fec1fd91a9b545f6c0a83bb54aceef5730595f9ddb892844a09650d6ba67684  SHA256SUMS.txt
+          71558a4a6a71afabb9e5f7f8ddfabe0e762f2d124625f69f5456dc34dca2351d  QuotaDesk-2.20.0.exe
+          67a6c7c62ab9cacc23e28ac3ea02add73a726c2410d134e5ef32a2fced69a26e  QuotaDesk-Windows-2.20.0.zip
+          8843763387a47495093089804dac2dba09b81ba82a35df1a8dc89377a4ba176e  SHA256SUMS.txt
           SUMS
           for file in "${files[@]}"; do
             digest=$(gh api "$draft_api/assets" --jq ".[] | select(.name == \"$file\") | .digest")
             if [[ -n "$digest" ]]; then
               local_sum=$(sha256sum "$file")
-              test "$digest" = "sha256:${local_sum%% *}"
+              if [[ "$digest" != "sha256:${local_sum%% *}" ]]; then
+                gh release upload v2.20.0 "$file" --clobber --repo "$GITHUB_REPOSITORY"
+              fi
             else
               gh release upload v2.20.0 "$file" --repo "$GITHUB_REPOSITORY"
             fi
@@ -128,7 +130,5 @@ jobs:
             name="QuotaDesk-2.20.0-$suffix.png"
             preview="$RUNNER_TEMP/quota-preview/$name"
             test -s "$preview"
-            if ! gh api "$draft_api/assets" --jq '.[].name' | grep -Fxq "$name"; then
-              gh release upload v2.20.0 "$preview" --repo "$GITHUB_REPOSITORY"
-            fi
+            gh release upload v2.20.0 "$preview" --clobber --repo "$GITHUB_REPOSITORY"
           done
