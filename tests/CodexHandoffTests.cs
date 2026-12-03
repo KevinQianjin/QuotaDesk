@@ -88,7 +88,8 @@ namespace QuotaDesk
         {
             string dir=Directory.CreateDirectory(Path.Combine(temp,"one-confirmation")).FullName;
             string root=Directory.CreateDirectory(Path.Combine(dir,"reports")).FullName;
-            File.WriteAllText(Path.Combine(root,"報告.md"),"這份報告需核對。");
+            const string report="# 十一月工作報告\n\n## 本月進度\n完成 18 件需求，另有 2 件等待客戶確認。\n\n## 待核對事項\n請比對資料表中的完成件數，更新報告摘要。";
+            File.WriteAllText(Path.Combine(root,"報告.md"),report);
             File.WriteAllText(Path.Combine(root,"資料.csv"),"input-from-data-file");
             File.WriteAllText(Path.Combine(root,"附註.md"),"only-a-mention");
             File.WriteAllText(Path.Combine(root,"個人.txt"),"unrelated");
@@ -96,7 +97,7 @@ namespace QuotaDesk
             string cli=ExampleCli(dir,root,"discovery");
             var transport=new MeterTransport{Text=RelayJson.Encode(new {summary="已核對摘要",files=new[]{new {path="報告.md",content="本月報告已核對。"}}})};
             var state=Path.Combine(dir,"state");
-            bool connected=false;
+            bool connected=false;string confirmedBody=null;
             using(var hub=new RelayController(state,s=>s==Services.DeepSeek && connected?new Connection("example","local-fixture"):null,()=>cli,()=>null,s=>null,transport))
             {
                 var page=hub.Browse(null,"交接",CancellationToken.None);
@@ -129,7 +130,17 @@ namespace QuotaDesk
                         Until(()=>confirm.Enabled,"free export is ready without a key");
                         var items=(ListView)review.Controls.Find("HandoffFiles",true).Single();
                         Check(items.CheckedItems.Count==2 && review.Packet.Contains("input-from-data-file") && !review.Packet.Contains("only-a-mention"),"only strong supported file evidence is checked");
-                        SaveDialogShot(review,screenshots,"QuotaDesk-2.15.0-preview");
+                        var index=(ListBox)review.Controls.Find("PreviewContents",true).Single();
+                        var reader=(RichTextBox)review.Controls.Find("FormattedHandoff",true).Single();
+                        var share=(CheckBox)review.Controls.Find("HandoffShare",true).Single();
+                        Check(Descendants(review).OfType<TabControl>().Single().SelectedTab.Text=="交接預覽" && reader.Text.Contains("工作目標") && reader.Text.Contains("報告.md"),"formatted contents open first with the actual selected paths");
+                        index.SelectedIndex=index.FindStringExact("資料.csv");
+                        Check(reader.Text.Contains("input-from-data-file") && reader.Text.Contains("檔案全文"),"a file selection shows its body even before paying");
+                        share.Checked=false;
+                        Check(!reader.Text.Contains("input-from-data-file") && !confirm.Enabled,"a change immediately clears stale text and approval");
+                        Until(()=>confirm.Enabled && index.FindStringExact("隨附的對話")==-1 && !review.Packet.Contains("已更新 [報告]"),"omitted context is absent in preview and serialized packet");
+                        share.Checked=true;Until(()=>confirm.Enabled && index.FindStringExact("隨附的對話")>=0,"optional conversation can be restored");
+                        index.SelectedIndex=0;SaveDialogShot(review,screenshots,"QuotaDesk-review");
                         items.Items.Cast<ListViewItem>().Single(i=>i.Text=="損壞.txt").Checked=true;
                         items.Items.Cast<ListViewItem>().Single(i=>i.Text=="資料.csv").Checked=false;
                         Until(()=>confirm.Enabled && !review.Packet.Contains("input-from-data-file"),"unchecking changes the actual outgoing packet");
@@ -139,14 +150,24 @@ namespace QuotaDesk
                         confirm.PerformClick();
                         Until(()=>confirm.Enabled && confirm.Text=="確認付費交接","connection returns to review without sending");
                         Check(transport.Calls==0 && !hub.Store.Projects().Single().Paid,"connecting a simulated account does not authorize work");
+                        Check(index.FindStringExact("資料.csv")==-1 && index.FindStringExact("模型指示")>=0 && reader.Text.Contains("1 個工作檔案"),"paid contents reflect the current selection and include the model rules");
+                        SaveDialogShot(review,screenshots,"QuotaDesk-2.16.0-DeepSeek");
+                        index.SelectedIndex=index.FindStringExact("報告.md");
+                        Check(reader.Text.Contains("完成 18 件需求") && reader.Text.Contains("SHA-256"),"a selected work file has a readable body and its source hash");
+                        SaveDialogShot(review,screenshots,"QuotaDesk-2.16.0-file");
+                        index.SelectedIndex=index.FindStringExact("模型指示");
+                        Check(reader.Text.Contains(RelayRunner.HandoffInstruction),"instruction preview matches the outbound system prompt");
+                        confirmedBody=review.Packet;
                         var current=hub.Store.Projects().Single();
                         Check(current.Files.Length==0 && current.ReviewThreadFiles && hub.Store.Entries(current.Job).Count==0,"local link does not authorize candidate paths");
                         confirm.PerformClick();
                     });
                     Until(()=>hub.Store.Projects().Single().Draft!=null && !hub.Busy(hub.Store.Projects().Single().Id),"explicit handoff returns a local reviewable draft");
+                    var sent=RelayJson.List(transport.LastRequest,"messages");
+                    Check(sent.Length==2 && RelayJson.Str(sent[1],"content")==confirmedBody && RelayJson.Str(sent[0],"content")==RelayRunner.HandoffInstruction,"what the user reviewed equals both outbound messages byte for byte");
                     var result=hub.Store.Projects().Single();
                     Check(result.Files.SequenceEqual(new[]{"報告.md"}) && result.SkippedFiles.Contains("資料.csv") && transport.Calls==1 &&
-                        !result.Apply && !result.Auto && File.ReadAllText(Path.Combine(root,"報告.md"))=="這份報告需核對。","one confirmation sends only selected files and retains the original");
+                        !result.Apply && !result.Auto && File.ReadAllText(Path.Combine(root,"報告.md"))==report,"one confirmation sends only selected files and retains the original");
                 }
             }
         }

@@ -15,7 +15,7 @@ namespace QuotaDesk
 {
     internal sealed class RelayDraft
     {
-        public string Project, Job, Folder, Summary, Verification;
+        public string Project, Job, Folder, Summary, Verification, FlowId;
         public bool Verified, Applied;
         public string Transaction;
         public Dictionary<string,string> Before=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
@@ -113,19 +113,19 @@ namespace QuotaDesk
         }
         internal static void Change(string path,string text)
         {
-            if (text==null || Encoding.UTF8.GetByteCount(text)>512*1024) throw new IOException("模型回覆的檔案大小無效。");
+            if (text==null || Encoding.UTF8.GetByteCount(text)>512*1024) throw new RelayRevisionProblem("模型沒有提供完整的修訂文字，或回覆超過單檔大小上限。");
             if (Path.GetExtension(path).Equals(".docx",StringComparison.OrdinalIgnoreCase))
             {
                 using (var s=File.Open(path,FileMode.Open,FileAccess.ReadWrite,FileShare.None))
                 using (var z=new ZipArchive(s,ZipArchiveMode.Update))
                 {
                     var doc=WordXml(z); var p=Paragraphs(doc); var lines=text.Replace("\r\n","\n").Split('\n');
-                    if (lines.Length!=p.Length) throw new IOException("Word 修訂需保留原段落數。");
+                    if (lines.Length!=p.Length) throw new RelayRevisionProblem("模型改變了 Word 段落數，請保留原段落結構。");
                     for (int i=0;i<p.Length;i++)
                     {
                         var runs=Runs(p[i]);
                         if (string.Concat(runs.Select(x=>x.InnerText))==lines[i]) continue;
-                        if (runs.Length==0) throw new IOException("無法替換空白的 Word 物件。");
+                        if (runs.Length==0) throw new RelayRevisionProblem("目標 Word 段落沒有可替換的文字。");
                         runs[0].InnerText=lines[i]; foreach (var n in runs.Skip(1)) n.InnerText="";
                     }
                     z.GetEntry("word/document.xml").Delete(); using (var dest=z.CreateEntry("word/document.xml").Open()) doc.Save(dest);
@@ -146,12 +146,21 @@ namespace QuotaDesk
                 else yield return path;
             }
         }
-        internal static string Packet(RelayProject p,RelayStore store=null,bool preview=false)
+        internal static string Packet(RelayProject p,RelayStore store=null,bool preview=false,List<RelayPacketPart> sections=null)
         {
             var text=new StringBuilder();
             text.AppendLine("# "+p.Name).AppendLine().AppendLine("## 目標").AppendLine(p.Goal);
-            if (p.ShareContext && !string.IsNullOrWhiteSpace(p.Context)) text.AppendLine("\n## 選取的工作紀錄").AppendLine(p.Context);
-            if (p.ShareContext && !string.IsNullOrWhiteSpace(p.Evidence)) text.AppendLine("\n## 本機驗證紀錄").AppendLine(p.Evidence);
+            if(sections!=null)sections.Add(new RelayPacketPart{Kind="工作摘要",Title="工作目標",Body=Scrub(p.Goal)});
+            if (p.ShareContext && !string.IsNullOrWhiteSpace(p.Context))
+            {
+                text.AppendLine("\n## 選取的工作紀錄").AppendLine(p.Context);
+                if(sections!=null)sections.Add(new RelayPacketPart{Kind="對話文字",Title="隨附的對話",Body=Scrub(p.Context)});
+            }
+            if (p.ShareContext && !string.IsNullOrWhiteSpace(p.Evidence))
+            {
+                text.AppendLine("\n## 本機驗證紀錄").AppendLine(p.Evidence);
+                if(sections!=null)sections.Add(new RelayPacketPart{Kind="驗證紀錄",Title="本機驗證紀錄",Body=Scrub(p.Evidence)});
+            }
             text.AppendLine("\n## 授權檔案及目前版本");
             foreach (var rel in p.Files)
             {
@@ -163,7 +172,9 @@ namespace QuotaDesk
                     if (store==null) throw new IOException("尚未建立差異基準。");
                     content=Difference(BaseText(store,p,rel,content,preview),content);
                 }
-                text.AppendLine().AppendLine("### "+rel).AppendLine("SHA-256 "+Digest(path)).AppendLine(content);
+                string hash=Digest(path);
+                text.AppendLine().AppendLine("### "+rel).AppendLine("SHA-256 "+hash).AppendLine(content);
+                if(sections!=null)sections.Add(new RelayPacketPart{Kind=p.DiffOnly?"檔案差異":"檔案全文",Title=Scrub(rel),Body=Scrub(content),Hash=hash});
                 if (text.Length>640*1024) throw new IOException("交接單過大，請縮減授權範圍。");
             }
             return Scrub(text.ToString());
@@ -278,14 +289,19 @@ namespace QuotaDesk
             }
             catch { RemoveOwned(draft);File.Delete(pending);throw; }
         }
+        internal static string OwnedFolder(RelayDraft draft)
+        {
+            string path=Root(draft.Folder);
+            var marker=new FileInfo(Path.Combine(path,".quotadesk-owner"));
+            if (!Path.GetFileName(path).StartsWith("QuotaDesk-"+draft.Job+"-",StringComparison.Ordinal) ||
+                !marker.Exists || (marker.Attributes&FileAttributes.ReparsePoint)!=0 || marker.Length>256 ||
+                File.ReadAllText(marker.FullName)!=draft.Job)
+                throw new IOException("暫存位置與工作識別不符。");
+            return path;
+        }
         internal static void RemoveOwned(RelayDraft d)
         {
-            if (d==null || !Directory.Exists(d.Folder)) return;
-            var path=Root(d.Folder);
-            if (!Path.GetFileName(path).StartsWith("QuotaDesk-"+d.Job+"-",StringComparison.Ordinal) ||
-                !File.Exists(Path.Combine(path,".quotadesk-owner")) || File.ReadAllText(Path.Combine(path,".quotadesk-owner"))!=d.Job)
-                throw new IOException("暫存位置與工作識別不符。");
-            RemoveDirectory(path);
+            if (d!=null && Directory.Exists(d.Folder)) RemoveDirectory(OwnedFolder(d));
         }
         internal static void RemoveDirectory(string folder)
         {

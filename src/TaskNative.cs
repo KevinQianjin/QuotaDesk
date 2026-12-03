@@ -1,0 +1,186 @@
+using System;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Threading;
+
+namespace QuotaDesk
+{
+    internal sealed class CardNativeAnswer
+    {
+        internal string Session,Text;
+    }
+    internal sealed class CardQuotaEmpty : IOException
+    {
+        internal CardQuotaEmpty(string service):base(service+" 已回報可用額度耗盡。"){}
+    }
+    internal sealed partial class RelayCodex
+    {
+        private void Decline(object request)
+        {
+            // No external tools, approvals or credentials are provided by QuotaDesk.
+            writer.WriteLine(RelayJson.Encode(new {id=RelayJson.Get(request,"id"),error=new {code=-32601,message="This task card does not provide external tools or approvals."}}));
+        }
+        internal CardNativeAnswer CardTurn(CardPreview preview,Action<string> accepted,Action<string> activity,CancellationToken token)
+        {
+            string session=preview.Session;
+            var config=new Dictionary<string,object>{{"features.shell_tool",false},{"features.unified_exec",false},
+                {"features.apps",false},{"features.browser_use",false},{"web_search","disabled"},{"mcp_servers",new Dictionary<string,object>()}};
+            var start=new Dictionary<string,object>{{"cwd",preview.Project.Root},{"sandbox","read-only"},{"approvalPolicy","never"},{"config",config}};
+            bool resume=!string.IsNullOrEmpty(session);
+            if(resume)
+            {
+                var old=Read(session);
+                if(!SameDir(old.Directory,preview.Project.Root) || !old.Terminal)
+                    throw new RelayRefused("原 Codex 對話仍在工作或目錄不符。可以等它停筆，或在任務卡選「改用新對話」。");
+                start.Add("threadId",ThreadId(session));
+            }
+            var result=Call(resume?"thread/resume":"thread/start",start);
+            var thread=RelayJson.Get(result,"thread");string actual=ThreadId(RelayJson.Str(thread,"id"));
+            if((resume && !string.Equals(actual,session,StringComparison.OrdinalIgnoreCase)) || !SameDir(RelayJson.Str(thread,"cwd"),preview.Project.Root))
+                throw new IOException("Codex 回報的對話或目錄與選取的不符。");
+            string input=preview.Instruction+"\n\n"+preview.Body;
+            deadline.CancelAfter(TimeSpan.FromMinutes(5));
+            var early=new List<object>();int earlyBytes=0;
+            result=Call("turn/start",new {threadId=actual,input=new[]{new {type="text",text=input}},approvalPolicy="never",
+                sandboxPolicy=new {type="readOnly",networkAccess=false}},e=>{
+                    if((earlyBytes+=RelayJson.Encode(e).Length)>RelayJson.MaxBytes)throw new IOException("Codex 的事件超過讀取上限。");
+                    early.Add(e);
+                });
+            string turn=RelayJson.Str(RelayJson.Get(result,"turn"),"id");
+            if(turn.Length==0)throw new IOException("Codex 未確認本輪識別碼。");
+            accepted(actual);activity("Codex 已接手，等待本輪回覆。");
+            var queue=new Queue<object>(early);string answer="";
+            while(true)
+            {
+                token.ThrowIfCancellationRequested();deadline.Token.ThrowIfCancellationRequested();
+                object msg;
+                if(queue.Count>0)msg=queue.Dequeue();
+                else
+                {
+                    string line=process.StandardOutput.ReadLine();
+                    if(line==null || line.Length>RelayJson.MaxBytes)throw new IOException("Codex 未確認完成，請核對原對話。");
+                    msg=RelayJson.Decode<object>(line);
+                }
+                if(RelayJson.Get(msg,"id")!=null){Decline(msg);continue;}
+                var args=RelayJson.Get(msg,"params");string method=RelayJson.Str(msg,"method");
+                if(RelayJson.Str(args,"threadId")!=actual)continue;
+                if(method=="item/completed" && RelayJson.Str(args,"turnId")==turn)
+                {
+                    var item=RelayJson.Get(args,"item");
+                    if(RelayJson.Str(item,"type")=="agentMessage")
+                    {
+                        string text=RelayJson.Str(item,"text");
+                        if(text.Length>RelayJson.MaxBytes)throw new IOException("Codex 回覆過長。");
+                        if(text.Length>0)answer=text;
+                    }
+                }
+                if(method!="turn/completed")continue;
+                var finished=RelayJson.Get(args,"turn");
+                if(RelayJson.Str(finished,"id")!=turn)continue;
+                var error=RelayJson.Get(finished,"error");var info=RelayJson.Get(error,"codexErrorInfo");
+                if(object.Equals(info,"usageLimitExceeded") || RelayJson.Map(info).ContainsKey("usageLimitExceeded"))throw new CardQuotaEmpty(Services.Codex);
+                if(RelayJson.Str(finished,"status")!="completed" || string.IsNullOrWhiteSpace(answer))
+                    throw new IOException("Codex 未完成這一輪。"+RelayJson.Short(RelayFiles.Scrub(RelayJson.Str(error,"message")),320));
+                return new CardNativeAnswer{Session=actual,Text=answer};
+            }
+        }
+    }
+
+    internal static class TaskAntigravity
+    {
+        internal static string Find()
+        {
+            var dirs=new[]{Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"agy","bin")}.Concat(
+                (Environment.GetEnvironmentVariable("PATH")??"").Split(Path.PathSeparator).Where(Path.IsPathRooted));
+            foreach(string dir in dirs)
+            {
+                try{string exe=Path.Combine(dir.Trim('"'),"agy.exe");if(File.Exists(exe))return exe;}
+                catch(ArgumentException){}
+            }
+            throw new IOException("找不到官方 Antigravity CLI。請安裝並在 Windows 終端機用 agy 登入一次。");
+        }
+        // Windows CommandLineToArgvW quoting. Only settings and a validated UUID use the command line.
+        private static string Quote(string value)
+        {
+            var text=new StringBuilder("\"");int slash=0;
+            foreach(char ch in value)
+            {
+                if(ch=='\\'){slash++;continue;}
+                text.Append('\\',ch=='"'?slash*2+1:slash).Append(ch);slash=0;
+            }
+            return text.Append('\\',slash*2).Append('"').ToString();
+        }
+        internal static CardNativeAnswer Run(string exe,CardPreview preview,Action<string> accepted,Action<string> activity,CancellationToken cancel)
+        {
+            var settings=new {toolPermission="strict",permissions=new {deny=new[]{"command(*)","unsandboxed(*)","read_file(*)","write_file(*)","read_url(*)","execute_url(*)","mcp(*)"}}};
+            string args="--print --mode plan --sandbox --disable-slash-commands --input-format stream-json --output-format stream-json --settings "+Quote(RelayJson.Encode(settings));
+            if(!string.IsNullOrEmpty(preview.Session))args+=" --conversation "+RelayCodex.ThreadId(preview.Session);
+            var start=new ProcessStartInfo(exe,args){WorkingDirectory=preview.Project.Root,UseShellExecute=false,CreateNoWindow=true,
+                RedirectStandardInput=true,RedirectStandardOutput=true,RedirectStandardError=true,StandardOutputEncoding=Encoding.UTF8,StandardErrorEncoding=Encoding.UTF8};
+            using(var proc=new Process{StartInfo=start})
+            using(var timer=CancellationTokenSource.CreateLinkedTokenSource(cancel))
+            {
+                var error=new StringBuilder();
+                proc.ErrorDataReceived+=(s,e)=>{if(e.Data!=null)lock(error){if(error.Length<3000)error.AppendLine(RelayJson.Short(e.Data,500));}};
+                proc.Start();
+                try
+                {
+                    proc.BeginErrorReadLine();timer.CancelAfter(TimeSpan.FromMinutes(5));
+                    using(timer.Token.Register(()=>{try{if(!proc.HasExited)proc.Kill();}catch(InvalidOperationException){}catch(Win32Exception){}}))
+                    {
+                        using(var w=CodexAccountUsage.ProtocolWriter(proc))
+                        {
+                            w.WriteLine(RelayJson.Encode(new {@event="user",message=new {content=new[]{new {type="text",text=preview.Instruction+"\n\n"+preview.Body}}}}));
+                        }
+                        proc.StandardInput.Close();
+                        string session=null;CardNativeAnswer reply=null;bool responding=false;long size=0;
+                        string line;
+                        while((line=proc.StandardOutput.ReadLine())!=null)
+                        {
+                            timer.Token.ThrowIfCancellationRequested();
+                            if((size+=line.Length)>8L*1024*1024)throw new IOException("Antigravity 事件超過讀取上限。");
+                            var evt=RelayJson.Decode<object>(line);string kind=RelayJson.Str(evt,"event");
+                            if(kind=="init")
+                            {
+                                session=RelayCodex.ThreadId(RelayJson.Str(evt,"conversation_id"));
+                                if(!string.IsNullOrEmpty(preview.Session) && !session.Equals(preview.Session,StringComparison.OrdinalIgnoreCase))
+                                    throw new IOException("Antigravity 未能恢復選取的對話。");
+                                accepted(session);activity("Antigravity 已開啟本輪對話。");
+                            }
+                            else if(kind=="step_update" && !responding)
+                            {
+                                var step=RelayJson.Get(evt,"step_update");
+                                if(RelayJson.Str(step,"step_type")=="agent_response"){responding=true;activity("正在接收 Antigravity 回覆。");}
+                            }
+                            else if(kind=="result")
+                            {
+                                var result=RelayJson.Get(evt,"result");
+                                if(RelayJson.Str(result,"status")!="SUCCESS")
+                                {
+                                    string code=RelayJson.Str(result,"error_code");
+                                    if(code=="QUOTA_EXHAUSTED")throw new CardQuotaEmpty(Services.Antigravity);
+                                    throw new IOException("Antigravity 未完成本輪。"+RelayJson.Short(RelayFiles.Scrub(RelayJson.Str(result,"error")),360));
+                                }
+                                string actual=RelayCodex.ThreadId(RelayJson.Str(result,"conversation_id"));
+                                if(session!=actual || reply!=null)throw new IOException("Antigravity 回覆對話不一致。");
+                                reply=new CardNativeAnswer{Session=actual,Text=RelayJson.Str(result,"response")};
+                            }
+                        }
+                        proc.WaitForExit();timer.Token.ThrowIfCancellationRequested();
+                        if(proc.ExitCode!=0 || reply==null || string.IsNullOrWhiteSpace(reply.Text))
+                        {
+                            string detail;lock(error)detail=RelayJson.Short(RelayFiles.Scrub(error.ToString()),360);
+                            throw new IOException("Antigravity 未確認完成。請核對官方 CLI 版本及登入狀態。"+detail);
+                        }
+                        return reply;
+                    }
+                }
+                finally{try{if(!proc.HasExited){proc.Kill();proc.WaitForExit(1000);}}catch(InvalidOperationException){}catch(Win32Exception){}}
+            }
+        }
+    }
+}

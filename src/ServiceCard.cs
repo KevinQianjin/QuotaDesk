@@ -162,9 +162,21 @@ namespace QuotaDesk
                 OverviewFonts.Measure(label.Text, fonts.At(Ui.Small, 12 * s), width - 4, true).Height + (int)Math.Ceiling(5 * s));
         }
 
-        public int Chrome(int width, float scale, OverviewFonts fonts)
+        internal struct ChromeSize
         {
-            return Header(width, scale, fonts, false) + NoteHeight(stamp, width, scale, fonts) + NoteHeight(error, width, scale, fonts);
+            internal int Head, Stamp, Warning;
+            internal int Total { get { return Head + Stamp + Warning; } }
+            internal void Include(ChromeSize other)
+            {
+                Head = Math.Max(Head, other.Head);
+                Stamp = Math.Max(Stamp, other.Stamp);
+                Warning = Math.Max(Warning, other.Warning);
+            }
+        }
+        internal ChromeSize MeasureChrome(int width, float scale, OverviewFonts fonts)
+        {
+            return new ChromeSize { Head = Header(width, scale, fonts, false), Stamp = NoteHeight(stamp, width, scale, fonts),
+                Warning = NoteHeight(error, width, scale, fonts) };
         }
 
         public int PreferredRows(int width, float scale)
@@ -173,13 +185,13 @@ namespace QuotaDesk
             return Math.Max(1, (dials.Count + columns - 1) / columns);
         }
 
-        public void Arrange(Rectangle bounds, float s, OverviewFonts fonts)
+        internal void Arrange(Rectangle bounds, float s, OverviewFonts fonts, ChromeSize chrome)
         {
             Bounds = bounds;
             int w = Width, h = Height;
             if (w < 1 || h < 1) return;
-            int top = Header(w, s, fonts, true);
-            int last = NoteHeight(stamp, w, s, fonts), warning = NoteHeight(error, w, s, fonts);
+            Header(w, s, fonts, true);
+            int top = chrome.Head, last = chrome.Stamp, warning = chrome.Warning;
             int available = Math.Max(0, h - top - last - warning);
             stamp.Place(fonts, new Rectangle(0, h - last, w, last), 12 * s);
             error.Place(fonts, new Rectangle(0, top + available, w, warning), 12 * s);

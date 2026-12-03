@@ -57,6 +57,7 @@ namespace QuotaDesk
         }
         private void LoadRates(RelayProject p)
         {
+            loadedPause=p.PausedAt;
             showingRates=true;
             try
             {
@@ -97,15 +98,39 @@ namespace QuotaDesk
             public override string ToString()
             {
                 var r=Entry;return new DateTime(r.Time,DateTimeKind.Utc).ToLocalTime().ToString("MM/dd HH:mm")+" · "+r.Source+" / "+r.Step+" · "+
-                    r.Service+" · "+r.Status+" · "+r.Cost.ToString("0.00")+" "+r.Currency+(string.IsNullOrEmpty(r.Error)?"":" · "+r.Error);
+                    r.Service+" · "+r.StatusLabel+" · "+r.Cost.ToString("0.00")+" "+r.Currency+(string.IsNullOrEmpty(r.Error)?"":" · "+(r.Detail??r.Error));
             }
         }
+        private Button ledgerPause,resolveReceipt;
         private void BuildLedger()
         {
             var g=Page("帳目與腳本",38,36,38,-1,42,42);
-            g.Controls.Add(Line(gateway,Button("發給腳本識別碼…",NewKey),Button("撤銷識別碼…",RevokeKey)),0,0);
-            g.Controls.Add(gatewayAddress,0,1);g.Controls.Add(totals,0,2);g.Controls.Add(ledger,0,3);
-            g.Controls.Add(Line(Button("查看用量",Details),Button("核對或恢復重試",Resolve)),0,4);
+            var issueKey=Button("發給腳本識別碼…",NewKey);var revokeKey=Button("撤銷識別碼…",RevokeKey);
+            Action showKeys=()=>{
+                issueKey.Visible=gateway.Checked;
+                revokeKey.Visible=gateway.Checked || (Current!=null && Current.Tokens.Count>0);
+                gatewayAddress.Visible=gateway.Checked;
+                g.RowStyles[1].Height=gateway.Checked?Math.Max(36,gatewayAddress.Font.Height+6):0;
+            };
+            g.Controls.Add(Line(gateway,issueKey,revokeKey),0,0);
+            gateway.CheckedChanged+=(s,e)=>showKeys();
+            tabs.SelectedIndexChanged+=(s,e)=>{if(tabs.SelectedIndex==3)showKeys();};
+            jobs.SelectedIndexChanged+=(s,e)=>showKeys();showKeys();
+            var balance=Ui.Table(2,1);Ui.Col(balance,-1);Ui.Col(balance,140);Ui.Row(balance,-1);
+            ledgerPause=Button("暫停付費",Pause);ledgerPause.Name="LedgerPausePaid";
+            balance.Controls.Add(totals,0,0);balance.Controls.Add(ledgerPause,1,0);
+            g.Controls.Add(gatewayAddress,0,1);g.Controls.Add(balance,0,2);g.Controls.Add(ledger,0,3);
+            resolveReceipt=Button("核對費用",Resolve);
+            var details=Button("查看原因與用量",()=>Details(PickReceipt()));
+            g.Controls.Add(Line(details,resolveReceipt),0,4);
+            ledger.SelectedIndexChanged+=(s,e)=>{
+                var pick=ledger.SelectedItem as ReceiptLine;
+                details.Enabled=pick!=null;
+                resolveReceipt.Visible=pick!=null && (pick.Entry.Status=="失敗" || pick.Entry.Status=="已送出" || pick.Entry.Status=="待核對");
+                if(pick!=null)resolveReceipt.Text=pick.Entry.Status=="失敗"?"標記已處理":"核對費用";
+            };
+            details.Enabled=resolveReceipt.Visible=false;
+            ledger.DoubleClick+=(s,e)=>{if(ledger.SelectedItem!=null)Safe(()=>Details(PickReceipt()));};
             g.Controls.Add(Button("查看帳戶餘額與未歸因差額",()=>{
                 string[] notes;
                 lock(hub.Store.Gate) notes=hub.Store.Index.Balances.Select(b=>b.Service+" "+b.Currency+" · "+b.Note)
@@ -133,12 +158,13 @@ namespace QuotaDesk
         {
             var item=ledger.SelectedItem as ReceiptLine;if(item==null)throw new IOException("請先選擇一筆帳目。");return item.Entry;
         }
-        private void Details()
+        private void Details(RelayReceipt r)
         {
-            var r=PickReceipt();
-            ShowText("請求用量",r.Service+" · "+r.Model+"\n"+r.Source+" · "+r.Step+"\n"+r.Status+"\n\n輸入 "+r.Input+" · 快取命中 "+r.Cached+
+            if(r==null)return;
+            string reason=string.IsNullOrEmpty(r.Reason)?"":"\n"+r.Reason;
+            ShowText("原因與用量",r.Service+" · "+r.Model+"\n"+r.Source+" · "+r.Step+"\n"+r.StatusLabel+reason+"\n\n輸入 "+r.Input+" · 快取命中 "+r.Cached+
                 " · 快取寫入 "+r.CacheWrite+" · 輸出 "+r.Output+"\n估算 "+r.Cost.ToString("0.00")+" "+r.Currency+
-                "\n預留 "+r.Reserved.ToString("0.00")+" "+r.Currency+"\n本步驟嘗試 "+r.Attempt+" 次\n平台回應編號 "+r.RemoteId+
+                "\n送出時預留 "+r.Reserved.ToString("0.00")+" "+r.Currency+"\n本步驟嘗試 "+r.Attempt+" 次\n平台回應編號 "+r.RemoteId+
                 (r.Rate==null?"":"\n每百萬 token 單價 · 輸入 "+r.Rate.Input+" ／ 命中 "+r.Rate.Cached+" ／ 輸出 "+r.Rate.Output+" ／ 寫入加價 "+r.Rate.CacheWrite));
         }
         private void Resolve()
@@ -173,13 +199,14 @@ namespace QuotaDesk
         private void RefreshStatus()
         {
             var p=Current;
+            ledgerPause.Visible=p!=null && !p.Closed && p.Paid;
             if(p==null) {state.Text="選「新增專案」開始";return;}
             state.Text=(hub.Busy(p.Id)?"處理中 · ":"")+(p.Progress.Length>0?p.Progress:"工作已就緒");
             state.AccessibleDescription=p.Progress;
             if(tabs.SelectedIndex==3 && (DateTime.UtcNow-lastLedgerRefresh).TotalSeconds>2)
             {
                 lastLedgerRefresh=DateTime.UtcNow;
-                gatewayAddress.Text=hub.GatewayProblem??hub.Address;
+                gatewayAddress.Text=!p.AllowGateway || !p.Paid?"儲存已啟用的付費與腳本設定後會顯示本機位址。":hub.GatewayProblem??hub.Address;
                 var rows=hub.Store.Entries(p.Job);
                 var pick=ledger.SelectedItem as ReceiptLine;
                 ledger.BeginUpdate();ledger.Items.Clear();

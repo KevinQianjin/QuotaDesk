@@ -75,7 +75,8 @@ namespace QuotaDesk
         public bool ReviewThreadFiles;
         public string[] SkippedFiles=new string[0];
         public string Verify, Reproduce, Scratch = Path.GetTempPath(), Currency = "CNY";
-        public long ScratchMb = 1024, Updated;
+        public long ScratchMb = 1024, Updated, PausedAt, LastOpened;
+        public bool HiddenFromList;
         public bool DiffOnly, Watch, Paid, Auto, Apply, Closed, AllowGateway, SourceStopped, ShareContext;
         public int Failures = 3, MaxOutput = 4096;
         public decimal Budget = 5;
@@ -98,16 +99,30 @@ namespace QuotaDesk
         public List<RelayProject> Projects = new List<RelayProject>();
         public List<RelayBalance> Balances=new List<RelayBalance>();
         public List<RelayBalance> BalanceChanges=new List<RelayBalance>();
+        public List<RelayExport> Exports=new List<RelayExport>();
         public int HistoryDays=30, HistoryMb=100, Port=19643;
+    }
+    internal sealed class RelayExport
+    {
+        public string Path,Hash,Job,Project;
+        public long Length,Stamp;
     }
     internal sealed class RelayReceipt
     {
         public string Id, Project, Job, Source, Step, Service, Model, Currency, Status, Error, RemoteId, Account;
+        public string Detail;
+        internal bool Failed { get {return Status=="失敗" || Status=="已處理";} }
+        internal string StatusLabel { get {return Status=="已處理"?"失敗（已標記處理）":Status;} }
+        internal string Reason { get {return !string.IsNullOrEmpty(Detail)?Detail:Error=="修訂無法驗證"?"舊版只記下「修訂無法驗證」，這筆帳目沒有保存詳細原因。":Error;} }
         public long Finished;
         public long Time, Input, Cached, CacheWrite, Output;
         public decimal Reserved, Cost;
         public RelayRate Rate;
         public int Attempt;
+    }
+    internal sealed class RelayRevisionProblem : IOException
+    {
+        internal RelayRevisionProblem(string message):base(message){}
     }
     internal sealed class RelayRefused : Exception
     {
@@ -117,23 +132,37 @@ namespace QuotaDesk
     internal sealed class RelayStore
     {
         internal readonly string Home;
+        internal readonly RelayFlows Flows;
+        internal readonly TaskCardRecords Cards;
         internal readonly object Gate = new object();
+        internal volatile bool ResetPending;
         internal RelayIndex Index;
         private readonly HashSet<string> inFlight = new HashSet<string>();
         internal RelayStore(string home)
         {
-            Home = home;
+            Home = home;Flows=new RelayFlows(this);Cards=new TaskCardRecords(this);
             Index = RelayJson.Load<RelayIndex>(Path.Combine(home,"projects.json")) ?? new RelayIndex();
+            if(Index.Exports==null)Index.Exports=new List<RelayExport>();
         }
         internal void Persist() { lock(Gate) RelayJson.Save(Path.Combine(Home,"projects.json"),Index); }
         internal RelayProject Get(string id) { lock(Gate) return Index.Projects.FirstOrDefault(p => p.Id==id); }
         internal List<RelayProject> Projects() { lock(Gate) return Index.Projects.Select(p=>p.Copy()).ToList(); }
-        internal void Put(RelayProject p)
+        internal List<RelayProject> Listed(bool removed=false)
+        {
+            return Projects().Where(p=>!p.Closed && p.HiddenFromList==removed).OrderByDescending(p=>p.Draft!=null)
+                .ThenByDescending(p=>p.LastOpened).ThenByDescending(p=>p.Updated).ThenBy(p=>p.Name).ToList();
+        }
+        internal void Put(RelayProject p,bool replaceJob=false)
         {
             lock(Gate)
             {
                 var current=Get(p.Id);
-                if(current!=null && p.Job==current.Job && !object.ReferenceEquals(p,current)) {p.Notice=current.Notice;p.LastQuotaEvent=current.LastQuotaEvent;}
+                if(current!=null && p.Job!=current.Job && !replaceJob)throw new RelayRefused("這項工作已經封存或清理，請重新開啟專案。");
+                if(current!=null && p.Job==current.Job && !object.ReferenceEquals(p,current))
+                {
+                    if(p.PausedAt<current.PausedAt)throw new RelayRefused("這項工作已暫停或移出清單，請重新開啟。");
+                    p.Notice=current.Notice;p.LastQuotaEvent=current.LastQuotaEvent;
+                }
                 if (current==null) Index.Projects.Add(p);
                 else Index.Projects[Index.Projects.IndexOf(current)]=p;
                 try { Persist(); }
@@ -163,6 +192,7 @@ namespace QuotaDesk
                 return notes;
             }
         }
+        internal bool HasLiveRequest {get {lock(Gate)return inFlight.Count!=0;}}
         internal string JobDir(string job)
         {
             Guid validated;
@@ -179,14 +209,19 @@ namespace QuotaDesk
                     .OrderBy(r=>r.Time).ToList() : new List<RelayReceipt>();
             }
         }
+        internal static RelayReceipt LastHandoff(IEnumerable<RelayReceipt> rows)
+        {
+            return rows.LastOrDefault(r=>r.Source=="QuotaDesk" && r.Step=="接手修訂");
+        }
         internal static decimal Held(IEnumerable<RelayReceipt> rows)
         { return rows.Sum(r=>r.Status=="已送出" || r.Status=="待核對" ? r.Reserved : r.Cost); }
         internal RelayReceipt Reserve(RelayProject expected,RelayRate rate,string source,string step,int bytes,int max,string account=null,string scriptHash=null)
         {
             lock(Gate)
             {
+                if(ResetPending)throw new RelayRefused("程式即將重設，已停止新的付費請求。");
                 var p = Get(expected.Id);
-                if (p==null || p.Closed || !p.Paid || p.Job!=expected.Job) throw new RelayRefused("這項工作未啟用付費呼叫。",403);
+                if (p==null || p.Closed || p.HiddenFromList || !p.Paid || p.Job!=expected.Job || p.PausedAt!=expected.PausedAt) throw new RelayRefused("這項工作未啟用付費呼叫。",403);
                 if(scriptHash!=null)
                 {
                     string label;
@@ -248,6 +283,7 @@ namespace QuotaDesk
             if(sample==null || sample.Balances==null || string.IsNullOrEmpty(sample.ConnectionId)) return;
             lock(Gate)
             {
+                if(ResetPending)return;
                 foreach(var m in sample.Balances)
                 {
                     decimal value;
@@ -291,7 +327,7 @@ namespace QuotaDesk
                 if (!string.IsNullOrEmpty(p.Draft) || Entries(p.Job).Any(r=>r.Status=="已送出" || r.Status=="待核對"))
                     throw new RelayRefused("請先另存或套用草稿並核對未完成的費用。");
                 string dir=JobDir(p.Job); Directory.CreateDirectory(dir);
-                RelayJson.Save(Path.Combine(dir,"completed.record"),new { p.Name,p.Goal,p.Evidence,p.Progress, End=DateTime.UtcNow.Ticks });
+                RelayJson.Save(Path.Combine(dir,"completed.record"),new { ProjectId=p.Id,p.Name,p.Goal,p.Evidence,p.Progress, End=DateTime.UtcNow.Ticks });
                 p.Closed=true;p.Paid=p.Watch=p.Auto=p.AllowGateway=false;p.Context=p.Evidence="";p.Tokens.Clear();p.FileVersions.Clear(); Put(p); Clean();
             }
         }

@@ -361,6 +361,7 @@ namespace QuotaDesk
             return Path.ChangeExtension(path, suffix);
         }
         public string DirectoryPath { get { return Path.GetDirectoryName(path); } }
+        internal string FilePath {get{return path;}}
 
         private static DataContractJsonSerializer Serializer()
         {

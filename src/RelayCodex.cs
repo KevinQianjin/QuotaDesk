@@ -24,8 +24,8 @@ namespace QuotaDesk
         internal string Next;
     }
 
-    // Only documented, read-only App Server calls are issued by this session.
-    internal sealed class RelayCodex : IDisposable
+    // Discovery is read-only. Starting a task-card turn requires an explicitly prepared handoff.
+    internal sealed partial class RelayCodex : IDisposable
     {
         private readonly Process process;
         private readonly CancellationTokenSource deadline;
@@ -52,7 +52,7 @@ namespace QuotaDesk
             }
             catch { Dispose(); throw; }
         }
-        private object Call(string method,object args)
+        private object Call(string method,object args,Action<object> notification=null)
         {
             int id=++sequence;
             writer.WriteLine(RelayJson.Encode(new { id,method,@params=args }));
@@ -62,6 +62,12 @@ namespace QuotaDesk
                 string line=process.StandardOutput.ReadLine();
                 if (line==null || line.Length>RelayJson.MaxBytes) throw new IOException("Codex CLI 未完成 "+method+"，請重新連接或匯入 Markdown。");
                 var obj=RelayJson.Decode<object>(line);
+                if(RelayJson.Str(obj,"method").Length>0)
+                {
+                    if(RelayJson.Get(obj,"id")!=null)Decline(obj);
+                    else if(notification!=null)notification(obj);
+                    continue;
+                }
                 if (RelayJson.Count(obj,"id")!=id) continue;
                 if (RelayJson.Get(obj,"error")!=null) throw new InvalidDataException("此版本的 Codex 未能讀取 "+method+"。");
                 return RelayJson.Get(obj,"result");

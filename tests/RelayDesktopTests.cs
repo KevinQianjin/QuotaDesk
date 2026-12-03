@@ -29,6 +29,7 @@ namespace QuotaDesk
         {
             string cwd=File.ReadAllText(Path.Combine(folder,"cwd"));
             string state=File.ReadAllText(Path.Combine(folder,"turn"));
+            if(state=="card")return CardRpc(folder,input,output);
             bool exhausted=state=="exhausted" || state=="old";
             var thread=new {id=ExampleThread,cwd=cwd,name=state=="discovery"?"整理月底報告":"Example worktree",status=new {type="notLoaded"},
                 updatedAt=DateTimeOffset.UtcNow.AddMinutes(state=="old"?-15:0).ToUnixTimeSeconds()};

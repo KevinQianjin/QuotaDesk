@@ -16,15 +16,16 @@ namespace QuotaDesk
             public OverviewLabel Heading;
             public Panel Divider, Middle;
             public int LeftWidth, RightWidth, Chrome, Weight;
+            public ServiceCard.ChromeSize Shared;
         }
 
         private readonly OverviewFonts fonts = new OverviewFonts();
         private readonly Dictionary<string, ServiceCard> cards;
         private readonly List<Band> bands = new List<Band>();
         private readonly Panel hidden = new Panel { Visible = false };
-        private readonly Surface masthead = new Surface { Dock = DockStyle.None, Header = true, BackColor = Ui.HeaderFill };
-        private readonly OverviewLabel title = new OverviewLabel("剩餘額度", TextRole.Large, Color.White), footer;
-        private readonly OverviewLabel summary = new OverviewLabel("", TextRole.Small, Ui.HeaderSub) { Name = "OverviewSummary" };
+        private readonly Surface masthead = new Surface { Dock = DockStyle.None, CornerRadius = 23, BackColor = Ui.Card };
+        private readonly OverviewLabel title = new OverviewLabel("剩餘額度", TextRole.Large, Ui.Ink), footer;
+        private readonly OverviewLabel summary = new OverviewLabel("", TextRole.Small, Ui.Muted) { Name = "OverviewSummary" };
         private readonly OverviewLabel empty = new OverviewLabel("目前沒有顯示卡片。可在「顯示設定」選擇服務。", TextRole.Body, Ui.Muted, true, true);
         private readonly Button refresh, settings, workButton;
         private readonly PictureBox icon;
@@ -48,9 +49,9 @@ namespace QuotaDesk
             this.refresh = refresh; this.settings = settings; this.footer = footer; this.cards = cards;
             Dock = DockStyle.Fill; DoubleBuffered = true; BackColor = Ui.Page;
             foreach (var button in new[] { refresh, settings }) { button.AutoSize = false; button.Margin = button.Padding = Padding.Empty; }
-            icon = new PictureBox { Image = appIcon.ToBitmap(), SizeMode = PictureBoxSizeMode.Zoom, TabStop = false, BackColor = Ui.HeaderFill };
-            title.BackColor = summary.BackColor = Ui.HeaderFill;
-            ((SoftButton)refresh).SetColors(ButtonTone.HeaderAction); ((SoftButton)settings).SetColors(ButtonTone.HeaderSetting);
+            icon = new PictureBox { Image = appIcon.ToBitmap(), SizeMode = PictureBoxSizeMode.Zoom, TabStop = false, BackColor = Ui.Card };
+            title.BackColor = summary.BackColor = Ui.Card;
+            ((SoftButton)refresh).SetColors(ButtonTone.Primary); ((SoftButton)settings).SetColors(ButtonTone.Quiet);
             theatreTimer.Tick += (s,e) => AdvanceTheatre();
             masthead.Controls.AddRange(new Control[] { icon, title, summary, settings, refresh });
             Controls.AddRange(new Control[] { masthead, footer, empty, hidden });
@@ -61,7 +62,7 @@ namespace QuotaDesk
 
         private Surface SurfaceFor(ServiceCard card)
         {
-            var surface = new Surface { Dock = DockStyle.None };
+            var surface = new Surface { Dock = DockStyle.None, CornerRadius = 23 };
             Controls.Add(surface); surface.Controls.Add(card);
             return surface;
         }
@@ -258,9 +259,9 @@ namespace QuotaDesk
 
         internal void ApplyAppearance()
         {
-            BackColor = Ui.Page; masthead.BackColor = icon.BackColor = title.BackColor = summary.BackColor = Ui.HeaderFill;
-            empty.ForeColor = Ui.Muted;
-            ((SoftButton)refresh).SetColors(ButtonTone.HeaderAction); ((SoftButton)settings).SetColors(ButtonTone.HeaderSetting);
+            BackColor = Ui.Page; masthead.BackColor = icon.BackColor = title.BackColor = summary.BackColor = Ui.Card;
+            title.ForeColor = Ui.Ink; summary.ForeColor = empty.ForeColor = Ui.Muted;
+            ((SoftButton)refresh).SetColors(ButtonTone.Primary); ((SoftButton)settings).SetColors(ButtonTone.Quiet);
             foreach (var card in cards.Values) card.ApplyAppearance();
             foreach (var row in bands)
             {
@@ -308,14 +309,14 @@ namespace QuotaDesk
                     row.LeftWidth = row.Right == null ? width : SplitWidth(available, row.Left.Count, row.Right.Count);
                     row.RightWidth = row.Right == null ? 0 : available - row.LeftWidth;
                     int inner = row.LeftWidth - 2 * px;
-                    row.Chrome = row.Left.Chrome(inner, s, fonts); row.Weight = row.Left.PreferredRows(inner, s);
+                    row.Shared = row.Left.MeasureChrome(inner, s, fonts); row.Weight = row.Left.PreferredRows(inner, s);
                     if (row.Right != null)
                     {
                         inner = row.RightWidth - 2 * px;
-                        row.Chrome = Math.Max(row.Chrome, row.Right.Chrome(inner, s, fonts));
+                        row.Shared.Include(row.Right.MeasureChrome(inner, s, fonts));
                         row.Weight = Math.Max(row.Weight, row.Right.PreferredRows(inner, s));
                     }
-                    row.Chrome += 2 * py + (row.Heading == null ? 0 : groupPad);
+                    row.Chrome = row.Shared.Total + 2 * py + (row.Heading == null ? 0 : groupPad);
                 }
                 int room = Math.Max(0, h - head - foot - gap * (count - 1) - bands.Sum(b => b.Chrome));
                 int basic = Math.Min((int)Math.Ceiling(88 * s), room / (2 * count));
@@ -326,18 +327,24 @@ namespace QuotaDesk
                     extra -= share; weight -= row.Weight;
                     int top = py + (row.Heading == null ? 0 : groupPad), cardHeight = height - top - py;
                     row.First.SetBounds(margin, y, row.Heading == null ? row.LeftWidth : width, height);
-                    row.Left.Arrange(new Rectangle(px, top, row.LeftWidth - 2 * px, cardHeight), s, fonts);
+                    row.Left.Arrange(new Rectangle(px, top, row.LeftWidth - 2 * px, cardHeight), s, fonts, row.Shared);
                     if (row.Heading != null)
                     {
                         row.Heading.Place(fonts, new Rectangle(px, py, width - 2 * px, groupTitle), 20 * s);
                         row.Divider.SetBounds(px, py + groupTitle, width - 2 * px, 1);
                         row.Middle.SetBounds(row.LeftWidth, top, 1, cardHeight);
-                        row.Right.Arrange(new Rectangle(row.LeftWidth + px + 1, top, row.RightWidth - 2 * px, cardHeight), s, fonts);
+                        row.Right.Arrange(new Rectangle(row.LeftWidth + px + 1, top, row.RightWidth - 2 * px, cardHeight), s, fonts, row.Shared);
                     }
                     else if (row.Second != null)
                     {
                         row.Second.SetBounds(margin + row.LeftWidth + gap, y, row.RightWidth, height);
-                        row.Right.Arrange(new Rectangle(px, top, row.RightWidth - 2 * px, cardHeight), s, fonts);
+                        row.Right.Arrange(new Rectangle(px, top, row.RightWidth - 2 * px, cardHeight), s, fonts, row.Shared);
+                    }
+                    var dials = row.Right == null ? row.Left.Dials : row.Left.Dials.Concat(row.Right.Dials);
+                    foreach (var line in dials.GroupBy(d => new { d.Top, d.Height }))
+                    {
+                        int common = line.Min(d => d.ValueTop);
+                        foreach (var dial in line) dial.AlignValue(common);
                     }
                     y += height + gap;
                 }

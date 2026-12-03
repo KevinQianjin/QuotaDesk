@@ -18,7 +18,8 @@ namespace QuotaDesk
     {
         private sealed class MeterTransport : HttpMessageHandler
         {
-            internal string Status,Text;
+            internal string Status,Text,FinishReason;
+            internal object LastRequest;
             internal int Calls;
             internal bool Interrupt;
             internal Func<Task> Pause;
@@ -27,16 +28,21 @@ namespace QuotaDesk
                 Calls++;
                 if(Pause!=null)await Pause().ConfigureAwait(false);
                 if(Interrupt)throw new IOException("fixture disconnect");
-                object body=RelayJson.Decode<object>(await req.Content.ReadAsStringAsync());
+                object body=RelayJson.Decode<object>(await req.Content.ReadAsStringAsync());LastRequest=body;
                 string model=RelayJson.Str(body,"model");
                 Check(req.RequestUri.Host==(model=="kimi-fixture"?"api.moonshot.cn":"api.deepseek.com") && req.Method==HttpMethod.Post,
                     "relay uses the selected official endpoint");
                 if(Status!=null) return new HttpResponseMessage((HttpStatusCode)int.Parse(Status));
                 object payload=new {id="test-response",usage=new {prompt_tokens=40,completion_tokens=20,prompt_tokens_details=new {cached_tokens=10,cache_write_tokens=2}},
-                    choices=new[]{new {message=new { role="assistant",content=Text??"ok" }}}};
+                    choices=new[]{new {finish_reason=FinishReason,message=new { role="assistant",content=Text??"ok" }}}};
                 string json=RelayJson.Encode(payload);
-                if(object.Equals(RelayJson.Get(body,"stream"),true)) json="data: "+json+"\n\ndata: [DONE]\n\n";
-                return new HttpResponseMessage(HttpStatusCode.OK){ Content=new StringContent(json,Encoding.UTF8,"application/json") };
+                bool streamed=object.Equals(RelayJson.Get(body,"stream"),true);
+                if(streamed)
+                {
+                    var chunk=new {id="test-response",choices=new[]{new {delta=new {content=Text??"ok"},finish_reason=FinishReason??"stop"}},usage=RelayJson.Get(RelayJson.Decode<object>(json),"usage")};
+                    json="data: "+RelayJson.Encode(chunk)+"\n\ndata: [DONE]\n\n";
+                }
+                return new HttpResponseMessage(HttpStatusCode.OK){ Content=new StringContent(json,Encoding.UTF8,streamed?"text/event-stream":"application/json") };
             }
         }
         private static void Reject(Action attempt,string reason)

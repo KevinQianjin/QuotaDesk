@@ -226,6 +226,13 @@ namespace QuotaDesk
             public override Color CheckBackground { get { return selected; } }
         }
 
+        internal static Color BackgroundOf(Control control)
+        {
+            for (var p = control.Parent; p != null; p = p.Parent)
+                if (p.BackColor.A == 255) return p.BackColor;
+            return Page;
+        }
+
         internal static GraphicsPath Rounded(RectangleF box, float radius)
         {
             var path = new GraphicsPath();
@@ -296,11 +303,8 @@ namespace QuotaDesk
         {
             if (Width < 3 || Height < 3) return;
             var g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
-            Color background = Color.White;
-            for (Control p = Parent; p != null; p = p.Parent)
-                if (p.BackColor.A == 255) { background = p.BackColor; break; }
-            g.Clear(background);
-            using (var path = Ui.Rounded(new RectangleF(1, 1, Width - 2, Height - 2), Pill ? (Height - 2) / 2f : Math.Min(9, Height / 3f)))
+            g.Clear(Ui.BackgroundOf(this));
+            using (var path = Ui.Rounded(new RectangleF(1, 1, Width - 2, Height - 2), Pill ? (Height - 2) / 2f : Math.Min(14, Height / 2.7f)))
             using (var fill = new SolidBrush(Enabled ? (hover ? FlatAppearance.MouseOverBackColor : BackColor) : Ui.Pale))
             using (var pen = new Pen(FlatAppearance.BorderColor.IsEmpty ? Ui.Line : FlatAppearance.BorderColor))
             {
@@ -312,14 +316,14 @@ namespace QuotaDesk
         }
     }
 
-    internal sealed class Surface : Panel
+    internal class Surface : Panel
     {
         public bool Header;
-        internal int CornerRadius = 13;
+        internal int CornerRadius = 18;
         public Surface() { BackColor = Ui.Card; DoubleBuffered = true; Dock = DockStyle.Fill; Margin = Padding.Empty; }
         protected override void OnPaintBackground(PaintEventArgs e)
         {
-            e.Graphics.Clear(Ui.Page);
+            e.Graphics.Clear(Ui.BackgroundOf(this));
             if (ClientSize.Width < 5 || ClientSize.Height < 5) return;
             e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
             var rect = new RectangleF(0.8f, 0.8f, Width - 1.6f, Height - 3.0f);

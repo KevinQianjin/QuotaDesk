@@ -63,15 +63,26 @@ namespace QuotaDesk
         {
             if (args.Length == 2 && args[0] == "--measure-relay") return MeasureRelay(args[1]);
             if (args.Length == 1 && args[0] == "--verify-relay-fixture") return VerifyRelayFixture();
+            if(args.Contains("--input-format") && args.Contains("stream-json"))return ServeCardAgy(args);
             if (args.Length == 1 && args[0] == "app-server") return ServeCodexFixture();
             string temp = Path.Combine(Path.GetTempPath(), "quota-test-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(temp);
             try
             {
+                if(args.Length>=1 && args[0]=="--task-cards")
+                {
+                    CardsScenario(temp);if(args.Length==2){Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);TaskCardDesktop(temp,args[1]);}
+                    Console.WriteLine("PASS "+checks+" task card checks");return 0;
+                }
+                if(args.Length==2 && args[0]=="--workflow-preview")
+                {
+                    Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);
+                    WorkflowFailures(temp);WorkflowUi(temp,args[1]);Console.WriteLine("PASS "+checks+" workflow checks");return 0;
+                }
                 if(args.Length==2 && args[0]=="--handoff-preview")
                 {
                     Application.EnableVisualStyles(); Application.SetCompatibleTextRenderingDefault(false);
-                    SimpleHandoff(temp,args[1]);Console.WriteLine("PASS "+checks+" handoff checks");return 0;
+                    SimpleHandoff(temp,args[1]);WorkspaceDataUi(temp,args[1]);HandoffLedgerUi(temp,args[1]);Console.WriteLine("PASS "+checks+" handoff checks");return 0;
                 }
                 if(args.Length==2 && args[0]=="--official-history")
                 {
@@ -87,7 +98,7 @@ namespace QuotaDesk
                     Application.EnableVisualStyles();RelayDesktopChecks(temp);SimpleHandoff(temp,null);Console.WriteLine("PASS "+checks+" work protocol checks");return 0;
                 }
                 Core(temp); MoonshotBalances(); CodexEvents(temp); CodexAccountProtocol(temp); AntigravityEvents(temp); PresentationRules(); TheatreRules(temp); QuotaToolsRules(temp);
-                TypefaceRules(temp); RelayRules(temp); HandoffTextRules(temp);
+                TypefaceRules(temp); RelayRules(temp); HandoffTextRules(temp); HandoffFailureRules(temp);WorkspaceDataRules(temp);WorkflowFailures(temp);CardsScenario(temp);
                 if (args.Contains("--ui") || args.Contains("--preview"))
                 {
                     Application.EnableVisualStyles(); Application.SetCompatibleTextRenderingDefault(false);
@@ -102,7 +113,7 @@ namespace QuotaDesk
                             try
                             {
                                 if (args.Contains("--preview")) Preview(temp, args);
-                                else { Launching(); Desktop(temp); CodexDesktop(temp); CodexAccountDesktop(temp); AntigravityDesktop(temp); DisplayAndMoonshot(temp); PresentationDesktop(temp); TheatreDesktop(temp); QuotaToolsDesktop(temp); PlacementDesktop(temp); OverviewSizes(temp); TypefaceDesktop(temp); FittedSettings(); FloatingPortraits(temp); RelayDesktopChecks(temp); SimpleHandoff(temp,null); }
+                                else { Launching(); Desktop(temp); CodexDesktop(temp); CodexAccountDesktop(temp); AntigravityDesktop(temp); DisplayAndMoonshot(temp); PresentationDesktop(temp); TheatreDesktop(temp); QuotaToolsDesktop(temp); PlacementDesktop(temp); OverviewSizes(temp); TypefaceDesktop(temp); FittedSettings(); FloatingPortraits(temp); RelayDesktopChecks(temp); SimpleHandoff(temp,null); WorkspaceDataUi(temp,null); WorkflowUi(temp,null); TaskCardDesktop(temp,null); HandoffLedgerUi(temp,null); }
                             }
                             catch (Exception ex) { failure = ex; }
                             finally { loop.ExitThread(); }
@@ -260,17 +271,19 @@ namespace QuotaDesk
         private static void InDialog<T>(Action open, Action<T> interact) where T : Form
         {
             Exception error = null; bool handled = false;
+            var alreadyOpen = Application.OpenForms.Cast<Form>().ToArray();
             using (var tick = new System.Windows.Forms.Timer { Interval = 50 })
             {
                 tick.Tick += (s, e) =>
                 {
-                    var dialog = Application.OpenForms.OfType<T>().FirstOrDefault();
+                    var dialog = Application.OpenForms.OfType<T>().FirstOrDefault(f => !alreadyOpen.Contains(f));
                     if (dialog == null) return;
                     tick.Stop(); handled = true;
                     try { interact(dialog); }
                     catch (Exception ex) { error = ex; dialog.DialogResult = DialogResult.Cancel; }
                 };
                 tick.Start(); open();
+                if(!handled)Until(()=>handled,"prepare "+typeof(T).Name);
             }
             if (error != null) throw error;
             Check(handled, "editor opened " + typeof(T).Name);
@@ -457,6 +470,8 @@ namespace QuotaDesk
                 if (graphic != null && (Math.Min(c.Width,c.Height) < 5 || (graphic.Actor == null && c.Width != c.Height))) return "ring too small";
                 if (graphic != null && graphic.Actor != null && !graphic.ClientRectangle.Contains(Rectangle.Ceiling(graphic.ActorBounds))) return "portrait clipped";
             }
+            foreach (var row in visible.OfType<QuotaDial>().GroupBy(d => new { Y = d.PointToScreen(Point.Empty).Y, d.Height }))
+                if (row.Select(d => d.ValueTop).Distinct().Count() > 1) return "values in one row have different baselines";
             foreach (var dial in visible.OfType<QuotaDial>())
             {
                 var ring = dial.Controls.OfType<QuotaRing>().Single();

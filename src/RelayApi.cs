@@ -5,6 +5,7 @@ using System.Linq;
 using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -13,7 +14,7 @@ namespace QuotaDesk
     internal sealed class RelayAnswer
     {
         internal object Payload;
-        internal string Content;
+        internal string Content,FinishReason;
         internal RelayReceipt Receipt;
     }
 
@@ -32,6 +33,21 @@ namespace QuotaDesk
             var key=credential(service);
             return key==null || string.IsNullOrEmpty(key.Key)?(bool?)null:key.International;
         }
+        private const int SummaryPrefixLimit=8192;
+        private static readonly char[] SummaryEnds={',','}'};
+        private static readonly Regex FirstSummary=new Regex(
+            @"^\s*(?:\x60\x60\x60(?:json)?\s+)?\{\s*""summary""\s*:\s*(?<value>""(?:[^""\\]|\\.)*"")\s*[,}]",
+            RegexOptions.CultureInvariant);
+        // Only a complete, public JSON summary can become an event. Document content is never streamed to the board.
+        internal static string ReadSummary(string prefix)
+        {
+            var match=FirstSummary.Match(prefix);
+            if(!match.Success)return null;
+            try{return RelayJson.Decode<string>(match.Groups["value"].Value);}
+            catch(ArgumentException){return null;}
+            catch(InvalidOperationException){return null;}
+            catch(FormatException){return null;}
+        }
         internal static bool Usage(object body,RelayReceipt r,RelayRate rate)
         {
             object u=RelayJson.Get(body,"usage");
@@ -46,7 +62,7 @@ namespace QuotaDesk
             return true;
         }
         internal async Task<RelayAnswer> Send(RelayProject p,RelayRate rate,string source,string step,object[] messages,int max,
-            Func<string,Task> stream,CancellationToken cancel,string scriptHash=null)
+            Func<string,Task> stream,CancellationToken cancel,string scriptHash=null,RelayFlow flow=null)
         {
             if (rate==null || (rate.Service!=Services.Kimi && rate.Service!=Services.DeepSeek)) throw new RelayRefused("請選擇已設定的官方模型。",400);
             var key=credential(rate.Service);
@@ -62,9 +78,11 @@ namespace QuotaDesk
                 if (content==null || !new[]{"system","user","assistant"}.Contains(role)) throw new RelayRefused("只接受文字訊息。",400);
                 clean.Add(new { role, content });
             }
-            var body=new Dictionary<string,object> { {"model",rate.Model},{"messages",clean},{"stream",stream!=null} };
+            bool liveOutput=flow!=null && !kimi;
+            bool streaming=liveOutput || stream!=null;
+            var body=new Dictionary<string,object> { {"model",rate.Model},{"messages",clean},{"stream",streaming} };
             body.Add(kimi?"max_completion_tokens":"max_tokens",max);
-            if (stream!=null) body.Add("stream_options",new { include_usage=true });
+            if (streaming) body.Add("stream_options",new { include_usage=true });
             string json=RelayJson.Encode(body);
             int size=Encoding.UTF8.GetByteCount(json);
             if (size>768*1024) throw new RelayRefused("內容過大，請縮小工作範圍。",413);
@@ -81,7 +99,9 @@ namespace QuotaDesk
                 string status="待核對", error="回覆未確認";
                 try
                 {
-                    using (var response=await http.SendAsync(request,HttpCompletionOption.ResponseHeadersRead,timeout.Token).ConfigureAwait(false))
+                    var sending=http.SendAsync(request,HttpCompletionOption.ResponseHeadersRead,timeout.Token);
+                    if(flow!=null)store.Flows.Dispatch(flow,r,RelayJson.Str(messages.Last(),"content"),RelayJson.Str(messages.First(),"content"));
+                    using (var response=await sending.ConfigureAwait(false))
                     using (timeout.Token.Register(response.Dispose))
                     {
                         int code=(int)response.StatusCode;
@@ -91,8 +111,10 @@ namespace QuotaDesk
                             if (code>=400 && code<500 && code!=408) status="失敗";
                             throw new RelayRefused(rate.Service+" "+error,code);
                         }
-                        object result; string content;
-                        if (stream==null)
+                        if(flow!=null)store.Flows.Step(flow,FlowStage.Model,FlowState.Running,"平台已回應，正在接收修訂內容。");
+                        object result;string content,finish=null;
+                        var type=response.Content.Headers.ContentType;
+                        if (!streaming || (liveOutput && type!=null && type.MediaType=="application/json"))
                         {
                             using (var data=await response.Content.ReadAsStreamAsync().ConfigureAwait(false))
                                 result=RelayJson.Decode<object>(Encoding.UTF8.GetString(LocalFiles.Read(data)));
@@ -100,11 +122,13 @@ namespace QuotaDesk
                             if (!Usage(result,r,rate)) throw new RelayRefused("平台未回傳完整用量，費用待核對。",502);
                             status="完成"; error=null;
                             var choice=RelayJson.List(result,"choices").FirstOrDefault();
-                            content=RelayJson.Str(RelayJson.Get(choice,"message"),"content");
+                            content=RelayJson.Str(RelayJson.Get(choice,"message"),"content");finish=RelayJson.Str(choice,"finish_reason");
+                            store.Flows.Count(flow,content.Length);
                         }
                         else
                         {
-                            content=""; result=null; bool done=false, metered=false; long read=0;
+                            var output=liveOutput?new StringBuilder():null;
+                            result=null; bool done=false, metered=false, summaryChecked=false; long read=0;
                             using (var input=await response.Content.ReadAsStreamAsync().ConfigureAwait(false))
                             using (var reader=new StreamReader(input,Encoding.UTF8))
                             {
@@ -118,16 +142,30 @@ namespace QuotaDesk
                                     if (value=="[DONE]") { done=true; break; }
                                     var chunk=RelayJson.Decode<object>(value);
                                     if (RelayJson.Get(chunk,"error")!=null) throw new IOException("平台中斷回覆。");
-                                    r.RemoteId=RelayJson.Str(chunk,"id");
+                                    string remoteId=RelayJson.Str(chunk,"id");if(remoteId.Length>0)r.RemoteId=remoteId;
                                     metered |= Usage(chunk,r,rate);
-                                    await stream(line+"\n\n").ConfigureAwait(false);
+                                    if(liveOutput)
+                                    {
+                                        var choice=RelayJson.List(chunk,"choices").FirstOrDefault();
+                                        string delta=RelayJson.Str(RelayJson.Get(choice,"delta"),"content");
+                                        output.Append(delta);store.Flows.Count(flow,output.Length);
+                                        if(!summaryChecked && delta.IndexOfAny(SummaryEnds)>=0)
+                                        {
+                                            string summary=ReadSummary(output.ToString(0,Math.Min(output.Length,SummaryPrefixLimit)));
+                                            if(summary!=null){store.Flows.ReplySummary(flow,summary);summaryChecked=true;}
+                                        }
+                                        if(output.Length>=SummaryPrefixLimit)summaryChecked=true;
+                                        string why=RelayJson.Str(choice,"finish_reason");if(why.Length>0)finish=why;
+                                    }
+                                    if(stream!=null)await stream(line+"\n\n").ConfigureAwait(false);
                                 }
                             }
-                            if (!done || !metered) throw new IOException("串流中斷或用量尚未確認。");
+                            if (!done || !metered || (liveOutput && string.IsNullOrEmpty(finish))) throw new IOException("串流中斷或用量尚未確認。");
                             status="完成"; error=null;
-                            await stream("data: [DONE]\n\n").ConfigureAwait(false);
+                            content=output==null?"":output.ToString();
+                            if(stream!=null)await stream("data: [DONE]\n\n").ConfigureAwait(false);
                         }
-                        return new RelayAnswer { Content=content, Payload=result, Receipt=r };
+                        return new RelayAnswer { Content=content, FinishReason=finish, Payload=result, Receipt=r };
                     }
                 }
                 finally { store.Finish(r,status,error); }

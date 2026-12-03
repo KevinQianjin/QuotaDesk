@@ -11,6 +11,7 @@ namespace QuotaDesk
         private readonly Timer relayTimer=new Timer { Interval=6500 };
         private RelayWorkbench workbench;
         private bool relayBalloon;
+        internal Action PendingLocalReset;
 
         private DateTime? ConfirmedEmpty(string service)
         {
@@ -18,15 +19,24 @@ namespace QuotaDesk
             if(service==Services.Codex && (journal!=null || data.CodexAccountReport)) sample=data.CodexSample;
             else if(service==Services.Antigravity && agConnection!=null) sample=agSample;
             else return null;
-            return sample!=null && sample.Rows!=null && sample.Rows.Any(r=>r.Unit=="%" && r.Amount==0 && !(r.ResetUtc<=DateTime.UtcNow))
-                ? (DateTime?)sample.RecordedUtc:null;
+            if(sample==null || sample.Rows==null)return null;
+            var windows=sample.Rows.Where(r=>r.Unit=="%").ToList();
+            bool empty=windows.Count>0 && (service==Services.Antigravity?
+                windows.All(r=>r.Amount==0 && !(r.ResetUtc<=DateTime.UtcNow)):
+                windows.Any(r=>r.Amount==0 && !(r.ResetUtc<=DateTime.UtcNow)));
+            return empty?(DateTime?)sample.RecordedUtc:null;
         }
         private void LoadRelay()
         {
             if(relay!=null || !writable)return;
             relay=new RelayController(store.Sidecar("workspace"),s=>s==Services.Kimi?kimi.Vault.Read():deep.Vault.Read(),
                 ()=>CodexAccountUsage.FindCli(data.CodexCliPath),
-                ()=>string.IsNullOrEmpty(data.CodexFolder)?null:Path.GetDirectoryName(data.CodexFolder),ConfirmedEmpty);
+                ()=>string.IsNullOrEmpty(data.CodexFolder)?null:Path.GetDirectoryName(data.CodexFolder),ConfirmedEmpty,null,store,antigravity);
+            relay.DataFiles.ForgetConnections=()=>{deep.Vault.Remove();kimi.Vault.Remove();};
+            relay.CloseForReset=erase=>{
+                relay.PrepareReset();PendingLocalReset=erase;closing=true;relayTimer.Stop();lifetime.Cancel();
+                BeginInvoke((Action)Close);
+            };
             relay.Store.Balance(Services.Kimi,data.Kimi); relay.Store.Balance(Services.DeepSeek,data.DeepSeek);
             relay.Notice+=message=>{
                 if(closing || IsDisposed || !IsHandleCreated)return;

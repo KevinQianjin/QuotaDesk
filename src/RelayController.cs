@@ -8,11 +8,14 @@ using System.Threading.Tasks;
 
 namespace QuotaDesk
 {
-    internal sealed class RelayController : IDisposable
+    internal sealed partial class RelayController : IDisposable
     {
         internal readonly RelayStore Store;
         internal readonly RelayApi Api;
         internal readonly RelayRunner Runner;
+        internal readonly QuotaDataFiles DataFiles;
+        internal Action<Action> CloseForReset;
+        private volatile bool maintaining;
         private readonly Func<string> cli, profile;
         private readonly Func<string,DateTime?> depleted;
         private readonly CancellationTokenSource life=new CancellationTokenSource();
@@ -27,17 +30,17 @@ namespace QuotaDesk
         internal event Action<string> Notice;
         internal string GatewayProblem;
         internal string Address { get { return gateway==null?"未啟用":"http://127.0.0.1:"+gateway.Port+"/v1"; } }
-        internal RelayController(string home,Func<string,Connection> keys,Func<string> cli,Func<string> profile,Func<string,DateTime?> depleted,System.Net.Http.HttpMessageHandler transport=null)
+        internal RelayController(string home,Func<string,Connection> keys,Func<string> cli,Func<string> profile,Func<string,DateTime?> depleted,System.Net.Http.HttpMessageHandler transport=null,RecordStore records=null,AntigravitySetup integration=null,Func<string> agyPath=null)
         {
-            Store=new RelayStore(home); Api=new RelayApi(Store,keys,transport); Runner=new RelayRunner(Store,Api);
-            this.cli=cli;this.profile=profile;this.depleted=depleted;
+            Store=new RelayStore(home);Cards=Store.Cards;DataFiles=new QuotaDataFiles(this,records,integration); Api=new RelayApi(Store,keys,transport); Runner=new RelayRunner(Store,Api);
+            this.cli=cli;this.profile=profile;this.depleted=depleted;antigravityCli=agyPath??TaskAntigravity.Find;
             foreach(var project in Store.Projects().Where(p=>!p.Closed)) Runner.Restore(project);
             Configure();
         }
         internal void Configure()
         {
             if(life.IsCancellationRequested) return;
-            var projects=Store.Projects().Where(p=>!p.Closed).ToList();
+            var projects=Store.Projects().Where(p=>!p.Closed && !p.HiddenFromList).ToList();
             bool need=projects.Any(p=>p.AllowGateway && p.Paid);
             if(gateway!=null && (!need || gateway.Port!=Store.Index.Port)) { gateway.Dispose();gateway=null; }
             GatewayProblem=null;
@@ -64,23 +67,91 @@ namespace QuotaDesk
                 }
             }
         }
-        internal bool BeginReview(string id) { lock(busy) return !busy.ContainsKey(id) && reviews.Add(id); }
+        internal bool BeginReview(string id) { lock(busy) return !maintaining && !Store.ResetPending && !busy.ContainsKey(id) && reviews.Add(id); }
         internal void EndReview(string id) { lock(busy) reviews.Remove(id); }
-        internal void AcceptReview(RelayProject chosen)
+        internal void AcceptReview(RelayProject chosen,bool enablePaid=true)
         {
             lock(Store.Gate)
             {
                 var current=Store.Get(chosen.Id);
-                if(current==null || current.Closed || current.Job!=chosen.Job || current.Thread!=chosen.Thread || current.Draft!=null ||
+                if(current==null || current.Closed || current.HiddenFromList || current.Job!=chosen.Job || current.Thread!=chosen.Thread || current.Draft!=null ||
                     !RelayCodex.SameDir(current.Root,chosen.Root))throw new RelayRefused("工作已變更，請重新開啟交接。");
+                if(current.PausedAt!=chosen.PausedAt)throw new RelayRefused("這項工作已暫停付費。請重新開啟交接確認畫面。");
                 if(current.Currency!=chosen.Currency && Store.Entries(current.Job).Count>0)throw new RelayRefused("此工作已經有帳目，請沿用原幣別。");
                 var next=current.Copy();
-                if(!next.Paid){next.Auto=false;next.AllowGateway=false;next.Apply=false;}
-                next.Paid=true;next.ReviewThreadFiles=chosen.ReviewThreadFiles;next.Files=chosen.Files;
+                if(enablePaid && !next.Paid){next.Auto=false;next.AllowGateway=false;next.Apply=false;next.Paid=true;}
+                next.SourceStopped=chosen.SourceStopped;next.ThreadMarker=chosen.ThreadMarker;next.SourceStatus=chosen.SourceStatus;
+                next.ReviewThreadFiles=chosen.ReviewThreadFiles;next.Files=chosen.Files;
                 next.SkippedFiles=chosen.SkippedFiles;next.Goal=chosen.Goal;next.ShareContext=chosen.ShareContext;
                 next.Context=chosen.Context;next.Rates=chosen.Rates;next.Budget=chosen.Budget;next.Currency=chosen.Currency;
                 Store.Put(next);
             }
+        }
+        internal void Pause(string id)
+        {
+            lock(Store.Gate)
+            {
+                var p=Store.Get(id);
+                if(p==null || p.Closed)return;
+                p.Auto=p.AllowGateway=p.Paid=false;
+                p.PausedAt=Math.Max(DateTime.UtcNow.Ticks,p.PausedAt+1);p.Updated=p.PausedAt;
+                Store.Persist();
+            }
+            Cancel(id);Configure();
+        }
+        internal RelayProject AddFolder(string directory,string source=null)
+        {
+            string root=RelayFiles.Root(directory);
+            if(source!=null && source!=Services.Antigravity)throw new ArgumentException("無法從此工具開啟資料夾。","source");
+            lock(Store.Gate)
+            {
+                var p=Store.Projects().Where(v=>!v.Closed && string.IsNullOrEmpty(v.Thread) && RelayCodex.SameDir(v.Root,root) &&
+                    (source==null || v.OriginalProvider==source)).OrderBy(v=>v.HiddenFromList).ThenByDescending(v=>v.LastOpened).FirstOrDefault();
+                if(p==null)p=new RelayProject{Root=root,Name=new DirectoryInfo(root).Name,OriginalProvider=source??"手動"};
+                p.HiddenFromList=false;p.LastOpened=DateTime.UtcNow.Ticks;Store.Put(p);return p;
+            }
+        }
+        internal void SetListed(string id,bool listed)
+        {
+            lock(Store.Gate)
+            {
+                var current=Store.Get(id);
+                if(current==null || current.Closed)throw new IOException("專案已封存。");
+                var p=current.Copy();p.HiddenFromList=!listed;
+                if(!listed){p.Paid=p.Watch=p.Auto=p.AllowGateway=false;p.PausedAt=Math.Max(DateTime.UtcNow.Ticks,p.PausedAt+1);}
+                p.Updated=DateTime.UtcNow.Ticks;Store.Put(p);
+            }
+            if(!listed)Cancel(id);Configure();
+        }
+        internal void SelectListed(string id)
+        {
+            lock(Store.Gate)
+            {
+                var current=Store.Get(id);
+                if(current==null || current.HiddenFromList || current.Closed)throw new IOException("請從清單選擇可開啟的專案。");
+                var p=current.Copy();p.LastOpened=DateTime.UtcNow.Ticks;Store.Put(p);
+            }
+        }
+        internal void PrepareReset()
+        {
+            Maintain(()=>Store.ResetPending=true);
+        }
+        internal void Maintain(Action work)
+        {
+            lock(busy)
+            {
+                if(maintaining || busy.Count!=0 || reviews.Count!=0)throw new RelayRefused("工作正在更新或預覽，請在完成後清理。");
+                maintaining=true;
+            }
+            try
+            {
+                lock(Store.Gate)
+                {
+                    if(Store.HasLiveRequest)throw new RelayRefused("付費請求仍在執行，完成後才能清理。");
+                    work();
+                }
+            }
+            finally{lock(busy)maintaining=false;}
         }
         internal bool Busy(string id) { lock(busy) return busy.ContainsKey(id); }
         internal void Cancel(string id) { lock(busy) { CancellationTokenSource c;if(busy.TryGetValue(id,out c)) c.Cancel(); } }
@@ -88,7 +159,7 @@ namespace QuotaDesk
         {
             lock(busy)
             {
-                if(busy.ContainsKey(id) || reviews.Contains(id)) throw new RelayRefused("工作正在處理，請稍候。");
+                if(maintaining || Store.ResetPending || busy.ContainsKey(id) || reviews.Contains(id)) throw new RelayRefused("工作正在處理，請稍候。");
                 return busy[id]=CancellationTokenSource.CreateLinkedTokenSource(life.Token);
             }
         }
@@ -138,10 +209,11 @@ namespace QuotaDesk
         }
         internal async Task Start(string id,string reviewedPacket,bool userStopped)
         {
-            var c=Enter(id);
+            var c=Enter(id);RelayFlow flow=null;
             try
             {
                 var p=Store.Get(id).Copy();
+                if(p.Draft==null)flow=Store.Flows.Begin(p);
                 if(!string.IsNullOrWhiteSpace(p.Thread) && p.OriginalProvider==Services.Codex)
                 {
                     var t=await Task.Run(()=>Read(p.Thread),c.Token); TakeThread(p,t);
@@ -152,21 +224,24 @@ namespace QuotaDesk
                 if(reviewedPacket!=null && reviewedPacket!=packet) throw new RelayRefused("交接內容已變更，請重新預覽。");
                 string checkpoint=!string.IsNullOrEmpty(p.Thread)?p.Thread+"/"+p.ThreadMarker:
                     !string.IsNullOrEmpty(p.SourceCheckpoint)?"agy/"+p.SourceCheckpoint:"manual/"+Guid.NewGuid().ToString("N");
-                await Runner.Run(p,packet,checkpoint,c.Token);
+                await Runner.Run(p,packet,checkpoint,c.Token,reviewedPacket!=null,flow);
                 Signal(p.Progress);
+                CompleteLegacyCard(p,flow);
             }
+            catch(Exception ex){Store.Flows.Stop(flow,ex,c.IsCancellationRequested);throw;}
             finally { Leave(id,c); }
+            RunQueued(id,flow==null?null:flow.Id);
         }
         private void Signal(string value) { var signal=Notice;if(signal!=null && !life.IsCancellationRequested) signal(value); }
         internal void Tick()
         {
-            if(life.IsCancellationRequested) return;
+            if(life.IsCancellationRequested || maintaining || Store.ResetPending)return;
             var now=DateTime.UtcNow;
             foreach (string message in Store.TakeNotices()) Signal(message);
             if(now.Ticks-Interlocked.Read(ref lastClean)>TimeSpan.FromHours(6).Ticks)
             { Interlocked.Exchange(ref lastClean,now.Ticks); try { Store.Clean(); } catch(IOException) { } }
             long gen=Interlocked.Read(ref generation);
-            foreach(var p in Store.Projects().Where(v=>v.Watch && !v.Closed))
+            foreach(var p in Store.Projects().Where(v=>v.Watch && !v.Closed && !v.HiddenFromList))
             {
                 lock(busy) if(busy.ContainsKey(p.Id) || reviews.Contains(p.Id))continue;
                 DateTime? currentQuota=depleted(p.OriginalProvider);
@@ -183,11 +258,14 @@ namespace QuotaDesk
         }
         private async void Observe(RelayProject p)
         {
+            CardPreview automatic=null;string checkpoint=null;
             CancellationTokenSource c;
             try { c=Enter(p.Id); } catch(RelayRefused) { return; }
             try
             {
                 await Task.Run(async ()=>{
+                    var ownsCard=Store.Cards.Read(p);
+                    if(ownsCard.Managed && (ownsCard.Owner!=p.OriginalProvider || ownsCard.AutoScope!=TaskCardRecords.Scope(p) || !ownsCard.AutoTo.ContainsKey(ownsCard.Owner)))return;
                     string before=RelayJson.Encode(p);
                     var previous=p.FileVersions;
                     Snapshot(p,Store);
@@ -216,7 +294,9 @@ namespace QuotaDesk
                     if(p.OriginalProvider==Services.Antigravity) trigger=reported && p.SourceStopped && !string.IsNullOrEmpty(p.SourceCheckpoint);
                     string key=thread!=null?p.Thread+"/"+thread.Marker:"agy/"+p.SourceCheckpoint;
                     if(before!=RelayJson.Encode(p)) { p.Updated=DateTime.UtcNow.Ticks;Store.Progress(p); }
-                    if(!trigger || !p.Paid || !p.Auto || p.Draft!=null || p.LastRunKey==key) return;
+                    if(!trigger || p.Draft!=null)return;
+                    if(ownsCard.Managed){automatic=ObserveCard(p,key);checkpoint=key;return;}
+                    if(!p.Paid || !p.Auto || p.LastRunKey==key)return;
                     if(p.ReviewThreadFiles && thread!=null)
                     {
                         const string waiting="已達交接條件，請在「目前工作」按「繼續交接」確認對話檔案。";
@@ -238,6 +318,8 @@ namespace QuotaDesk
                 }
             }
             finally { Leave(p.Id,c); }
+            if(automatic!=null)try{await SendCard(automatic,null,checkpoint).ConfigureAwait(false);Signal("已完成授權的任務交接。");}
+                catch(Exception ex){Signal("自動交接已停止 · "+RelayFiles.Scrub(ex.Message));}
         }
         internal string Key(RelayProject p,string label)
         {

@@ -12,8 +12,8 @@ using System.Windows.Forms;
 [assembly: AssemblyTitle("額度總覽")]
 [assembly: AssemblyProduct("QuotaDesk")]
 [assembly: AssemblyDescription("個人桌面額度面板")]
-[assembly: AssemblyVersion("2.15.0.0")]
-[assembly: AssemblyFileVersion("2.15.0.0")]
+[assembly: AssemblyVersion("2.20.0.0")]
+[assembly: AssemblyFileVersion("2.20.0.0")]
 [assembly: TargetFramework(".NETFramework,Version=v4.7.2", FrameworkDisplayName = ".NET Framework 4.7.2")]
 
 namespace QuotaDesk
@@ -64,6 +64,7 @@ namespace QuotaDesk
         {
             string file = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                 "QuotaDesk", "records.json");
+            Action reset=null;
             using (var form = new Dashboard(new RecordStore(file), new CredentialVault(), new BalanceApi(), icon))
             {
                 RegisteredWaitHandle current = null, legacy = null;
@@ -71,9 +72,15 @@ namespace QuotaDesk
                 try { Application.Run(form); }
                 finally
                 {
+                    reset=form.PendingLocalReset;
                     if (current != null) current.Unregister(null);
                     if (legacy != null) legacy.Unregister(null);
                 }
+            }
+            if(reset!=null)
+            {
+                try {reset();MessageBox.Show("已清理確認的資料，下次開啟會使用預設設定。","QuotaDesk 已重設");}
+                catch(Exception ex){MessageBox.Show("重設未完成。"+ex.Message,"QuotaDesk");}
             }
         }
     }

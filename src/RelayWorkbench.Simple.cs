@@ -15,10 +15,15 @@ namespace QuotaDesk
         private readonly CancellationTokenSource closed=new CancellationTokenSource();
         private Control advanced,home;
         private readonly Label homeTitle=Ui.Label("",Ui.Heading,Ui.Ink),homeInfo=Ui.Label("",Ui.Body,Ui.Muted);
-        private readonly ComboBox homeJobs=Choice();
-        private Button resume,choose,settingsButton;
-        private TableLayoutPanel choices;
-        private bool reading,updatingHome;
+        private Button resume,choose,settingsButton,homePause,homeFailure,homeFlow;
+        private RelayFlowBoard board;
+        private TaskCardView taskCard;private Button openCard;
+        private RelayReceipt recentFailure;
+        private long lastHomeUpdate;
+        private TableLayoutPanel sources,choices;
+        private Button otherSource;
+        private readonly ContextMenuStrip sourcesMenu=new ContextMenuStrip();
+        private bool reading;
 
         private void LayoutHome(Control editor)
         {
@@ -26,23 +31,71 @@ namespace QuotaDesk
             var grid=Grid(1,46,-1,50);grid.Name="SimpleWorkbench";grid.Padding=new Padding(18);
             var middle=Grid(1,-1,48,58,46,-1);middle.Padding=new Padding(10);middle.BackColor=Ui.Card;
             middle.Controls.Add(homeTitle,0,1);middle.Controls.Add(homeInfo,0,2);
-            resume=Button("繼續交接",()=>ReviewCurrent(false),true);resume.Name="ResumeHandoff";
+            resume=Button("繼續交接",()=>ReviewCurrent(false));resume.Name="ResumeHandoff";
             choose=Button("選 Codex 對話",()=>Link(true),true);choose.Name="BrowseCodex";
-            choices=Line(choose,resume);middle.Controls.Add(choices,0,3);
-            homeJobs.AccessibleName="已儲存的工作";
-            homeJobs.SelectedIndexChanged+=(s,e)=>{
-                var p=homeJobs.SelectedItem as RelayProject;
-                if(!updatingHome && !reading && p!=null && p.Id!=id)Reload(p.Id);
-            };
-            grid.Controls.Add(homeJobs,0,0);grid.Controls.Add(middle,0,1);
-            var actions=Ui.Table(3,1);Ui.Col(actions,-1);Ui.Col(actions,130);Ui.Col(actions,85);Ui.Row(actions,-1);
+            var ant=Button("選 Antigravity 專案",PickAntigravity,true);ant.Name="BrowseAntigravity";
+            homeFlow=Button("查看交接流程",ShowFlow);homeFlow.Name="OpenFlow";
+            openCard=Button("任務對話",()=>ShowTaskCard(null),true);openCard.Name="OpenTaskCard";
+            sources=Line(choose,ant);choices=Line(openCard,resume,homeFlow);
+            var center=new Panel{Dock=DockStyle.Fill,Margin=Padding.Empty};center.Controls.Add(sources);center.Controls.Add(choices);middle.Controls.Add(center,0,3);
+            sourcesMenu.Items.Add("選 Codex 對話",null,(s,e)=>Link(true));
+            sourcesMenu.Items.Add("選 Antigravity 專案",null,(s,e)=>Safe(PickAntigravity));Ui.StyleMenu(sourcesMenu);
+            otherSource=Button("切換來源 ▾",()=>sourcesMenu.Show(otherSource,new Point(0,otherSource.Height)));
+            var shortcuts=Line(Button("工作專案",Projects),otherSource,Button("查看程式檔案",()=>DataFiles(false)),Button("清理程式檔案",()=>DataFiles(true)));
+            grid.Controls.Add(shortcuts,0,0);grid.Controls.Add(middle,0,1);
+            var actions=Ui.Table(5,1);Ui.Col(actions,-28);Ui.Col(actions,-23);Ui.Col(actions,-10);Ui.Col(actions,-24);Ui.Col(actions,-15);Ui.Row(actions,-1);
             settingsButton=Button("進階設定",()=>ShowAdvanced(true));settingsButton.Name="AdvancedWorkbench";
-            actions.Controls.Add(settingsButton,1,0);actions.Controls.Add(Button("關閉",Close),2,0);
+            homePause=Button("暫停付費",Pause);homePause.Name="HomePausePaid";
+            homeFailure=Button("查看失敗原因",()=>Details(recentFailure));homeFailure.Name="HomeFailure";
+            closeHome=Button("關閉",Close);
+            actions.Controls.Add(homeFailure,0,0);actions.Controls.Add(homePause,1,0);
+            actions.Controls.Add(settingsButton,3,0);actions.Controls.Add(closeHome,4,0);
             grid.Controls.Add(actions,0,2);Controls.Add(grid);home=grid;ShowAdvanced(false);
+        }
+        private void ShowTaskCard(string quote)
+        {
+            var p=Current;if(p==null || p.Closed)return;
+            if(taskCard==null)
+            {
+                taskCard=new TaskCardView(hub,()=>{ShowAdvanced(false);Reload(id);},ShowFlow,()=>Safe(Draft),connect);
+                Controls.Add(taskCard);
+            }
+            FitTask();if(board!=null)board.Visible=false;
+            advanced.Visible=home.Visible=false;CancelButton=taskCard.Back;taskCard.Back.DialogResult=DialogResult.None;
+            taskCard.Open(p.Id,quote);
+        }
+        private void FitTask()
+        {
+            if(!IsHandleCreated)return;
+            var area=Screen.FromControl(this).WorkingArea;
+            float dpi;using(var g=CreateGraphics())dpi=g.DpiX/96f;
+            Size=new Size(Math.Min(area.Width,Math.Max(Width,(int)(900*dpi))),Math.Min(area.Height,Math.Max(Height,(int)(676*dpi))));
+            Location=FloatingForm.FitToScreen(Location,Size,area);
+        }
+        private void ShowFlow()
+        {
+            var p=Current;if(p==null)return;
+            if(board==null)
+            {
+                board=new RelayFlowBoard(hub,()=>{ShowAdvanced(false);Reload(id);},()=>Safe(Draft),()=>Safe(Pause),ShowTaskCard);
+                Controls.Add(board);
+            }
+            if(IsHandleCreated)
+            {
+                var area=Screen.FromControl(this).WorkingArea;
+                Size=new Size(Math.Min(area.Width,Math.Max(Width,875)),Math.Min(area.Height,Math.Max(Height,575)));
+                Location=FloatingForm.FitToScreen(Location,Size,area);
+            }
+            if(taskCard!=null)taskCard.Visible=false;
+            advanced.Visible=home.Visible=false;CancelButton=board.Back;board.Back.DialogResult=DialogResult.None;
+            board.Open(p.Id);
         }
         private void ShowAdvanced(bool value)
         {
-            advanced.Visible=value;home.Visible=!value;
+            if(board!=null)board.Visible=false;
+            if(taskCard!=null)taskCard.Visible=false;
+            advanced.Visible=value;home.Visible=!value;CancelButton=value?backToHome:closeHome;
+            if(value)backToHome.DialogResult=DialogResult.None;
             if(value)
             {
                 advanced.BringToFront();
@@ -58,31 +111,30 @@ namespace QuotaDesk
         private void ShowHomeJob()
         {
             if(home==null)return;
-            updatingHome=true;
-            try
-            {
-                homeJobs.Items.Clear();
-                foreach(var p in jobs.Items.Cast<RelayProject>().Where(p=>!p.Closed))homeJobs.Items.Add(p);
-                homeJobs.SelectedIndex=homeJobs.Items.Cast<RelayProject>().ToList().FindIndex(p=>p.Id==id);
-                bool multiple=homeJobs.Items.Count>1;
-                homeJobs.Visible=multiple;
-                ((TableLayoutPanel)home).RowStyles[0].Height=multiple?Math.Max(38,homeJobs.PreferredHeight+8):0;
-                var current=Current;
-                bool hasCurrent=current!=null && !current.Closed;
-                resume.Visible=hasCurrent;
-                resume.Text=hasCurrent && current.Draft!=null?"查看修訂草稿":"繼續交接";
-                choices.SetColumnSpan(choose,hasCurrent?1:2);
-                ((SoftButton)choose).SetColors(hasCurrent?ButtonTone.Secondary:ButtonTone.Primary);
-                homeTitle.Text=hasCurrent?current.Name:"從哪段對話繼續？";
-                homeInfo.Text=hasCurrent?(string.IsNullOrEmpty(current.Goal)?current.Progress:current.Goal):"選一段對話，自動整理裡面用過的檔案。";
-            }
-            finally{updatingHome=false;}
+            var current=Current;
+            bool hasCurrent=current!=null && !current.Closed && !current.HiddenFromList;
+            lastHomeUpdate=hasCurrent?current.Updated:0;
+            var rows=hasCurrent?hub.Store.Entries(current.Job):new List<RelayReceipt>();
+            var last=RelayStore.LastHandoff(rows);
+            recentFailure=last!=null && last.Failed?last:null;
+            homeFailure.Visible=recentFailure!=null;
+            homePause.Visible=hasCurrent && current.Paid;openCard.Enabled=hasCurrent;
+            resume.Visible=homeFlow.Visible=hasCurrent;
+            resume.Text=hasCurrent && current.Draft!=null?"查看修訂草稿":"繼續交接";
+            choices.Visible=otherSource.Visible=hasCurrent;sources.Visible=!hasCurrent;
+            if(hasCurrent)choices.BringToFront();else sources.BringToFront();
+            homeTitle.Text=hasCurrent?current.Name:"從哪裡接續工作？";
+            homeInfo.Text=hasCurrent?(string.IsNullOrEmpty(current.Goal)?current.Progress:current.Goal):"選一段 Codex 對話，或開啟 Antigravity 的工作資料夾。";
+            if(recentFailure!=null)homeInfo.Text=recentFailure.Service+" 上次交接失敗。"+Environment.NewLine+
+                "本工作估算 "+rows.Where(r=>r.Currency==current.Currency).Sum(r=>r.Cost).ToString("0.00")+" / 預算 "+current.Budget.ToString("0.00")+" "+current.Currency;
+            if(hasCurrent && !current.Paid && current.PausedAt!=0)homeInfo.Text="已暫停付費。"+homeInfo.Text;
         }
         private void Status(string message){state.Text=message;homeInfo.Text=message;}
         private void WorkProblem(Exception ex)
         {
             if(IsDisposed || closed.IsCancellationRequested)return;
-            string msg=ex is OperationCanceledException?"讀取已結束，可重新選擇對話。":ex.Message;
+            ShowHomeJob();
+            string msg=ex is OperationCanceledException?(Current!=null && Current.PausedAt!=0 && !Current.Paid?"已暫停後續付費呼叫。":"本次操作已取消。"):ex.Message;
             Status(msg);
         }
         private RelayProject ForThread(RelayThread t)
@@ -93,6 +145,7 @@ namespace QuotaDesk
             if(target!=null)
             {
                 if(hub.Busy(target.Id))throw new IOException("正在更新工作紀錄，請稍後再開。");
+                if(target.HiddenFromList){hub.SetListed(target.Id,true);target=hub.Store.Get(target.Id).Copy();}
                 return target;
             }
             return new RelayProject {Root=root,Name=string.IsNullOrWhiteSpace(t.Title)?new DirectoryInfo(root).Name:t.Title,ShareContext=true};
@@ -114,10 +167,35 @@ namespace QuotaDesk
                 if(IsDisposed || id!=originalId)return;
                 var project=ForThread(t);
                 if(advanced.Visible && project.Id==id){Save(true);project=Editable();}
-                hub.Link(project,t);Reload(project.Id);ShowAdvanced(false);
+                project.LastOpened=DateTime.UtcNow.Ticks;hub.Link(project,t);Reload(project.Id);ShowAdvanced(false);
                 await Review(project.Id,t,false);
             }
             catch(Exception ex){WorkProblem(ex);}
+            finally{reading=false;}
+        }
+        private async void PickAntigravity()
+        {
+            if(reading)return;
+            try
+            {
+                using(var folder=new FolderBrowserDialog{Description="選擇你在 Antigravity 使用的專案資料夾",ShowNewFolderButton=false})
+                {
+                    if(folder.ShowDialog(this)!=DialogResult.OK)return;
+                    await OpenAntigravityProject(folder.SelectedPath);
+                }
+            }
+            catch(Exception ex){WorkProblem(ex);}
+        }
+        internal async Task OpenAntigravityProject(string folder)
+        {
+            if(reading)return;
+            reading=true;
+            try
+            {
+                var p=hub.AddFolder(folder,Services.Antigravity);Reload(p.Id);ShowAdvanced(false);
+                if(p.Draft!=null || hub.Busy(p.Id) || hub.Cards.Read(p).Managed){ShowTaskCard(null);return;}
+                await Review(p.Id,null,false,Services.Codex);
+            }
             finally{reading=false;}
         }
         private async void ReviewCurrent(bool forceFree)
@@ -135,10 +213,10 @@ namespace QuotaDesk
             catch(Exception ex){WorkProblem(ex);}
             finally{reading=false;}
         }
-        private async Task Review(string projectId,RelayThread t,bool forceFree)
+        private async Task Review(string projectId,RelayThread t,bool forceFree,string preferredTarget=null)
         {
             if(!hub.BeginReview(projectId))throw new RelayRefused("工作正在更新，請稍後再試。");
-            bool send;string body;RelayProject chosen;
+            bool send;string body;RelayProject chosen;CardPreview card;
             try
             {
                 var p=hub.Store.Get(projectId).Copy();
@@ -158,26 +236,28 @@ namespace QuotaDesk
                 }
                 var candidates=t==null?new CodexFileSuggestions(p.Root):t.Suggestions;
                 foreach(string file in p.Files)candidates.Add(file,null,CodexUse.Manual);
-                using(var form=new RelayReviewForm(hub,p,candidates,connect,forceFree))
+                using(var form=new RelayReviewForm(hub,p,candidates,connect,forceFree,preferredTarget))
                 {
                     if(form.ShowDialog(this)!=DialogResult.OK)return;
-                    send=form.Send;body=form.Packet;chosen=form.Selection;
+                    send=form.Send;body=form.Packet;chosen=form.Selection;card=form.CardSelection;
                 }
-                if(!send)
+                if(!send && card==null)
                 {
                     using(var d=new SaveFileDialog{FileName="handoff.md",Filter="Markdown|*.md"})
                     {
                         if(d.ShowDialog(this)!=DialogResult.OK)return;
-                        File.WriteAllText(d.FileName,body,new System.Text.UTF8Encoding(true));Status("已匯出交接單。");
+                        hub.DataFiles.SaveHandoff(p,d.FileName,body);Status("已匯出交接單。");
                     }
                     return;
                 }
-                hub.AcceptReview(chosen);
+                hub.AcceptReview(chosen,card==null);
             }
             finally{hub.EndReview(projectId);}
             Reload(projectId);Status("正在交接…");
-            await hub.Start(projectId,body,true);
-            if(!IsDisposed){Reload(projectId);Status(hub.Store.Get(projectId).Progress);}
+            var operation=card==null?hub.Start(projectId,body,true):hub.SendCard(card);
+            if(card==null)ShowFlow();else ShowTaskCard(null);
+            await operation;
+            if(!IsDisposed && id==projectId){Reload(projectId);Status(hub.Store.Get(projectId).Progress);}
         }
     }
 }

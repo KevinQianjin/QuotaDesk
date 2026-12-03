@@ -429,6 +429,19 @@ namespace QuotaDesk
             detailLabel.Place(fonts, new Rectangle(0, y, Width, detailHeight), 12 * density);
         }
 
+        internal int ValueTop { get { return number.Top; } }
+
+        internal void AlignValue(int top)
+        {
+            int delta = number.Top - top;
+            if (delta <= 0) return;
+            int gap = number.Top - ring.Bottom;
+            int diameter = Math.Max(0, Math.Min(ring.Height, top - gap));
+            int width = ring.Actor == null ? diameter : Width;
+            ring.SetBounds((Width - width) / 2, Math.Max(0, top - gap - diameter), width, diameter);
+            number.Top -= delta; nameLabel.Top -= delta; detailLabel.Top -= delta;
+        }
+
         public static QuotaDial Manual(string service, QuotaRow row, ToolTip tips)
         {
             string value = row.Amount.HasValue ? DisplayAmount(row.Amount.Value)
