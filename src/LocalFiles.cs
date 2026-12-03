@@ -36,18 +36,21 @@ namespace QuotaDesk
             }
         }
 
-        public static void Write(string path, Action<Stream> write, bool replaceExisting = true)
+        public static void Write(string path, Action<Stream> write, bool replaceExisting = true, string tempOwner = null)
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(path));
-            string temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            string directory = Path.GetDirectoryName(path);
+            Directory.CreateDirectory(directory);
+            string prefix = tempOwner == null ? path : Path.Combine(directory, tempOwner);
+            string temp = prefix + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            bool created = false;
             try
             {
                 using (var output = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
-                { write(output); output.Flush(true); }
+                { created = true; write(output); output.Flush(true); }
                 if (replaceExisting && File.Exists(path)) File.Replace(temp, path, null);
                 else File.Move(temp, path);
             }
-            finally { if (File.Exists(temp)) File.Delete(temp); }
+            finally { if (created && File.Exists(temp)) File.Delete(temp); }
         }
 
         private static DataContractJsonSerializer Codec(Type type)

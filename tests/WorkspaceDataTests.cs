@@ -42,6 +42,9 @@ namespace QuotaDesk
                 sections.Clear();raw=RelayFiles.Packet(p,store,true,sections);
                 Check(sections.Last().Kind=="檔案差異" && sections.Last().Body.Contains("+新內容") && raw.Contains(sections.Last().Body),"formatted diff and serialized packet come from the same comparison");
                 p.DiffOnly=false;
+                string baselineTemp=DataFixture(Path.Combine(store.JobDir(p.Job),"base"),"base."+Guid.NewGuid().ToString("N")+".tmp","partial baseline");
+                var abandoned=hub.DataFiles.Plan(DataScope.History,null);
+                Check(abandoned.Selected.Any(f=>f.Path==baselineTemp),"a short atomic baseline temporary name remains identifiable for cleanup");
                 var draft=RelayFiles.Copy(p,store,CancellationToken.None);p.Draft=draft.Folder;store.Put(p);
                 Directory.CreateDirectory(Path.Combine(draft.Folder,"empty"));
                 Check(store.Listed().First().Id==p.Id,"a draft awaiting review is recommended first");
