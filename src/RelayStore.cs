@@ -102,7 +102,7 @@ namespace QuotaDesk
     }
     internal sealed class RelayIndex
     {
-        public string LastGroupProject;
+        public string LastGroupProject,LastCrewProject;
         public List<RelayProject> Projects = new List<RelayProject>();
         public List<RelayBalance> Balances=new List<RelayBalance>();
         public List<RelayBalance> BalanceChanges=new List<RelayBalance>();
@@ -112,6 +112,7 @@ namespace QuotaDesk
     internal sealed class RelayExport
     {
         public string Path,Hash,Job,Project,Turn;
+        public bool Observed;
         public long Length,Stamp;
         internal RelayExport Copy(){return (RelayExport)MemberwiseClone();}
     }

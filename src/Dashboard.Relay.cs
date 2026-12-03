@@ -12,6 +12,14 @@ namespace QuotaDesk
         private RelayWorkbench workbench;
         private bool relayBalloon;
         private GroupWorkspace studio;
+        private CrewRoom crewRoom;
+        private void OpenCrew()
+        {
+            if(!writable || closing)return;
+            try{LoadRelay();if(crewRoom==null || crewRoom.IsDisposed)crewRoom=new CrewRoom(relay,(project,path)=>{OpenStudio();if(studio!=null)studio.EditProjectDocument(project,path);},CurrentDisplay().MotionEnabled && Ui.AllowsMotion());
+                if(!crewRoom.Visible)crewRoom.Show(this);if(crewRoom.WindowState==FormWindowState.Minimized)crewRoom.WindowState=FormWindowState.Normal;crewRoom.Activate();}
+            catch(Exception ex){MessageBox.Show(this,ex.Message,"協作指揮室");}
+        }
         private void OpenStudio()
         {
             if(!writable || closing)return;

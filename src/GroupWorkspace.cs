@@ -296,6 +296,7 @@ namespace QuotaDesk
             p.Root=Path.Combine(hub.Store.JobDir(p.Job),"group-files");Directory.CreateDirectory(p.Root);hub.Store.Put(p);
             projectId=p.Id;job=p.Job;drafts.Remove("");LoadProjects();Remember();return p.Copy();
         }
+        internal void EditProjectDocument(string project,string path){if(preparing || Current!=null && hub.Busy(Current.Id))throw new RelayRefused("請等工作區本輪完成再編輯。");Choose(hub.Store.Get(project));EditLocalFile(path);}
         private void ChooseDocumentFolder()
         {
             var p=EnsureProject();if(hub.Busy(p.Id))throw new RelayRefused("請等本輪完成後再選擇文件資料夾。");

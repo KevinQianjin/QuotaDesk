@@ -54,6 +54,7 @@ namespace QuotaDesk
         public Dictionary<string,string> ModelChoices=new Dictionary<string,string>();
         public Dictionary<string,string> EffortChoices=new Dictionary<string,string>();
         public GroupSettings Group;
+        public CrewState Crew;
         public string AutoScope,GroupInput,GroupQuoteTurn;
     }
     internal sealed class CardPreview
@@ -63,6 +64,7 @@ namespace QuotaDesk
         internal string Source,Body,Instruction,SourceSession,Session,Stamp,Scope,Fallback,FallbackSession;
         internal bool WorkspaceWrite;
         internal string LocalDocumentInstruction;
+        internal Action<string> Activity;
         internal RelayRate Rate;
         internal int IncludedTurns;
         internal bool IncludesDraft;

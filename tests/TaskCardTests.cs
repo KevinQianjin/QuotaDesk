@@ -181,7 +181,7 @@ namespace QuotaDesk
         }
         private static void CardsScenario(string temp)
         {
-            GroupRules(temp);
+            GroupRules(temp);CrewRules(temp);
             ExternalCardCheckpoint(temp);CardDiffBaseline(temp);CardModelScenario(temp);DiscussionScenario(temp);
             var root=Directory.CreateDirectory(Path.Combine(temp,"task-cards")).FullName;
             var p=FlowProject(root);p.Thread=ExampleThread;

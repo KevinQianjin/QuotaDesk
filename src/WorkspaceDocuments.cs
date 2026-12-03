@@ -79,6 +79,43 @@ namespace QuotaDesk
             lock(store.Gate)return store.Index.Exports.Where(e=>e.Project==project.Id && e.Job==project.Job && Supported(e.Path))
                 .OrderByDescending(e=>e.Stamp).Select(e=>e.Copy()).ToList();
         }
+        internal Dictionary<string,long> NativeSnapshot(string folder)
+        {
+            var files=new Dictionary<string,long>(StringComparer.OrdinalIgnoreCase);
+            var pending=new Queue<string>();pending.Enqueue(RelayFiles.Root(folder));int visited=0;
+            try{
+                while(pending.Count>0){
+                    foreach(var path in Directory.EnumerateFileSystemEntries(pending.Dequeue())){
+                        if(++visited>2048)return null;
+                        var info=new FileInfo(path);var attributes=info.Attributes;
+                        if((attributes&(FileAttributes.ReparsePoint|FileAttributes.Hidden|FileAttributes.System))!=0 || RelayFiles.Excluded(info.Name))continue;
+                        if((attributes&FileAttributes.Directory)!=0)pending.Enqueue(path);
+                        else if(Supported(path) && info.Length<=8L*1024*1024)files[path]=info.LastWriteTimeUtc.Ticks;
+                    }
+                }
+            }catch(IOException){return null;}catch(UnauthorizedAccessException){return null;}
+            return files;
+        }
+        internal void TrackNative(RelayProject p,string folder,Dictionary<string,long> before,string turn)
+        {
+            var after=NativeSnapshot(folder);if(before==null || after==null)return;
+            lock(store.Gate){
+                if(!string.Equals(WorkFolder(Current(p),false),folder,StringComparison.OrdinalIgnoreCase))return;
+                var entries=store.Index.Exports.ToList();bool changed=false;
+                foreach(var file in after){
+                    long old;if(before.TryGetValue(file.Key,out old) && old==file.Value)continue;
+                    var known=entries.FirstOrDefault(x=>x.Project==p.Id && x.Job==p.Job && string.Equals(x.Path,file.Key,StringComparison.OrdinalIgnoreCase));
+                    if(known!=null && known.Turn==turn)continue;
+                    try{
+                        var info=new FileInfo(Resolve(file.Key));if(!info.Exists || LocalWorkspacePath.Redirects(info.FullName,info.Attributes))continue;
+                        var item=new RelayExport{Project=p.Id,Job=p.Job,Path=info.FullName,Hash=RelayFiles.Digest(info.FullName),Stamp=info.LastWriteTimeUtc.Ticks,Length=info.Length,Turn=turn,Observed=known==null || known.Observed};
+                        if(known!=null)entries.Remove(known);entries.Add(item);changed=true;
+                    }catch(IOException){}catch(UnauthorizedAccessException){}
+                }
+                if(!changed)return;
+                var previous=store.Index.Exports;store.Index.Exports=entries;try{store.Persist();}catch{store.Index.Exports=previous;throw;}
+            }
+        }
         private RelayProject Current(RelayProject expected)
         {
             var p=store.Get(expected.Id);

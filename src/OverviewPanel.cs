@@ -27,7 +27,7 @@ namespace QuotaDesk
         private readonly OverviewLabel title = new OverviewLabel("額度總覽", TextRole.Large, Ui.Ink), footer;
         private readonly OverviewLabel summary = new OverviewLabel("", TextRole.Small, Ui.Muted) { Name = "OverviewSummary" };
         private readonly OverviewLabel empty = new OverviewLabel("目前沒有顯示卡片。可在「顯示設定」選擇服務。", TextRole.Body, Ui.Muted, true, true);
-        private readonly Button refresh, settings, workButton, studioButton;
+        private readonly Button refresh, settings, workButton, studioButton,crewButton;
         private readonly PictureBox icon;
         private Dictionary<QuotaTarget, TheatreCue> cues = new Dictionary<QuotaTarget, TheatreCue>();
         private readonly List<QuotaRing> playing = new List<QuotaRing>();
@@ -43,9 +43,9 @@ namespace QuotaDesk
             return visibleIds == null ? new List<GlanceReading>() : visibleIds.Select(id => cards[id].Glance(now)).ToList();
         }
 
-        public OverviewPanel(Icon appIcon, Button refresh, Button settings, OverviewLabel footer, Dictionary<string, ServiceCard> cards, Button workButton = null, Button studioButton = null)
+        public OverviewPanel(Icon appIcon, Button refresh, Button settings, OverviewLabel footer, Dictionary<string, ServiceCard> cards, Button workButton = null, Button studioButton = null,Button crewButton=null)
         {
-            this.workButton=workButton;this.studioButton=studioButton;
+            this.crewButton=crewButton;this.workButton=workButton;this.studioButton=studioButton;
             this.refresh = refresh; this.settings = settings; this.footer = footer; this.cards = cards;
             Dock = DockStyle.Fill; DoubleBuffered = true; BackColor = Ui.Page;
             foreach (var button in new[] { refresh, settings }) { button.AutoSize = false; button.Margin = button.Padding = Padding.Empty; }
@@ -55,7 +55,7 @@ namespace QuotaDesk
             theatreTimer.Tick += (s,e) => AdvanceTheatre();
             masthead.Controls.AddRange(new Control[] { icon, title, summary, settings, refresh });
             Controls.AddRange(new Control[] { masthead, footer, empty, hidden });
-            foreach(var button in new[]{workButton,studioButton}.Where(b=>b!=null))
+            foreach(var button in new[]{workButton,studioButton,crewButton}.Where(b=>b!=null))
             { button.AutoSize=false;button.Padding=Padding.Empty;((SoftButton)button).Pill=true;Controls.Add(button); }
             foreach (var card in cards.Values) { hidden.Controls.Add(card); card.ContentChanged += Reflow; }
             ready = true;
@@ -301,7 +301,7 @@ namespace QuotaDesk
                 settings.SetBounds(buttonX, (mastHeight - bh) / 2, bw, bh); refresh.SetBounds(width - px - bw, (mastHeight - bh) / 2, bw, bh);
                 settings.Font = refresh.Font = fonts.At(Ui.Bold, 14 * s);
                 int edge=w-margin;
-                foreach(var button in new[]{workButton,studioButton}.Where(b=>b!=null))
+                foreach(var button in new[]{workButton,studioButton,crewButton}.Where(b=>b!=null))
                 {
                     button.Font=fonts.At(Ui.Bold,14*s);
                     int size=TextRenderer.MeasureText(button.Text,button.Font).Width+2*px;

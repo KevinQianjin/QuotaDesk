@@ -188,7 +188,7 @@ namespace QuotaDesk
             {
                 if(!File.Exists(item.Path) || !Real(item.Path) || plan.Items.ContainsKey(item.Path))continue;
                 var info=new FileInfo(item.Path);
-                bool owned=!originals.Contains(info.FullName) && MatchesExport(item,info);
+                bool owned=!item.Observed && !originals.Contains(info.FullName) && MatchesExport(item,info);
                 FileRow(plan,item.Path,owned?"另存的交接檔":"已修改的另存檔（保留）",item.Job,item.Project,false,!owned,item.Hash);
             }
             if(records!=null)DashboardFiles(plan);

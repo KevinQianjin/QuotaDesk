@@ -106,8 +106,9 @@ namespace QuotaDesk
             if (writable) footer.Text = DefaultFooter;
             var handoff = Ui.Button("工作交接", false, (s,e) => OpenRelay());
             var studio = Ui.Button("多模型工作區", false, (s,e) => OpenStudio());
-            handoff.Name="OpenHandoff";studio.Name="OpenStudio";handoff.Enabled=studio.Enabled=writable;
-            overview = new OverviewPanel(icon, refresh, display, footer, cards, handoff, studio);
+            var crew=Ui.Button("協作指揮室",false,(s,e)=>OpenCrew());crew.Name="OpenCrew";
+            handoff.Name="OpenHandoff";studio.Name="OpenStudio";crew.Enabled=handoff.Enabled=studio.Enabled=writable;
+            overview = new OverviewPanel(icon, refresh, display, footer, cards, handoff, studio,crew);
             Controls.Add(overview);
             trayMenu = new ContextMenuStrip();
             trayMenu.Items.Add("顯示額度總覽", null, (s, e) => Reveal());
@@ -115,6 +116,7 @@ namespace QuotaDesk
             trayFloating = (ToolStripMenuItem)trayMenu.Items.Add("顯示懸浮窗", null, (s,e) => SetFloating(!CurrentDisplay().Floating));
             trayFloating.Enabled = writable;
             trayMenu.Items.Add("懸浮窗設定…", null, (s,e) => ConfigureDisplay(true)).Enabled = writable;
+            trayMenu.Items.Add("協作指揮室…",null,(s,e)=>OpenCrew()).Enabled=writable;
             trayMenu.Items.Add("多模型工作區…", null, (s,e) => OpenStudio()).Enabled = writable;
             trayMenu.Items.Add("工作交接…", null, (s,e) => OpenRelay()).Enabled = writable;
             trayWork = (ToolStripMenuItem)trayMenu.Items.Add("開工模式…", null, (s, e) => OpenWork(Services.Codex));
@@ -710,7 +712,7 @@ namespace QuotaDesk
             {
                 resourcesDisposed = true;
                 closing = true; lifetime.Cancel(); timer.Dispose(); codexTimer.Dispose(); codexChanges.Dispose(); antigravityTimer.Dispose(); clockTimer.Dispose();
-                relayTimer.Dispose();if(studio!=null)studio.Dispose();if(workbench!=null)workbench.Dispose();if(relay!=null)relay.Dispose();
+                relayTimer.Dispose();if(crewRoom!=null)crewRoom.Dispose();if(studio!=null)studio.Dispose();if(workbench!=null)workbench.Dispose();if(relay!=null)relay.Dispose();
                 if (codexWatch != null) codexWatch.Dispose();
                 if (floating != null) floating.Dispose();
                 if (clockIcons != null) clockIcons.Dispose();

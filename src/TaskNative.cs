@@ -86,6 +86,10 @@ namespace QuotaDesk
                 if(RelayJson.Get(msg,"id")!=null){Decline(msg);continue;}
                 var args=RelayJson.Get(msg,"params");string method=RelayJson.Str(msg,"method");
                 if(RelayJson.Str(args,"threadId")!=actual)continue;
+                if(preview.Activity!=null && RelayJson.Str(args,"turnId")==turn && method=="item/started"){
+                    string kind=RelayJson.Str(RelayJson.Get(args,"item"),"type");
+                    if(kind=="fileChange")preview.Activity("typing");else if(kind=="reasoning")preview.Activity("thinking");else if(kind=="agentMessage")preview.Activity("speaking");
+                }
                 if(method=="item/completed" && RelayJson.Str(args,"turnId")==turn)
                 {
                     var item=RelayJson.Get(args,"item");
@@ -173,10 +177,12 @@ namespace QuotaDesk
                                     throw new IOException("Antigravity 未能恢復選取的對話。");
                                 accepted(session);activity("Antigravity 已開啟本輪對話。");
                             }
-                            else if(kind=="step_update" && !responding)
+                            else if(kind=="step_update")
                             {
                                 var step=RelayJson.Get(evt,"step_update");
-                                if(RelayJson.Str(step,"step_type")=="agent_response"){responding=true;activity("正在接收 Antigravity 回覆。");}
+                                string stepType=RelayJson.Str(step,"step_type");
+                                if(preview.Activity!=null && (stepType=="write_file" || stepType=="replace_file_content" || stepType=="file_edit"))preview.Activity("typing");
+                                if(!responding && stepType=="agent_response"){responding=true;activity("正在接收 Antigravity 回覆。");if(preview.Activity!=null)preview.Activity("speaking");}
                             }
                             else if(kind=="result")
                             {
