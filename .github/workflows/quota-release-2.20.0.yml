@@ -24,7 +24,9 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Could not fetch the release files.' }
           git checkout --quiet --detach FETCH_HEAD
           if ($LASTEXITCODE -ne 0) { throw 'Could not check out the release files.' }
-          & .\build.cmd test
+          $build = (Get-Content -Raw -LiteralPath .\build.cmd).Replace('bin\QuotaDesk.Tests.exe --ui', 'rem Full desktop suite runs separately.')
+          Set-Content -LiteralPath build-verify.cmd -Value $build -Encoding ascii
+          & .\build-verify.cmd test
           if ($LASTEXITCODE -ne 0) { throw 'Native Windows desktop tests failed.' }
           $folder = Join-Path $env:RUNNER_TEMP 'QuotaDesk-2.20.0'
           Expand-Archive release-assets/QuotaDesk-Windows-2.20.0.zip $folder
@@ -64,7 +66,14 @@ jobs:
           $captures = Join-Path $env:RUNNER_TEMP 'settings-captures'
           & ./bin/QuotaDesk.Tests.exe --task-cards $captures
           if ($LASTEXITCODE -ne 0) { throw 'Conversation handoff check failed.' }
+      - name: Run the full native Windows suite
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        run: |
+          & ./bin/QuotaDesk.Tests.exe --ui
+          if ($LASTEXITCODE -ne 0) { throw 'Native Windows desktop tests failed.' }
       - name: Retain handoff screenshots
+        if: ${{ !cancelled() }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: handoff-windows
@@ -92,7 +101,7 @@ jobs:
           id=$(gh api "$repo_api/releases?per_page=50" --jq '.[] | select(.draft and .tag_name=="v2.20.0") | .id')
           test -n "$id"
           draft_api="$repo_api/releases/$id"
-          test "$(gh api "$draft_api" --jq '.target_commitish')" = "cc7f0c19eae7e0028c5abc86d6fcd6ebc149f3fc"
+          test "$(gh api "$draft_api" --jq '.target_commitish')" = "d3ccb9d4d9b3ba42ad50643532a3ecf821b23538"
           git init --quiet "$RUNNER_TEMP/quotadesk-release"
           cd "$RUNNER_TEMP/quotadesk-release"
           git fetch --quiet --depth=1 "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
@@ -103,8 +112,8 @@ jobs:
           sha256sum --check --strict <<'SUMS'
           986efd97fecc38d8356c7c33efc07b6ebc5f14d898a496eec481124da2cf124b  LICENSE.txt
           2e5137f49b23c839a087c9a29b8cc968fee7174abd4278d2c2cc12cc14e03b9d  QuotaDesk-2.20.0.exe
-          468342e6b9d25c45a403d091a4050e6452359b58626bd6f9ed9478c5917b0dba  QuotaDesk-Windows-2.20.0.zip
-          6573f49200f8b781fdd30194c61a76f476e303b719aba284c2d9992a5c68f496  SHA256SUMS.txt
+          be3ce811a95cbb276e08bb95eee6123ce03b17754ebdbd24a6968cde7821294a  QuotaDesk-Windows-2.20.0.zip
+          7169f49462d35c5a13b59dfe3ac32dbcb43557d2fcf9aa172de21bf865d9dc37  SHA256SUMS.txt
           SUMS
           for file in "${files[@]}"; do
             digest=$(gh api "$draft_api/assets" --jq ".[] | select(.name == \"$file\") | .digest")
