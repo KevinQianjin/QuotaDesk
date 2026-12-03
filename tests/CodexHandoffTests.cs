@@ -141,9 +141,12 @@ namespace QuotaDesk
                         Until(()=>confirm.Enabled && index.FindStringExact("隨附的對話")==-1 && !review.Packet.Contains("已更新 [報告]"),"omitted context is absent in preview and serialized packet");
                         share.Checked=true;Until(()=>confirm.Enabled && index.FindStringExact("隨附的對話")>=0,"optional conversation can be restored");
                         index.SelectedIndex=0;SaveDialogShot(review,screenshots,"QuotaDesk-review");
+                        var pages=Descendants(review).OfType<TabControl>().Single();
+                        pages.SelectedIndex=1;Application.DoEvents();
                         items.Items.Cast<ListViewItem>().Single(i=>i.Text=="損壞.txt").Checked=true;
                         items.Items.Cast<ListViewItem>().Single(i=>i.Text=="資料.csv").Checked=false;
                         Until(()=>confirm.Enabled && !review.Packet.Contains("input-from-data-file"),"unchecking changes the actual outgoing packet");
+                        pages.SelectedIndex=0;Application.DoEvents();
                         Check(transport.Calls==0 && !hub.Store.Projects().Single().Paid && !review.Send,"opening and previewing have no paid side effects");
                         var method=(ComboBox)review.Controls.Find("HandoffMethod",true).Single();
                         method.SelectedIndex=1;Until(()=>confirm.Enabled && confirm.Text.StartsWith("連接"),"account setup is available in the same step");
