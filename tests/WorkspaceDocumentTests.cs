@@ -118,7 +118,11 @@ namespace QuotaDesk
                 var body=group.Controls.Find("MessageText",true).OfType<RichTextBox>().Last();
                 float dpi;using(var g=group.CreateGraphics())dpi=g.DpiX/96f;
                 Check(body.Width<=930*dpi+1 && body.Width>=420*dpi,"maximized answers use the available reading column");
-                if(shots!=null){group.Location=Screen.FromControl(group).WorkingArea.Location;Application.DoEvents();SaveDialogShot(group,shots,"QuotaDesk-2.23.1-wide");}group.Size=bounds;Application.DoEvents();
+                if(shots!=null){
+                    var layout=group.Controls.OfType<TableLayoutPanel>().Single();
+                    if(Environment.OSVersion.Platform==PlatformID.Win32NT){layout.Dock=DockStyle.None;layout.Size=new Size(1400,800);Application.DoEvents();using(var bitmap=new Bitmap(layout.Width,layout.Height)){layout.DrawToBitmap(bitmap,layout.ClientRectangle);bitmap.Save(Path.Combine(shots,"QuotaDesk-2.23.1-wide.png"),System.Drawing.Imaging.ImageFormat.Png);}layout.Dock=DockStyle.Fill;}
+                    else{group.Location=Screen.FromControl(group).WorkingArea.Location;Application.DoEvents();SaveDialogShot(group,shots,"QuotaDesk-2.23.1-wide");}
+                }group.Size=bounds;Application.DoEvents();
                 var manage=(Button)group.Controls.Find("GroupManage",true).Single();var newWork=(Button)group.Controls.Find("GroupNew",true).Single();
                 Check(newWork.Width>newWork.Height && manage.Width>manage.Height,"workspace actions keep their button shape at current scale");
                 pages.SelectedIndex=2;Application.DoEvents();list.ContextMenuStrip.Items[0].PerformClick();Application.DoEvents();

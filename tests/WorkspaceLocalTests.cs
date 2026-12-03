@@ -26,6 +26,10 @@ namespace QuotaDesk
                     string output=Path.Combine(active,service==Services.Codex?"native-codex.txt":"native-agy.txt");
                     Check(File.ReadAllText(output).Contains(service) && !File.Exists(Path.Combine(p.Root,Path.GetFileName(output))),service+" protocol fixture writes in the chosen folder");
                 }
+                var locked=Path.Combine(fixtures,"readonly-policy");File.WriteAllText(locked,"readOnly");
+                File.WriteAllText(Path.Combine(fixtures,"card-reply"),"[CREATE_LOCAL_DOCUMENT]\n"+RelayJson.Encode(new {name="由程式儲存.md",content="測試正文",blank=false}));
+                var limited=hub.PreviewDiscussion(p.Id,"將結論做成文件",new[]{new DiscussionSeat{Service=Services.Codex}},1,false,null,null,null,true,false,null,true,null,true);
+                hub.RunWorkspace(limited,limited.Switching).GetAwaiter().GetResult();Check(File.ReadAllText(Path.Combine(active,"由程式儲存.md"))=="測試正文","Codex on a read-only Windows policy can deliver a document through QuotaDesk");File.Delete(locked);
                 var deep=new[]{new DiscussionSeat{Service=Services.DeepSeek}};
                 api.Answer="[CREATE_LOCAL_DOCUMENT]\n"+RelayJson.Encode(new {name="接續工作.md",content="第一段\n\n第二段",blank=false});
                 var third=hub.PreviewDiscussion(p.Id,"接著幫我做就好",deep,1,false,null,null,null,true,false,null,true,null,true);
@@ -64,7 +68,7 @@ namespace QuotaDesk
                 var blank=hub.Documents.List(p).Single().Path;
                 Check(blank.EndsWith("空白文件.docx") && RelayFiles.Content(blank,true)=="" && web.Requests.Count==0,"blank Word on disk has no refusal, placeholder or model calls");
                 if(!string.IsNullOrEmpty(shots)){Directory.CreateDirectory(shots);File.Copy(blank,Path.Combine(shots,"blank-check.docx"),true);}
-                ((Button)group.Controls.Find("NewBlankDocument",true).Single()).PerformClick();Until(()=>hub.Documents.List(p).Count==2,"Files button creates a second unique blank without setup");Application.DoEvents();
+                var addBlank=(Button)group.Controls.Find("NewBlankDocument",true).Single();Until(()=>addBlank.Enabled,"Files action is ready");addBlank.PerformClick();Until(()=>addBlank.Enabled && hub.Documents.List(p).Count==2,"Files button creates a second unique blank without setup");Application.DoEvents();
                 pages.SelectedIndex=0;input.Text="幫我建立「備忘錄」.txt，內容如下：第一行\n第二行";send.PerformClick();Until(()=>pages.SelectedIndex==2 && hub.Documents.List(p).Count==3,"supplied text can be written directly");
                 Check(File.ReadAllText(hub.Documents.List(p).First().Path)=="第一行"+Environment.NewLine+"第二行" && web.Requests.Count==0,"verbatim local save never invokes a provider");
                 pages.SelectedIndex=0;var older=(Button)group.Controls.Find("EarlierTurns",true).Single();Check(older.Visible,"a long conversation offers earlier turns");
@@ -85,7 +89,10 @@ namespace QuotaDesk
                     ((Button)r.Controls.Find("ReaderCopy",true).Single()).PerformClick();Check(ReplyDocument.Normalize(Clipboard.GetText())==source,"copy full includes the final Unicode paragraph");r.Close();
                 });
                 float dpi;using(var g=group.CreateGraphics())dpi=g.DpiX/96f;
-                group.ClientSize=new Size((int)(1260*dpi),(int)(780*dpi));Application.DoEvents();Check(group.Controls.Find("WorkSidebar",true).Single().Visible,"wide workspace uses a file sidebar");
+                var layout=group.Controls.OfType<TableLayoutPanel>().Single();var wide=new Size((int)(1260*dpi),(int)(780*dpi));group.ClientSize=wide;Application.DoEvents();
+                if(layout.Width<wide.Width){layout.Dock=DockStyle.None;layout.Size=wide;Application.DoEvents();}
+                Check(group.Controls.Find("WorkSidebar",true).Single().Visible,"wide workspace uses a file sidebar at "+layout.Width+" pixels, scale "+dpi);
+                layout.Dock=DockStyle.Fill;
                 group.ClientSize=new Size((int)(700*dpi),(int)(560*dpi));Application.DoEvents();
                 Check(!group.Controls.Find("WorkSidebar",true).Single().Visible,"narrow workspace gives its width back to the article");group.Close();
             }

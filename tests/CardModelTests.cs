@@ -90,9 +90,18 @@ namespace QuotaDesk
             {
                 Check(rpc.Models().All(m=>!string.IsNullOrWhiteSpace(m.Id)),"official app-server accepts the model/list contract");
                 var preview=new CardPreview{Project=new RelayProject{Root=root},Request=new CardRequest{Target=Services.Codex},Session=id};
-                Check(new FileInfo(file).Length>RelayJson.MaxBytes && rpc.OpenCardThread(preview)==id,"official CLI recovers long persisted thread using only its latest status and metadata");
+                bool writable;
+                Check(new FileInfo(file).Length>RelayJson.MaxBytes && rpc.OpenCardThread(preview,out writable)==id,"official CLI recovers long persisted thread using only its latest status and metadata");
                 preview.Session=null;preview.WorkspaceWrite=true;
-                Guid local;Check(Guid.TryParse(rpc.OpenCardThread(preview),out local),"official app-server accepts a writable folder without starting a model turn");
+                Guid local;Check(Guid.TryParse(rpc.OpenCardThread(preview,out writable),out local),"official app-server reports the effective policy for a new folder");
+                if(writable)return;
+            }
+            // Exercise the documented Windows sandbox in a disposable profile independently of the default.
+            File.WriteAllText(Path.Combine(profile,"config.toml"),"[windows]\nsandbox = \"unelevated\"\n",new System.Text.UTF8Encoding(false));
+            using(var rpc=new RelayCodex(executable,profile,CancellationToken.None))
+            {
+                bool writable;var preview=new CardPreview{Project=new RelayProject{Root=root},Request=new CardRequest{Target=Services.Codex},WorkspaceWrite=true};
+                rpc.OpenCardThread(preview,out writable);Check(writable,"configured official Windows sandbox grants workspaceWrite");
             }
         }
     }

@@ -160,7 +160,7 @@ namespace QuotaDesk
                 }
                 finally{footer.ResumeLayout(true);tools.ResumeLayout(true);head.ResumeLayout(true);grid.ResumeLayout(true);}
             };
-            pages.Changed+=()=>{compact=null;fit();};ClientSizeChanged+=(s,e)=>fit();Shown+=(s,e)=>fit();
+            pages.Changed+=()=>{compact=null;fit();};grid.SizeChanged+=(s,e)=>fit();Shown+=(s,e)=>fit();
             clock.Tick+=(s,e)=>Guard(()=>RefreshWork(false));
             VisibleChanged+=(s,e)=>clock.Enabled=Visible;FormClosing+=(s,e)=>{if(!hub.Store.ResetPending)Guard(SaveInput);};
             Shown+=(s,e)=>Guard(()=>{var last=hub.Store.Index.LastGroupProject;Choose(hub.Store.Listed().FirstOrDefault(p=>p.Id==last));});
@@ -580,6 +580,7 @@ namespace QuotaDesk
             if(send==null)return;
             var p=Current;bool busy=p!=null && hub.Busy(p.Id),running=busy && hub.Discussing(p.Id);
             configure.Enabled=files.Enabled=purpose.Enabled=projects.Enabled=mode.Enabled=provider.Enabled=!preparing && !busy;
+            documents.CanCreate=!preparing && !busy;
             dropQuote.Visible=quoteId!=null;dropQuote.Enabled=!preparing && !busy;
             preview.Enabled=!preparing && !busy && !string.IsNullOrWhiteSpace(input.Text);
             bool revision=share && settings.Produce && !settings.LocalDocument && p!=null && p.Files.Length>0;

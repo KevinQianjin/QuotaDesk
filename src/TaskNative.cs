@@ -24,7 +24,7 @@ namespace QuotaDesk
             // No external tools, approvals or credentials are provided by QuotaDesk.
             writer.WriteLine(RelayJson.Encode(new {id=RelayJson.Get(request,"id"),error=new {code=-32601,message="This task card does not provide external tools or approvals."}}));
         }
-        internal string OpenCardThread(CardPreview preview)
+        internal string OpenCardThread(CardPreview preview,out bool writable)
         {
             string session=preview.Session;
             var config=new Dictionary<string,object>{{"features.shell_tool",false},{"features.unified_exec",false},
@@ -42,8 +42,10 @@ namespace QuotaDesk
             if(preview.Request.Model!=null)start.Add("model",preview.Request.Model);
             var result=Call(resume?"thread/resume":"thread/start",start);
             var policy=RelayJson.Get(result,"sandbox");
-            if(preview.WorkspaceWrite && policy!=null && RelayJson.Str(policy,"type")!="workspaceWrite")
-                throw new RelayRefused("官方 Codex CLI 未授予工作區寫入。請核對 CLI 的沙箱設定或組織管理原則；也可在「文件」直接新增空白文件。");
+            string effective=RelayJson.Str(policy,"type");
+            writable=preview.WorkspaceWrite && effective=="workspaceWrite";
+            if(preview.WorkspaceWrite && !writable && effective!="readOnly")
+                throw new RelayRefused("無法確認 Codex 的工作區權限。請核對官方 CLI 設定。");
             var thread=RelayJson.Get(result,"thread");string actual=ThreadId(RelayJson.Str(thread,"id"));
             if((resume && !string.Equals(actual,session,StringComparison.OrdinalIgnoreCase)) || !SameDir(RelayJson.Str(thread,"cwd"),preview.Project.Root))
                 throw new IOException("Codex 回報的對話或目錄與選取的不符。");
@@ -51,13 +53,15 @@ namespace QuotaDesk
         }
         internal CardNativeAnswer CardTurn(CardPreview preview,Action<string> accepted,Action<string> activity,CancellationToken token)
         {
-            string actual=OpenCardThread(preview);
-            string input=preview.Instruction+"\n\n"+preview.Body;
+            bool writable;string actual=OpenCardThread(preview,out writable);
+            bool documentMode=preview.WorkspaceWrite && !writable;
+            if(documentMode)activity("Codex 系統沙箱為唯讀。文件將由 QuotaDesk 儲存。");
+            string input=(documentMode?preview.LocalDocumentInstruction:preview.Instruction)+"\n\n"+preview.Body;
             deadline.CancelAfter(TimeSpan.FromMinutes(5));
             var early=new List<object>();int earlyBytes=0;
             var turnArgs=new Dictionary<string,object>{{"threadId",actual},{"input",new[]{new {type="text",text=input}}},
                 {"approvalPolicy","never"},{"sandboxPolicy",new {type="readOnly",networkAccess=false}}};
-            if(preview.WorkspaceWrite)turnArgs["sandboxPolicy"]=new {type="workspaceWrite",writableRoots=new[]{preview.Project.Root},networkAccess=false,excludeTmpdirEnvVar=true,excludeSlashTmp=true};
+            if(writable)turnArgs["sandboxPolicy"]=new {type="workspaceWrite",writableRoots=new[]{preview.Project.Root},networkAccess=false,excludeTmpdirEnvVar=true,excludeSlashTmp=true};
             if(preview.Request.Model!=null)turnArgs.Add("model",preview.Request.Model);
             if(preview.Request.Effort!=null)turnArgs.Add("effort",CardModels.CheckEffort(Services.Codex,preview.Request.Model,preview.Request.Effort));
             var result=Call("turn/start",turnArgs,e=>{

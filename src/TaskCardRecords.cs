@@ -62,6 +62,7 @@ namespace QuotaDesk
         internal CardRequest Request;
         internal string Source,Body,Instruction,SourceSession,Session,Stamp,Scope,Fallback,FallbackSession;
         internal bool WorkspaceWrite;
+        internal string LocalDocumentInstruction;
         internal RelayRate Rate;
         internal int IncludedTurns;
         internal bool IncludesDraft;

@@ -118,7 +118,8 @@ namespace QuotaDesk
         private readonly ListView list=new ListView{Name="LocalDocumentList",View=View.Details,Dock=DockStyle.Fill,FullRowSelect=true,
             MultiSelect=false,HideSelection=false,ShowItemToolTips=true,BorderStyle=BorderStyle.None};
         private readonly Label location=Ui.Label("",Ui.Small,Ui.Muted),feedback=Ui.Label("",Ui.Small,Ui.Muted);
-        private readonly Button read,open,reveal,more;
+        private readonly Button read,open,reveal,more,addBlank;
+        internal bool CanCreate{set{addBlank.Enabled=value;}}
         private readonly Label previewTitle=Ui.Label("",Ui.Bold,Ui.Ink);
         private readonly RichTextBox preview=new RichTextBox{Name="LocalPreview",ReadOnly=true,BorderStyle=BorderStyle.None,DetectUrls=false,Dock=DockStyle.Fill,Font=Ui.Body,BackColor=Ui.Card,ForeColor=Ui.Ink};
         private string loaded;
@@ -134,7 +135,7 @@ namespace QuotaDesk
             location.Name="DocumentFolder";location.AutoEllipsis=true;location.Cursor=Cursors.Hand;location.ForeColor=Ui.Pine;location.AccessibleName="開啟文件所在資料夾";
             location.Click+=(s,e)=>Guard(()=>{var p=select();if(p!=null)WorkspaceDocuments.OpenFolder(p.OutputFolder??hub.Documents.WorkFolder(p,true));});head.Controls.Add(location,0,0);
             var folder=WorkspaceFileUi.Button("ChooseOutputFolder","工作資料夾…",false,()=>Guard(()=>{folderAction();RefreshFiles(null);}));folder.Anchor=AnchorStyles.Right;
-            head.Controls.Add(WorkspaceFileUi.Button("NewBlankDocument","新增空白文件",false,createEmpty),1,0);
+            addBlank=WorkspaceFileUi.Button("NewBlankDocument","新增空白文件",false,createEmpty);head.Controls.Add(addBlank,1,0);
             head.Controls.Add(folder,2,0);grid.Controls.Add(head,0,0);
             list.Font=Ui.Body;list.ForeColor=Ui.Ink;list.BackColor=Ui.Card;list.Columns.Add("文件名稱");list.Columns.Add("格式");list.Columns.Add("建立時間");
             var content=Ui.Table(2,1);Ui.Col(content,-54);Ui.Col(content,-46);Ui.Row(content,-1);
