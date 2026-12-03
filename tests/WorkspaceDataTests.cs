@@ -13,7 +13,7 @@ namespace QuotaDesk
         private static extern int DataFixtureLink(string target,string link);
         private static string DataFixture(string at,string name,string contents)
         {
-            string file=Path.Combine(at,name);Directory.CreateDirectory(Path.GetDirectoryName(file));
+            string file=Path.GetFullPath(Path.Combine(at,name));Directory.CreateDirectory(Path.GetDirectoryName(file));
             File.WriteAllText(file,contents);return file;
         }
         private static void WorkspaceDataRules(string temp)
