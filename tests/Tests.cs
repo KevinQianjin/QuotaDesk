@@ -71,18 +71,16 @@ namespace QuotaDesk
             {
                 if(args.Length>=1 && args[0]=="--task-cards")
                 {
-                    CardsScenario(temp);if(args.Length==2){Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);TaskCardDesktop(temp,args[1]);}
+                    CardsScenario(temp);if(args.Length==2)RunDesktop(()=>TaskCardDesktop(temp,args[1]));
                     Console.WriteLine("PASS "+checks+" task card checks");return 0;
                 }
                 if(args.Length==2 && args[0]=="--workflow-preview")
                 {
-                    Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);
-                    WorkflowFailures(temp);WorkflowUi(temp,args[1]);Console.WriteLine("PASS "+checks+" workflow checks");return 0;
+                    WorkflowFailures(temp);RunDesktop(()=>WorkflowUi(temp,args[1]));Console.WriteLine("PASS "+checks+" workflow checks");return 0;
                 }
                 if(args.Length==2 && args[0]=="--handoff-preview")
                 {
-                    Application.EnableVisualStyles(); Application.SetCompatibleTextRenderingDefault(false);
-                    SimpleHandoff(temp,args[1]);WorkspaceDataUi(temp,args[1]);HandoffLedgerUi(temp,args[1]);Console.WriteLine("PASS "+checks+" handoff checks");return 0;
+                    RunDesktop(()=>{SimpleHandoff(temp,args[1]);WorkspaceDataUi(temp,args[1]);HandoffLedgerUi(temp,args[1]);});Console.WriteLine("PASS "+checks+" handoff checks");return 0;
                 }
                 if(args.Length==2 && args[0]=="--official-history")
                 {
@@ -95,32 +93,16 @@ namespace QuotaDesk
                 }
                 if(args.Contains("--work-protocol"))
                 {
-                    Application.EnableVisualStyles();RelayDesktopChecks(temp);SimpleHandoff(temp,null);Console.WriteLine("PASS "+checks+" work protocol checks");return 0;
+                    RunDesktop(()=>{RelayDesktopChecks(temp);SimpleHandoff(temp,null);});Console.WriteLine("PASS "+checks+" work protocol checks");return 0;
                 }
                 Core(temp); MoonshotBalances(); CodexEvents(temp); CodexAccountProtocol(temp); AntigravityEvents(temp); PresentationRules(); TheatreRules(temp); QuotaToolsRules(temp);
                 TypefaceRules(temp); RelayRules(temp); HandoffTextRules(temp); HandoffFailureRules(temp);WorkspaceDataRules(temp);WorkflowFailures(temp);CardsScenario(temp);
                 if (args.Contains("--ui") || args.Contains("--preview"))
                 {
-                    Application.EnableVisualStyles(); Application.SetCompatibleTextRenderingDefault(false);
-                    // Modal dialogs and Task continuations share the same UI loop as the shipped app.
-                    Exception failure = null;
-                    using (var loop = new ApplicationContext())
-                    using (var start = new System.Windows.Forms.Timer { Interval = 1 })
-                    {
-                        start.Tick += (s, e) =>
-                        {
-                            start.Stop();
-                            try
-                            {
-                                if (args.Contains("--preview")) Preview(temp, args);
-                                else { Launching(); Desktop(temp); CodexDesktop(temp); CodexAccountDesktop(temp); AntigravityDesktop(temp); DisplayAndMoonshot(temp); PresentationDesktop(temp); TheatreDesktop(temp); QuotaToolsDesktop(temp); PlacementDesktop(temp); OverviewSizes(temp); TypefaceDesktop(temp); FittedSettings(); FloatingPortraits(temp); RelayDesktopChecks(temp); SimpleHandoff(temp,null); WorkspaceDataUi(temp,null); WorkflowUi(temp,null); TaskCardDesktop(temp,null); HandoffLedgerUi(temp,null); }
-                            }
-                            catch (Exception ex) { failure = ex; }
-                            finally { loop.ExitThread(); }
-                        };
-                        start.Start(); Application.Run(loop);
-                    }
-                    if (failure != null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(failure).Throw();
+                    RunDesktop(()=>{
+                        if (args.Contains("--preview")) Preview(temp, args);
+                        else { Launching(); Desktop(temp); CodexDesktop(temp); CodexAccountDesktop(temp); AntigravityDesktop(temp); DisplayAndMoonshot(temp); PresentationDesktop(temp); TheatreDesktop(temp); QuotaToolsDesktop(temp); PlacementDesktop(temp); OverviewSizes(temp); TypefaceDesktop(temp); FittedSettings(); FloatingPortraits(temp); RelayDesktopChecks(temp); SimpleHandoff(temp,null); WorkspaceDataUi(temp,null); WorkflowUi(temp,null); TaskCardDesktop(temp,null); HandoffLedgerUi(temp,null); }
+                    });
                 }
                 Console.WriteLine("PASS " + checks + " checks"); return 0;
             }
@@ -130,6 +112,26 @@ namespace QuotaDesk
                 try { Directory.Delete(temp,true); }
                 catch(IOException) { if(!args.Contains("--official-history")) throw; }
             }
+        }
+
+        // Use the shipped UI thread model for both standalone captures and the full suite.
+        private static void RunDesktop(Action run)
+        {
+            Application.EnableVisualStyles(); Application.SetCompatibleTextRenderingDefault(false);
+            Exception failure = null;
+            using (var loop = new ApplicationContext())
+            using (var start = new System.Windows.Forms.Timer { Interval = 1 })
+            {
+                start.Tick += (s, e) =>
+                {
+                    start.Stop();
+                    try { run(); }
+                    catch (Exception ex) { failure = ex; }
+                    finally { loop.ExitThread(); }
+                };
+                start.Start(); Application.Run(loop);
+            }
+            if (failure != null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(failure).Throw();
         }
 
         private static void Core(string dir)
