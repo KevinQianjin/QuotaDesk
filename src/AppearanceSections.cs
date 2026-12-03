@@ -23,7 +23,7 @@ namespace QuotaDesk
             Ui.Col(navigation, -50);
             Ui.Col(navigation, -50);
             Ui.Row(navigation, -1);
-            lookButton = SectionButton("字體與動畫", false);
+            lookButton = SectionButton("外觀", false);
             limitsButton = SectionButton("額度門檻", true);
             navigation.Controls.Add(lookButton, 0, 0);
             navigation.Controls.Add(limitsButton, 1, 0);
@@ -91,14 +91,12 @@ namespace QuotaDesk
             int lookHeight = FitRows(look, lookRows, scale);
             int limitsHeight = FitRows(limits, limitRows, scale);
             int gap = (int)Math.Ceiling(9 * scale);
-            bool split = lookHeight + gap + limitsHeight > Height;
-            int top = split ? Math.Max((int)Math.Ceiling(35 * scale), lookButton.Font.Height + gap) + gap : 0;
-            navigation.Visible = split;
-            if (split) navigation.SetBounds(0, 0, Width, top - gap);
-            look.Visible = !split || !limitsSelected;
-            limits.Visible = !split || limitsSelected;
+            int top = Math.Max((int)Math.Ceiling(35 * scale), lookButton.Font.Height + gap) + gap;
+            navigation.SetBounds(0, 0, Width, top - gap);
+            look.Visible = !limitsSelected;
+            limits.Visible = limitsSelected;
             look.SetBounds(0, top, Width, lookHeight);
-            limits.SetBounds(0, split ? top : lookHeight + gap, Width, limitsHeight);
+            limits.SetBounds(0, top, Width, limitsHeight);
         }
     }
 }

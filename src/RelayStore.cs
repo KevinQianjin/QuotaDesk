@@ -72,6 +72,8 @@ namespace QuotaDesk
         public string Id = Guid.NewGuid().ToString("N"), Job = Guid.NewGuid().ToString("N");
         public string Root, Name, Goal, Thread, Context = "", Evidence = "", SourceStatus, Progress = "", Draft, LastRunKey;
         public string[] Files = new string[0];
+        public bool ReviewThreadFiles;
+        public string[] SkippedFiles=new string[0];
         public string Verify, Reproduce, Scratch = Path.GetTempPath(), Currency = "CNY";
         public long ScratchMb = 1024, Updated;
         public bool DiffOnly, Watch, Paid, Auto, Apply, Closed, AllowGateway, SourceStopped, ShareContext;

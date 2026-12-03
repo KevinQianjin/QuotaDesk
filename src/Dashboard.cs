@@ -612,7 +612,8 @@ namespace QuotaDesk
             if (!closing && !HasConnections) footer.Text = SetupHint;
         }
 
-        private async void ManageKey(BalanceAccount account)
+        private async void ManageKey(BalanceAccount account) { await ManageKey(account,this); }
+        private async Task ManageKey(BalanceAccount account,IWin32Window owner)
         {
             if (account.Busy || account.Editing || !writable || closing) return;
             Connection candidate = null; account.Editing = true; RenderBalance(account);
@@ -620,7 +621,7 @@ namespace QuotaDesk
             {
                 using (var dialog = new KeyEditor(account.Name, account.Id != null, account.International))
                 {
-                    var result = dialog.ShowDialog(this);
+                    var result = dialog.ShowDialog(owner);
                     if (result == DialogResult.OK) candidate = new Connection(Guid.NewGuid().ToString("N"), dialog.NewKey, dialog.International);
                     else if (result == DialogResult.Abort) Disconnect(account);
                 }

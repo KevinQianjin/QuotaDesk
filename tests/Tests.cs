@@ -68,18 +68,26 @@ namespace QuotaDesk
             Directory.CreateDirectory(temp);
             try
             {
+                if(args.Length==2 && args[0]=="--handoff-preview")
+                {
+                    Application.EnableVisualStyles(); Application.SetCompatibleTextRenderingDefault(false);
+                    SimpleHandoff(temp,args[1]);Console.WriteLine("PASS "+checks+" handoff checks");return 0;
+                }
                 if(args.Length==2 && args[0]=="--official-history")
                 {
                     using(var rpc=new RelayCodex(args[1],temp,CancellationToken.None,line=>Console.Error.WriteLine(RelayJson.Short(line,800))))
+                    {
                         Check(rpc.Find(temp).Count==0,"official CLI lists empty isolated project");
+                        Check(rpc.Browse(null,"example").Threads.Count==0,"official CLI accepts scoped conversation picker request");
+                    }
                     Console.WriteLine("Verified official Codex CLI initialize and thread/list.");return 0;
                 }
                 if(args.Contains("--work-protocol"))
                 {
-                    Application.EnableVisualStyles();RelayDesktopChecks(temp);Console.WriteLine("PASS "+checks+" work protocol checks");return 0;
+                    Application.EnableVisualStyles();RelayDesktopChecks(temp);SimpleHandoff(temp,null);Console.WriteLine("PASS "+checks+" work protocol checks");return 0;
                 }
                 Core(temp); MoonshotBalances(); CodexEvents(temp); CodexAccountProtocol(temp); AntigravityEvents(temp); PresentationRules(); TheatreRules(temp); QuotaToolsRules(temp);
-                TypefaceRules(temp); RelayRules(temp);
+                TypefaceRules(temp); RelayRules(temp); HandoffTextRules(temp);
                 if (args.Contains("--ui") || args.Contains("--preview"))
                 {
                     Application.EnableVisualStyles(); Application.SetCompatibleTextRenderingDefault(false);
@@ -94,7 +102,7 @@ namespace QuotaDesk
                             try
                             {
                                 if (args.Contains("--preview")) Preview(temp, args);
-                                else { Launching(); Desktop(temp); CodexDesktop(temp); CodexAccountDesktop(temp); AntigravityDesktop(temp); DisplayAndMoonshot(temp); PresentationDesktop(temp); TheatreDesktop(temp); QuotaToolsDesktop(temp); PlacementDesktop(temp); OverviewSizes(temp); TypefaceDesktop(temp); FittedSettings(); FloatingPortraits(temp); RelayDesktopChecks(temp); }
+                                else { Launching(); Desktop(temp); CodexDesktop(temp); CodexAccountDesktop(temp); AntigravityDesktop(temp); DisplayAndMoonshot(temp); PresentationDesktop(temp); TheatreDesktop(temp); QuotaToolsDesktop(temp); PlacementDesktop(temp); OverviewSizes(temp); TypefaceDesktop(temp); FittedSettings(); FloatingPortraits(temp); RelayDesktopChecks(temp); SimpleHandoff(temp,null); }
                             }
                             catch (Exception ex) { failure = ex; }
                             finally { loop.ExitThread(); }

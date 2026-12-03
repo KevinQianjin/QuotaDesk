@@ -27,6 +27,11 @@ namespace QuotaDesk
             store=ledger; credential=keys;
             http=new HttpClient(transport ?? new HttpClientHandler { AllowAutoRedirect=false }) { Timeout=TimeSpan.FromMinutes(3) };
         }
+        internal bool? ConnectedRegion(string service)
+        {
+            var key=credential(service);
+            return key==null || string.IsNullOrEmpty(key.Key)?(bool?)null:key.International;
+        }
         internal static bool Usage(object body,RelayReceipt r,RelayRate rate)
         {
             object u=RelayJson.Get(body,"usage");

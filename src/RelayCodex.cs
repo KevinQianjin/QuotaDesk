@@ -13,7 +13,15 @@ namespace QuotaDesk
         public string Id, Directory, Title, History, Status, Marker;
         public bool Terminal, Exhausted;
         public long UpdatedSeconds;
+        internal string Messages, Goal;
+        internal CodexFileSuggestions Suggestions;
         public override string ToString() { return Title+" · "+Directory; }
+    }
+
+    internal sealed class RelayThreadPage
+    {
+        internal List<RelayThread> Threads;
+        internal string Next;
     }
 
     // Only documented, read-only App Server calls are issued by this session.
@@ -26,7 +34,7 @@ namespace QuotaDesk
         private int sequence;
         internal RelayCodex(string executable,string profile,CancellationToken cancel,Action<string> diagnostic=null)
         {
-            if (string.IsNullOrEmpty(executable)) throw new IOException("未找到官方 codex.exe，可匯入 Markdown。");
+            if (string.IsNullOrEmpty(executable)) throw new IOException("未找到官方 codex.exe。可在 Codex 額度卡的「同步設定」指定 CLI，再回來選對話。");
             var start=new ProcessStartInfo(executable,"app-server") { UseShellExecute=false, CreateNoWindow=true,
                 RedirectStandardInput=true, RedirectStandardOutput=true, RedirectStandardError=true, StandardOutputEncoding=Encoding.UTF8 };
             if (!string.IsNullOrWhiteSpace(profile)) start.EnvironmentVariables["CODEX_HOME"]=profile;
@@ -73,6 +81,12 @@ namespace QuotaDesk
             catch (InvalidDataException) { if(autoBind) throw new IOException("請在進度頁選定目前帳戶的 Codex 對話。"); reply=Call("thread/list",new { cwd=root,limit=60 }); }
             return RelayJson.List(reply,"data").Select(ThreadItem).Where(t=>SameDir(t.Directory,root)).ToList();
         }
+        internal RelayThreadPage Browse(string cursor,string search)
+        {
+            var reply=Call("thread/list",new {currentAccountOnly=true,sortKey="updated_at",sortDirection="desc",limit=40,cursor=cursor,
+                searchTerm=string.IsNullOrWhiteSpace(search)?null:search.Trim(),sourceKinds=new[]{"cli","vscode","appServer","exec"}});
+            return new RelayThreadPage {Threads=RelayJson.List(reply,"data").Select(ThreadItem).Where(t=>!string.IsNullOrWhiteSpace(t.Directory)).ToList(),Next=RelayJson.Str(reply,"nextCursor")};
+        }
         internal static bool SameDir(string a,string b)
         {
             return !string.IsNullOrWhiteSpace(a) && !string.IsNullOrWhiteSpace(b) &&
@@ -85,20 +99,45 @@ namespace QuotaDesk
             if (!Guid.TryParse(value,out id)) throw new IOException("請貼上本機 Codex 對話連結或識別碼。");
             return id.ToString();
         }
-        internal RelayThread Read(string id)
+        internal RelayThread Read(string id,bool discover=false)
         {
             id=ThreadId(id);
             var meta=Call("thread/read",new { threadId=id });
             var thread=RelayJson.Get(meta,"thread"); var t=ThreadItem(thread);
-            object[] turns;
-            try { turns=RelayJson.List(Call("thread/turns/list",new { threadId=id,limit=5,sortDirection="desc",itemsView="full" }),"data").Reverse().ToArray(); }
+            if(t.Id!=id)throw new IOException("Codex 回報的對話識別碼不一致。");
+            if(discover)t.Suggestions=new CodexFileSuggestions(t.Directory);
+            object reply;
+            try { reply=TurnPage(id,null); }
             catch (InvalidDataException)
-            { turns=RelayJson.List(RelayJson.Get(Call("thread/read",new { threadId=id,includeTurns=true }),"thread"),"turns"); }
-            return ReadTurns(t,turns);
+            {
+                var whole=RelayJson.Get(Call("thread/read",new { threadId=id,includeTurns=true }),"thread");
+                if(RelayJson.Str(whole,"id")!=id || !SameDir(RelayJson.Str(whole,"cwd"),t.Directory))throw new IOException("對話的工作目錄已變更。");
+                var turns=RelayJson.List(whole,"turns");
+                if(discover)foreach(var turn in turns.Reverse()) t.Suggestions.Include(turn,deadline.Token);
+                return ReadTurns(t,turns);
+            }
+            ReadTurns(t,RelayJson.List(reply,"data").Reverse().ToArray());
+            if(!discover)return t;
+            var cursors=new HashSet<string>();
+            while(true)
+            {
+                foreach(var turn in RelayJson.List(reply,"data")) t.Suggestions.Include(turn,deadline.Token);
+                string next=RelayJson.Str(reply,"nextCursor");
+                if(next.Length==0)break;
+                if(t.Suggestions.Turns>=1000 || t.Suggestions.Limited){t.Suggestions.Limited=true;break;}
+                if(!cursors.Add(next)){t.Suggestions.Limited=true;break;}
+                deadline.CancelAfter(45000);
+                reply=TurnPage(id,next);
+            }
+            return t;
+        }
+        private object TurnPage(string id,string cursor)
+        {
+            return Call("thread/turns/list",new {threadId=id,limit=5,cursor=cursor,sortDirection="desc",itemsView="full"});
         }
         internal static RelayThread ReadTurns(RelayThread t,object[] turns)
         {
-            var history=new StringBuilder();
+            var history=new StringBuilder();var messages=new StringBuilder();
             foreach (var turn in turns.Skip(Math.Max(0,turns.Length-5)))
             {
                 foreach (var item in RelayJson.List(turn,"items"))
@@ -108,7 +147,13 @@ namespace QuotaDesk
                     else if (type=="userMessage") text=string.Join("\n",RelayJson.List(item,"content").Where(c=>RelayJson.Str(c,"type")=="text").Select(c=>RelayJson.Str(c,"text")));
                     else if (type=="commandExecution") text=RelayJson.Str(item,"command")+" · exit "+Convert.ToString(RelayJson.Get(item,"exitCode"))+"\n"+RelayJson.Str(item,"aggregatedOutput");
                     else if (type=="fileChange") text=string.Join("\n",RelayJson.List(item,"changes").Select(c=>RelayJson.Str(c,"path")));
-                    if (text.Length>0) history.AppendLine(type+" · "+RelayJson.Short(text,2400));
+                    if (text.Length>0)
+                    {
+                        var excerpt=type+" · "+RelayJson.Short(text,2400);
+                        history.AppendLine(excerpt);
+                        if(type=="userMessage" || type=="agentMessage")messages.AppendLine(excerpt);
+                        if(type=="userMessage")t.Goal=RelayFiles.Scrub(RelayJson.Short(text.Trim(),480));
+                    }
                 }
             }
             var last=turns.LastOrDefault();
@@ -120,6 +165,7 @@ namespace QuotaDesk
             t.Marker=RelayJson.Str(last,"id")+"/"+state;
             string content=history.ToString();
             t.History=RelayFiles.Scrub(content.Substring(Math.Max(0,content.Length-18000)));
+            content=messages.ToString();t.Messages=RelayFiles.Scrub(content.Substring(Math.Max(0,content.Length-18000)));
             return t;
         }
         public void Dispose()

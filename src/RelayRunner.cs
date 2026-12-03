@@ -168,7 +168,7 @@ namespace QuotaDesk
                     int code=await Task.Run(()=>Test(p.Reproduce,draft.Folder,limit,cancel,out baseline),cancel).ConfigureAwait(false);
                     p.Evidence="重現檢查 "+baseline;
                     if(code==0) { Record(p,"重現檢查已通過，請核對工作目標。"); return; }
-                    if(p.ShareContext) packet+="\n\n本機重現結果\n"+RelayJson.Short(baseline,8000);
+                    if(p.ShareContext && !p.ReviewThreadFiles) packet+="\n\n本機重現結果\n"+RelayJson.Short(baseline,8000);
                 }
                 foreach(var f in p.Files)
                     if(RelayFiles.Digest(RelayFiles.At(draft.Folder,f))!=draft.Before[f]) throw new IOException("重現步驟改動了授權檔案，請檢查驗證命令。");

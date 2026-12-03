@@ -42,8 +42,8 @@ namespace QuotaDesk
             {
                 LoadRelay();
                 var settings=Application.OpenForms.OfType<DisplayForm>().FirstOrDefault(f=>f.Visible);
-                if(settings!=null) { using(var dialog=new RelayWorkbench(relay)) dialog.ShowDialog(settings); return; }
-                if(workbench==null || workbench.IsDisposed) workbench=new RelayWorkbench(relay);
+                if(settings!=null) { using(var dialog=new RelayWorkbench(relay,(service,owner)=>ManageKey(service==Services.Kimi?kimi:deep,owner))) dialog.ShowDialog(settings); return; }
+                if(workbench==null || workbench.IsDisposed) workbench=new RelayWorkbench(relay,(service,owner)=>ManageKey(service==Services.Kimi?kimi:deep,owner));
                 if(!workbench.Visible) workbench.Show(this);
                 if(workbench.WindowState==FormWindowState.Minimized)workbench.WindowState=FormWindowState.Normal;
                 workbench.Activate();

@@ -74,7 +74,7 @@ namespace QuotaDesk
                 catch (NotSupportedException) { }
                 catch (IOException) { }
             }
-            return null;
+            return CodexPackage.FindCli();
         }
 
         internal static string InDirectory(string dir)

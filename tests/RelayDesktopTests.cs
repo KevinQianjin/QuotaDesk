@@ -30,7 +30,7 @@ namespace QuotaDesk
             string cwd=File.ReadAllText(Path.Combine(folder,"cwd"));
             string state=File.ReadAllText(Path.Combine(folder,"turn"));
             bool exhausted=state=="exhausted" || state=="old";
-            var thread=new {id=ExampleThread,cwd=cwd,name="Example worktree",status=new {type="notLoaded"},
+            var thread=new {id=ExampleThread,cwd=cwd,name=state=="discovery"?"整理月底報告":"Example worktree",status=new {type="notLoaded"},
                 updatedAt=DateTimeOffset.UtcNow.AddMinutes(state=="old"?-15:0).ToUnixTimeSeconds()};
             string line;
             while((line=input.ReadLine())!=null)
@@ -41,6 +41,21 @@ namespace QuotaDesk
                 string method=RelayJson.Str(request,"method");object result;
                 if(method=="initialized")continue;
                 if(method=="initialize")result=new { userAgent="fixture" };
+                else if(state=="discovery" && method=="thread/list")
+                {
+                    object arguments=RelayJson.Get(request,"params");
+                    if(!object.Equals(RelayJson.Get(arguments,"currentAccountOnly"),true) || RelayJson.Get(arguments,"cwd")!=null ||
+                        RelayJson.Str(arguments,"sortKey")!="updated_at")return 2;
+                    string search=RelayJson.Str(arguments,"searchTerm"),cursor=RelayJson.Str(arguments,"cursor");
+                    result=new {data=cursor.Length==0 && (search.Length==0 || search=="交接")?new[]{thread}:new[]{thread}.Take(0).ToArray(),nextCursor=cursor.Length==0?"page-two":null};
+                }
+                else if(state=="discovery" && method=="thread/turns/list")
+                {
+                    object arguments=RelayJson.Get(request,"params");
+                    if(RelayJson.Str(arguments,"itemsView")!="full" || RelayJson.Str(arguments,"threadId")!=ExampleThread)return 2;
+                    bool first=RelayJson.Str(arguments,"cursor")=="";
+                    result=new {data=new[]{DiscoveryTurn(cwd,first)},nextCursor=first?"older-turn":null};
+                }
                 else if(method=="thread/list")result=new {data=new[]{thread}};
                 else if(method=="thread/read")result=new {thread=thread};
                 else if(method=="thread/turns/list")result=new {data=new[]{new {id="example-turn",status=state=="active"?"inProgress":exhausted?"failed":"completed",

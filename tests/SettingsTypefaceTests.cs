@@ -57,7 +57,14 @@ namespace QuotaDesk
                     {
                         var links = Descendants(dialog).OfType<SettingsNavItem>().OrderBy(nav => nav.TabIndex).ToArray();
                         var tabs = Descendants(dialog).OfType<TabControl>().Single();
-                        Check(links.Length == 5 && links[0].Checked, "the native settings navigation selects the default page");
+                        Check(links.Count(item=>item.Visible)==3 && links[0].Checked, "only three common categories appear on the default settings page");
+                        var more=(Button)dialog.Controls.Find("MoreSettings",true).Single();
+                        more.PerformClick();
+                        var menu=PrivateField<ContextMenuStrip>(Descendants(dialog).OfType<SettingsShell>().Single(),"extra");
+                        Check(menu.Visible && menu.Items.Count==2, "the compact menu contains both additional settings categories");
+                        menu.Items[1].PerformClick();menu.Close();
+                        Check(tabs.SelectedTab.Text=="額度工具" && more.Text.Contains("額度工具"), "advanced tools can be opened from More");
+                        links[0].PerformClick();
                         dialog.ClientSize = new Size(824, 514);
                         Application.DoEvents();
                         Check(links[0].Left == links[1].Left && links[1].Top > links[0].Top, "wide settings use the side rail");

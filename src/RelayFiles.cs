@@ -29,6 +29,7 @@ namespace QuotaDesk
         private static readonly HashSet<string> ignores=new HashSet<string>(new[]{".git",".svn",".hg","node_modules",".venv","venv","__pycache__","bin","obj",".vs",".next","target"},StringComparer.OrdinalIgnoreCase);
         private static readonly Regex secret=new Regex(@"-----BEGIN [^\r\n]*PRIVATE KEY-----|\b(?:sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9_]{20,}|github_pat_[A-Za-z0-9_]+|AKIA[A-Z0-9]{16})",RegexOptions.CultureInvariant);
         private static readonly Regex assignment=new Regex(@"(?im)\b(?:api[_-]?key|access[_-]?token|client[_-]?secret|password)\b[""']?\s*[:=]\s*[""'][^""'\r\n]{8,}[""']|(?i:\bBearer\s+[A-Za-z0-9/_.=+-]{16,})",RegexOptions.CultureInvariant);
+        internal static bool HasCredential(string value) { return secret.IsMatch(value) || assignment.IsMatch(value); }
         internal static string Scrub(string value) { return assignment.Replace(secret.Replace(value??"","[已遮蔽憑證]"),"[已遮蔽憑證]"); }
         internal static bool Excluded(string name)
         {
@@ -98,14 +99,17 @@ namespace QuotaDesk
             if (!File.Exists(path)) return "";
             if (Path.GetExtension(path).Equals(".docx",StringComparison.OrdinalIgnoreCase))
             {
-                using (var s=File.OpenRead(path))
-                using (var z=new ZipArchive(s,ZipArchiveMode.Read))
-                    return string.Join("\n",Paragraphs(WordXml(z)).Select(p=>string.Concat(Runs(p).Select(n=>n.InnerText))));
+                try
+                {
+                    if(new FileInfo(path).Length>32*1024*1024) throw new IOException(Path.GetFileName(path)+" 超過 Word 檔案大小上限。");
+                    using (var s=File.OpenRead(path))
+                    using (var z=new ZipArchive(s,ZipArchiveMode.Read))
+                        return string.Join("\n",Paragraphs(WordXml(z)).Select(p=>string.Concat(Runs(p).Select(n=>n.InnerText))));
+                }
+                catch(InvalidDataException){throw new IOException(Path.GetFileName(path)+" 無法讀取 Word 內容，請另存一份 .docx。");}
+                catch(XmlException){throw new IOException(Path.GetFileName(path)+" 的 Word 內容不完整。");}
             }
-            if (new FileInfo(path).Length>384*1024) throw new IOException("單一文字檔超過 384 KB，請縮小交接範圍。");
-            string text=File.ReadAllText(path,RelayJson.Utf8);
-            if (text.IndexOf('\0')>=0) throw new IOException("請選 UTF-8 文字或 DOCX 文件。");
-            return text;
+            Encoding encoding;bool bom;return RelayText.Read(path,out encoding,out bom);
         }
         internal static void Change(string path,string text)
         {
@@ -129,10 +133,7 @@ namespace QuotaDesk
             }
             else
             {
-                bool bom=false;
-                if (File.Exists(path)) using (var s=File.OpenRead(path)) bom=s.ReadByte()==239 && s.ReadByte()==187 && s.ReadByte()==191;
-                Directory.CreateDirectory(Path.GetDirectoryName(path));
-                File.WriteAllText(path,text,new UTF8Encoding(bom));
+                RelayText.Write(path,text);
             }
         }
         internal static IEnumerable<string> Tree(string dir)
@@ -145,7 +146,7 @@ namespace QuotaDesk
                 else yield return path;
             }
         }
-        internal static string Packet(RelayProject p,RelayStore store=null)
+        internal static string Packet(RelayProject p,RelayStore store=null,bool preview=false)
         {
             var text=new StringBuilder();
             text.AppendLine("# "+p.Name).AppendLine().AppendLine("## 目標").AppendLine(p.Goal);
@@ -156,25 +157,26 @@ namespace QuotaDesk
             {
                 string path=At(p.Root,rel);
                 string content=Content(path);
-                if (secret.IsMatch(content) || assignment.IsMatch(content)) throw new IOException(rel+" 含有疑似憑證，請移除該檔或清理內容。");
+                if (HasCredential(content)) throw new IOException(rel+" 含有疑似憑證，請移除該檔或清理內容。");
                 if (p.DiffOnly)
                 {
                     if (store==null) throw new IOException("尚未建立差異基準。");
-                    content=Difference(BaseText(store,p,rel,content),content);
+                    content=Difference(BaseText(store,p,rel,content,preview),content);
                 }
                 text.AppendLine().AppendLine("### "+rel).AppendLine("SHA-256 "+Digest(path)).AppendLine(content);
                 if (text.Length>640*1024) throw new IOException("交接單過大，請縮減授權範圍。");
             }
             return Scrub(text.ToString());
         }
-        internal static string BaseText(RelayStore store,RelayProject p,string rel,string current)
+        internal static string BaseText(RelayStore store,RelayProject p,string rel,string current,bool preview=false)
         {
             string home=Path.Combine(store.JobDir(p.Job),"base");
             string name=Path.Combine(home,RelayJson.Hash(Encoding.UTF8.GetBytes(rel))+".txt");
             lock(store.Gate)
             {
                 if (File.Exists(name)) return File.ReadAllText(name,RelayJson.Utf8);
-                if(secret.IsMatch(current) || assignment.IsMatch(current)) throw new IOException(rel+" 含有疑似憑證，請清理後再建立差異基準。");
+                if(preview)return current;
+                if(HasCredential(current)) throw new IOException(rel+" 含有疑似憑證，請清理後再建立差異基準。");
                 var bytes=Encoding.UTF8.GetBytes(current);
                 LocalFiles.Write(name,s=>s.Write(bytes,0,bytes.Length));
                 return current;

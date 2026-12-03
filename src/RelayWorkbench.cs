@@ -1,10 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Drawing;
-using System.Globalization;
 using System.IO;
 using System.Linq;
-using System.Text;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 
@@ -58,21 +56,21 @@ namespace QuotaDesk
         {
             var l=Ui.Table(2,1);Ui.Col(l,140);Ui.Col(l,-1);Ui.Row(l,-1);l.Controls.Add(Ui.Label(title,Ui.Body,Ui.Ink),0,0);l.Controls.Add(c,1,0);return l;
         }
-        internal RelayWorkbench(RelayController controller)
+        internal RelayWorkbench(RelayController controller,Func<string,IWin32Window,Task> connectAccount=null)
         {
-            hub=controller;
-            Ui.ConfigureForm(this,"目前工作",new Size(790,590),true);
+            hub=controller;connect=connectAccount;
+            Ui.ConfigureForm(this,"目前工作",new Size(640,370),true);
             MinimumSize=new Size(540,390);StartPosition=FormStartPosition.CenterParent;
             var main=Grid(1,42,-1,44);main.Padding=new Padding(12);
             var top=Ui.Table(3,1);Ui.Col(top,-1);Ui.Col(top,100);Ui.Col(top,100);Ui.Row(top,-1);
             top.Controls.Add(jobs,0,0);top.Controls.Add(Button("新增專案",NewProject),1,0);top.Controls.Add(Button("下一項工作",NextJob),2,0);
             main.Controls.Add(top,0,0);main.Controls.Add(tabs,0,1);
-            main.Controls.Add(Line(state,Button("儲存設定",Save,true),Button("關閉",Close)),0,2);Controls.Add(main);
+            main.Controls.Add(Line(state,Button("儲存設定",()=>{Save();ShowAdvanced(false);},true),Button("返回交接",()=>ShowAdvanced(false))),0,2);Controls.Add(main);
             BuildProgress();BuildProject();BuildRates();BuildLedger();BuildStorage();
             jobs.SelectedIndexChanged+=(s,e)=>{ if(!loading && jobs.SelectedItem!=null) SelectProject(((RelayProject)jobs.SelectedItem).Id); };
             tabs.SelectedIndexChanged+=(s,e)=>Safe(RefreshStatus);
-            timer.Tick+=(s,e)=>Safe(RefreshStatus);
-            Reload(null);timer.Start();
+            timer.Tick+=(s,e)=>{if(advanced.Visible)Safe(RefreshStatus);};
+            LayoutHome(main);Reload(null);timer.Start();
         }
         private void Reload(string preferred)
         {
@@ -100,7 +98,7 @@ namespace QuotaDesk
             if(!p.Closed && MessageBox.Show(this,"封存目前進度與費用，沿用這個專案的設定開始另一項工作？","下一項工作",MessageBoxButtons.OKCancel)!=DialogResult.OK) return;
             if(!p.Closed) hub.Store.Archive(p);
             p=p.Copy();
-            p.Job=Guid.NewGuid().ToString("N"); p.Closed=false;p.Thread=null;p.Context="";p.Goal="";p.Evidence="";p.Progress="";p.Draft=null;
+            p.Job=Guid.NewGuid().ToString("N"); p.Closed=false;p.ReviewThreadFiles=false;p.SkippedFiles=new string[0];p.Thread=null;p.Context="";p.Goal="";p.Evidence="";p.Progress="";p.Draft=null;
             p.Notice=p.LastQuotaEvent=p.LastRunKey=p.ThreadMarker=p.SourceCheckpoint=null;p.SourceStopped=false;p.Auto=false;p.Tokens.Clear();p.FileVersions.Clear();
             hub.Store.Put(p);Reload(p.Id);tabs.SelectedIndex=1;hub.Configure();
         }
@@ -118,9 +116,9 @@ namespace QuotaDesk
             name.Text=p.Name;path.Text=p.Root;goal.Text=p.Goal;files.Lines=p.Files;context.Text=p.Context;
             source.SelectedIndex=p.OriginalProvider==Services.Codex?0:p.OriginalProvider==Services.Antigravity?1:2;
             watch.Checked=p.Watch;share.Checked=p.ShareContext;diffs.Checked=p.DiffOnly;verify.Text=p.Verify;reproduce.Text=p.Reproduce;
-            LoadRates(p);LoadStorage(p);RefreshStatus();
+            LoadRates(p);LoadStorage(p);RefreshStatus();ShowHomeJob();
         }
-        private void Save()
+        private void Save(bool prepareReview=false)
         {
             var p=Editable();
             string oldProvider=p.OriginalProvider;
@@ -131,10 +129,11 @@ namespace QuotaDesk
             // Do not replace new externally observed history with an untouched text box.
             if (context.Modified || string.IsNullOrEmpty(p.Thread)) p.Context=RelayFiles.Scrub(context.Text);
             if(oldProvider!=p.OriginalProvider || context.Modified || !p.Files.SequenceEqual(Current.Files,StringComparer.OrdinalIgnoreCase)) { p.SourceCheckpoint=null;p.SourceStopped=false; }
-            if(p.OriginalProvider!=Services.Codex) p.Thread=null;
+            if(p.OriginalProvider!=Services.Codex) {p.Thread=null;p.ReviewThreadFiles=false;p.SkippedFiles=new string[0];}
             ReadRates(p);
             if(p.Auto && p.Paid && p.OriginalProvider!="手動") {p.Watch=true;watch.Checked=true;}
-            ReadStorage(p);var checkpointFiles=p.FileVersions;RelayController.Snapshot(p,hub.Store);
+            ReadStorage(p);var checkpointFiles=p.FileVersions;
+            if(!prepareReview)RelayController.Snapshot(p,hub.Store);
             if(p.OriginalProvider==Services.Antigravity && p.SourceStopped && (checkpointFiles.Count!=p.FileVersions.Count ||
                 p.FileVersions.Any(f=>!checkpointFiles.ContainsKey(f.Key) || checkpointFiles[f.Key]!=f.Value))) {p.SourceStopped=false;p.SourceCheckpoint=null;}
             hub.Store.Put(p);hub.Configure();context.Modified=false;state.Text=hub.GatewayProblem??"已儲存這個專案的設定。";
@@ -144,7 +143,7 @@ namespace QuotaDesk
             var g=Page("專案",35,34,32,-38,36,-62,35,35);
             g.Controls.Add(Caption("專案名稱",name),0,0);g.Controls.Add(path,0,1);
             g.Controls.Add(Ui.Label("工作目標",Ui.Bold,Ui.Ink),0,2);g.Controls.Add(goal,0,3);
-            g.Controls.Add(Line(Ui.Label("可傳送及修訂的檔案",Ui.Bold,Ui.Ink),Button("選擇工作檔…",AddFiles)),0,4);
+            g.Controls.Add(Line(Ui.Label("工作檔案",Ui.Bold,Ui.Ink),Button("從 Codex 對話帶入",()=>Link(true)),Button("手動選檔…",AddFiles)),0,4);
             g.Controls.Add(files,0,5);g.Controls.Add(Line(watch,diffs),0,6);
             source.Items.AddRange(new[]{"Codex","Antigravity","手動／其他工具"});g.Controls.Add(Caption("工作來源",source),0,7);
         }
@@ -162,10 +161,10 @@ namespace QuotaDesk
         private void BuildProgress()
         {
             var g=Page("進度",40,35,-1,38,42,42);
-            g.Controls.Add(Line(Button("找 Codex 對話",()=>Link(true)),Button("貼上對話連結",()=>Link(false)),Button("匯入 Markdown",Import)),0,0);
+            g.Controls.Add(Line(Button("選 Codex 對話",()=>Link(true)),Button("貼上對話連結",()=>Link(false)),Button("匯入 Markdown",Import)),0,0);
             g.Controls.Add(Line(Ui.Label("交接紀錄，可貼上回覆或拖入 Markdown",Ui.Bold,Ui.Ink),Button("進度與下一步",()=>{
                 var p=Current;if(p==null)throw new IOException("請先新增專案。");
-                string next=p.Draft!=null?"開啟修訂草稿，檢查差異及驗證結果。":!p.Paid?"可匯出交接單，或在「模型與預算」設定接手。":
+                string next=p.Draft!=null?"開啟修訂草稿，檢查差異及驗證結果。":!p.Paid?"按「匯出交接單」存到本機，或選「現在交接」讓模型接手。":
                     !p.SourceStopped?"等候來源停筆，或查看最新工作紀錄。":"可預覽交接內容並接續工作。";
                 ShowText("進度與下一步",p.Name+"\n"+p.Goal+"\n\n"+p.Progress+"\n"+next+"\n\n本機驗證\n"+p.Evidence+"\n\n來源紀錄\n"+p.Context);
             })),0,1);
@@ -178,42 +177,8 @@ namespace QuotaDesk
                 RelayController.Snapshot(p,hub.Store);p.SourceStopped=true;p.SourceCheckpoint=Guid.NewGuid().ToString("N");
                 p.Progress="已記下本次停筆，等待官方額度回報。";hub.Store.Put(p);hub.Configure();hub.Tick();
             })),0,3);
-            g.Controls.Add(Line(Button("預覽交接單",()=>Packet(false)),Button("匯出交接單",()=>Packet(true)),Button("現在交接",ManualRun,true)),0,4);
+            g.Controls.Add(Line(Button("匯出交接單",()=>ReviewCurrent(true)),Button("現在交接",()=>ReviewCurrent(false),true)),0,4);
             g.Controls.Add(Line(Button("查看修訂草稿",Draft),Button("暫停本項工作",Pause),Button("驗證命令…",Commands)),0,5);
-        }
-        private async void Link(bool list)
-        {
-            try
-            {
-                Save();var p=Editable();RelayThread t;
-                if(list)
-                {
-                    var found=await Task.Run(()=>hub.Find(p.Root)); if(IsDisposed || id!=p.Id) return;
-                    if(found.Count==0) throw new IOException("這個工作目錄沒有可讀對話。可貼本機對話連結，或從原環境匯入 Markdown。");
-                    using(var dialog=new Form())
-                    {
-                        var grid=QuotaToolUi.Layout(dialog,"選擇 Codex 對話",new Size(590,330),-1,42);
-                        var items=new ListBox { Dock=DockStyle.Fill };items.Items.AddRange(found.ToArray());items.SelectedIndex=0;
-                        grid.Controls.Add(items,0,0);grid.Controls.Add(Button("連接此對話",()=>dialog.DialogResult=DialogResult.OK,true),0,1);
-                        if(dialog.ShowDialog(this)!=DialogResult.OK)return;
-                        string link=((RelayThread)items.SelectedItem).Id;t=await Task.Run(()=>hub.Read(link));
-                    }
-                }
-                else
-                {
-                    string input=Input("本機對話連結或識別碼","",false);if(input==null)return;
-                    t=await Task.Run(()=>hub.Read(input));
-                }
-                if(IsDisposed || id!=p.Id)return;
-                p=Editable();
-                if(!RelayCodex.SameDir(t.Directory,p.Root))
-                {
-                    if(MessageBox.Show(this,"這段對話在另一個工作目錄。為此目錄新增專案並重新選取授權檔案？\n"+t.Directory,
-                        "確認 Worktree",MessageBoxButtons.OKCancel)!=DialogResult.OK)return;
-                    p=new RelayProject { Root=RelayFiles.Root(t.Directory),Name=t.Title,Goal=p.Goal };
-                }
-                hub.Link(p,t);Reload(p.Id);
-            }catch(Exception ex){ if(!IsDisposed)MessageBox.Show(this,ex.Message,"連接對話"); }
         }
         private void Import()
         {
@@ -223,37 +188,7 @@ namespace QuotaDesk
         {
             if(new FileInfo(file).Length>256*1024) throw new IOException("請選取 256 KB 以內的摘要。");
             if(source.SelectedIndex==0)source.SelectedIndex=2;
-            context.Text=RelayFiles.Scrub(File.ReadAllText(file,RelayJson.Utf8));context.Modified=true;Save();
-        }
-        private void Packet(bool export)
-        {
-            Save();var p=Editable();string packet=RelayFiles.Packet(p,hub.Store);
-            if(!export) { ShowText("將傳送的交接內容",packet);return; }
-            using(var d=new SaveFileDialog { FileName="handoff.md",Filter="Markdown|*.md" })
-                if(d.ShowDialog(this)==DialogResult.OK) File.WriteAllText(d.FileName,packet,new UTF8Encoding(true));
-        }
-        private async void ManualRun()
-        {
-            try
-            {
-                Save();var p=Editable();
-                if(!p.Paid || p.Rates.Count==0 || p.Files.Length==0) throw new IOException("請選擇工作檔並在「模型與預算」啟用接手模型。");
-                string packet=RelayFiles.Packet(p,hub.Store);
-                if(!ReviewPacket(p,packet))return;
-                state.Text="正在交接…"; await hub.Start(p.Id,packet,true);if(!IsDisposed) RefreshStatus();
-            }
-            catch(Exception ex){if(!IsDisposed) MessageBox.Show(this,ex.Message,"工作交接");}
-        }
-        private bool ReviewPacket(RelayProject p,string packet)
-        {
-            using(var d=new Form())
-            {
-                var g=QuotaToolUi.Layout(d,"確認交接內容",new Size(675,470),42,-1,42);
-                g.Controls.Add(Ui.Label(string.Join(" → ",p.Rates.Select(r=>r.ToString()))+" · 預算 "+p.Budget.ToString("0.00")+" "+p.Currency,Ui.Bold,Ui.Ink),0,0);
-                var txt=Field(true);txt.ReadOnly=true;txt.Text=packet;g.Controls.Add(txt,0,1);
-                g.Controls.Add(Button("來源已停止寫入，確認傳送",()=>d.DialogResult=DialogResult.OK,true),0,2);
-                return d.ShowDialog(this)==DialogResult.OK;
-            }
+            context.Text=RelayFiles.Scrub(RelayFiles.Content(file));context.Modified=true;Save();
         }
         private void Pause()
         {
@@ -323,6 +258,6 @@ namespace QuotaDesk
                 g.Controls.Add(Button("關閉",d.Close),0,1);d.ShowDialog(this);
             }
         }
-        protected override void Dispose(bool disposing) { if(disposing) timer.Dispose();base.Dispose(disposing); }
+        protected override void Dispose(bool disposing) { if(disposing){closed.Cancel();timer.Dispose();}base.Dispose(disposing); }
     }
 }

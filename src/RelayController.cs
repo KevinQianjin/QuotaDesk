@@ -16,6 +16,7 @@ namespace QuotaDesk
         private readonly Func<string> cli, profile;
         private readonly Func<string,DateTime?> depleted;
         private readonly CancellationTokenSource life=new CancellationTokenSource();
+        private readonly HashSet<string> reviews=new HashSet<string>();
         private readonly Dictionary<string,CancellationTokenSource> busy=new Dictionary<string,CancellationTokenSource>();
         private readonly Dictionary<string,long> lastScan=new Dictionary<string,long>();
         private readonly Dictionary<string,string> stamps=new Dictionary<string,string>();
@@ -63,13 +64,31 @@ namespace QuotaDesk
                 }
             }
         }
+        internal bool BeginReview(string id) { lock(busy) return !busy.ContainsKey(id) && reviews.Add(id); }
+        internal void EndReview(string id) { lock(busy) reviews.Remove(id); }
+        internal void AcceptReview(RelayProject chosen)
+        {
+            lock(Store.Gate)
+            {
+                var current=Store.Get(chosen.Id);
+                if(current==null || current.Closed || current.Job!=chosen.Job || current.Thread!=chosen.Thread || current.Draft!=null ||
+                    !RelayCodex.SameDir(current.Root,chosen.Root))throw new RelayRefused("工作已變更，請重新開啟交接。");
+                if(current.Currency!=chosen.Currency && Store.Entries(current.Job).Count>0)throw new RelayRefused("此工作已經有帳目，請沿用原幣別。");
+                var next=current.Copy();
+                if(!next.Paid){next.Auto=false;next.AllowGateway=false;next.Apply=false;}
+                next.Paid=true;next.ReviewThreadFiles=chosen.ReviewThreadFiles;next.Files=chosen.Files;
+                next.SkippedFiles=chosen.SkippedFiles;next.Goal=chosen.Goal;next.ShareContext=chosen.ShareContext;
+                next.Context=chosen.Context;next.Rates=chosen.Rates;next.Budget=chosen.Budget;next.Currency=chosen.Currency;
+                Store.Put(next);
+            }
+        }
         internal bool Busy(string id) { lock(busy) return busy.ContainsKey(id); }
         internal void Cancel(string id) { lock(busy) { CancellationTokenSource c;if(busy.TryGetValue(id,out c)) c.Cancel(); } }
         private CancellationTokenSource Enter(string id)
         {
             lock(busy)
             {
-                if(busy.ContainsKey(id)) throw new RelayRefused("工作正在處理，請稍候。");
+                if(busy.ContainsKey(id) || reviews.Contains(id)) throw new RelayRefused("工作正在處理，請稍候。");
                 return busy[id]=CancellationTokenSource.CreateLinkedTokenSource(life.Token);
             }
         }
@@ -90,6 +109,16 @@ namespace QuotaDesk
         {
             using(var rpc=new RelayCodex(cli(),profile(),life.Token)) return rpc.Find(folder);
         }
+        internal RelayThreadPage Browse(string cursor,string search,CancellationToken token)
+        {
+            using(var cancel=CancellationTokenSource.CreateLinkedTokenSource(life.Token,token))
+            using(var rpc=new RelayCodex(cli(),profile(),cancel.Token))return rpc.Browse(cursor,search);
+        }
+        internal RelayThread Discover(string id,CancellationToken token)
+        {
+            using(var cancel=CancellationTokenSource.CreateLinkedTokenSource(life.Token,token))
+            using(var rpc=new RelayCodex(cli(),profile(),cancel.Token))return rpc.Read(id,true);
+        }
         internal RelayThread Read(string id)
         {
             using(var rpc=new RelayCodex(cli(),profile(),life.Token)) return rpc.Read(id);
@@ -98,12 +127,14 @@ namespace QuotaDesk
         {
             if(!RelayCodex.SameDir(t.Directory,p.Root)) throw new RelayRefused("實際工作目錄不同，請先選擇 "+t.Directory);
             p.Thread=t.Id;p.SourceStatus=t.Status;p.SourceStopped=t.Terminal;p.ThreadMarker=t.Marker;
-            p.Context=t.History;
+            p.Context=p.ReviewThreadFiles?t.Messages:t.History;
         }
         internal void Link(RelayProject p,RelayThread t)
         {
+            p.ReviewThreadFiles=true;
+            if(string.IsNullOrWhiteSpace(p.Goal))p.Goal=string.IsNullOrWhiteSpace(t.Goal)?t.Title:t.Goal;
             TakeThread(p,t);p.OriginalProvider=Services.Codex;p.SourceCheckpoint=null;p.Updated=DateTime.UtcNow.Ticks;
-            Snapshot(p,Store);Store.Put(p);Configure();
+            Store.Put(p);Configure();
         }
         internal async Task Start(string id,string reviewedPacket,bool userStopped)
         {
@@ -137,7 +168,7 @@ namespace QuotaDesk
             long gen=Interlocked.Read(ref generation);
             foreach(var p in Store.Projects().Where(v=>v.Watch && !v.Closed))
             {
-                if(Busy(p.Id)) continue;
+                lock(busy) if(busy.ContainsKey(p.Id) || reviews.Contains(p.Id))continue;
                 DateTime? currentQuota=depleted(p.OriginalProvider);
                 string stamp=(p.OriginalProvider==Services.Codex?gen:0)+"|"+currentQuota.GetValueOrDefault().Ticks+"|"+string.Join("|",p.Files.Select(f=>{
                     try { var info=new FileInfo(RelayFiles.At(p.Root,f));return info.Exists?info.LastWriteTimeUtc.Ticks+"/"+info.Length:"-"; }
@@ -186,6 +217,12 @@ namespace QuotaDesk
                     string key=thread!=null?p.Thread+"/"+thread.Marker:"agy/"+p.SourceCheckpoint;
                     if(before!=RelayJson.Encode(p)) { p.Updated=DateTime.UtcNow.Ticks;Store.Progress(p); }
                     if(!trigger || !p.Paid || !p.Auto || p.Draft!=null || p.LastRunKey==key) return;
+                    if(p.ReviewThreadFiles && thread!=null)
+                    {
+                        const string waiting="已達交接條件，請在「目前工作」按「繼續交接」確認對話檔案。";
+                        if(p.Progress!=waiting){ Runner.Record(p,waiting);Signal(waiting); }
+                        return;
+                    }
                     if(RelayRunner.LowMemory()) { Runner.Record(p,"等待可用記憶體，已保存進度。");return; }
                     await Runner.Run(p,RelayFiles.Packet(p,Store),key,c.Token).ConfigureAwait(false);
                     Signal(p.Progress);

@@ -42,6 +42,8 @@ namespace QuotaDesk
         private readonly PictureBox mark;
         private readonly TabControl pages;
         private readonly SettingsNavItem[] links;
+        private readonly Button more;
+        private readonly ContextMenuStrip extra=new ContextMenuStrip();
         internal SettingsShell(TabControl pages)
         {
             this.pages = pages;
@@ -84,6 +86,15 @@ namespace QuotaDesk
                 rail.Controls.Add(link);
             }
 
+            more=Ui.Button("更多設定 ▾",false,(s,e)=>extra.Show(more,new Point(0,more.Height)));
+            more.Name="MoreSettings";more.AccessibleName="更多設定";more.AutoSize=false;more.Padding=Padding.Empty;
+            more.TabIndex=3;rail.Controls.Add(more);
+            for(int i=3;i<pages.TabCount;i++)
+            {
+                int page=i;links[i].Visible=false;
+                extra.Items.Add(pages.TabPages[i].Text,null,(s,e)=>pages.SelectedIndex=page);
+            }
+            Ui.StyleMenu(extra);
             card = new Surface
             {
                 Dock = DockStyle.None,
@@ -109,12 +120,13 @@ namespace QuotaDesk
                 return;
             links[i].Checked = true;
             heading.Text = pages.TabPages[i].Text;
+            more.Text=i<3?"更多設定 ▾":heading.Text+" ▾";
         }
 
         internal void Step(int direction)
         {
             pages.SelectedIndex = (pages.SelectedIndex + links.Length + direction) % links.Length;
-            links[pages.SelectedIndex].Focus();
+            if(pages.SelectedIndex<3)links[pages.SelectedIndex].Focus();else more.Focus();
         }
 
         protected override void OnHandleCreated(EventArgs e)
@@ -146,16 +158,17 @@ namespace QuotaDesk
                 brand.SetBounds(brandLeft, px(8), rail.Width - brandLeft, px(44));
             }
 
-            for (int i = 0; i < links.Length; i++)
+            if(more==null)return;
+            for (int i = 0; i < 4; i++)
             {
-                var link = links[i];
-                link.Compact = !wide;
+                Control link=i==3?(Control)more:links[i];
+                if(i<3)links[i].Compact = !wide;
                 if (wide)
                     link.SetBounds(0, px(70 + i * 48), rail.Width, px(41));
                 else
                 {
-                    int start = i * Width / links.Length;
-                    link.SetBounds(start, 0, (i + 1) * Width / links.Length - start - px(3), top - px(5));
+                    int start = i * Width / 4;
+                    link.SetBounds(start, 0, (i + 1) * Width / 4 - start - px(3), top - px(5));
                 }
             }
 
@@ -171,6 +184,7 @@ namespace QuotaDesk
 
         protected override void Dispose(bool disposing)
         {
+            if(disposing && extra!=null) extra.Dispose();
             if (disposing && mark != null && mark.Image != null)
             {
                 mark.Image.Dispose();
