@@ -130,8 +130,9 @@ namespace QuotaDesk
                     }
                     if (entry.Preview.Length < normalized.Length) entry.Preview = entry.Preview.TrimEnd() + "…";
                     bool full = normalized != entry.Preview;
-                    int header = TextRenderer.MeasureText(entry.Author + "   " + entry.Time, Ui.Small).Width +
-                        (entry.User || entry.Empty ? 0 : Px(32)) + (entry.Revision == null ? 0 : Px(94));
+                    int header = AuthorWidth(entry.Author) + Px(6) + TextRenderer.MeasureText(entry.Time ?? "", Ui.Small).Width + Px(7);
+                    if (!entry.User && !entry.Empty) header += Math.Min(LineHeight, Px(24)) + Px(7);
+                    if (entry.Revision != null) header += DraftWidth + Px(4);
                     entry.Width = Math.Min(max, Math.Max(Px(entry.User ? 98 : 178), Math.Max(header, measured.Width + 12) + 2 * inset));
                     entry.BodyHeight = Math.Max(Ui.Body.Height + 6, TextRenderer.MeasureText(entry.Preview, Ui.Body,
                         new Size(Math.Max(1, entry.Width - 2 * inset - 6), int.MaxValue), wrap).Height + 6);
@@ -142,6 +143,8 @@ namespace QuotaDesk
             contentHeight = y;
         }
 
+        private int AuthorWidth(string name) { return TextRenderer.MeasureText(name, Ui.Bold).Width + 2; }
+        private int DraftWidth { get { return Math.Max(Px(76), TextRenderer.MeasureText("查看草稿", Ui.Small).Width + Px(12)); } }
         private int LineHeight { get { return Math.Max(Px(25), Ui.Bold.Height + Px(5)); } }
         private void Reflow(bool follow, int offset)
         {
@@ -237,10 +240,10 @@ namespace QuotaDesk
             Control brand = row.Controls["Brand"], draft = row.Controls["ReplyDraft"];
             if (brand != null) { int side = Math.Min(LineHeight, Px(24)); brand.SetBounds(x, y + (LineHeight - side) / 2, side, side); x += side + Px(7); }
             var author = row.Controls["Author"];
-            int aw = TextRenderer.MeasureText(entry.Author, author.Font).Width + 2;
+            int aw = AuthorWidth(entry.Author);
             author.SetBounds(x, y, aw, LineHeight); x += aw + Px(6);
             int edge = row.Width - pad;
-            if (draft != null) { int w = Math.Max(Px(76), TextRenderer.MeasureText(draft.Text, draft.Font).Width + Px(12)); draft.SetBounds(edge - w, y, w, LineHeight); edge -= w + Px(4); }
+            if (draft != null) { int w = DraftWidth; draft.SetBounds(edge - w, y, w, LineHeight); edge -= w + Px(4); }
             row.Controls["Time"].SetBounds(x, y, Math.Max(1, edge - x), LineHeight);
             var body = row.Controls["MessageText"];
             if (body.Text != entry.Preview) body.Text = entry.Preview;

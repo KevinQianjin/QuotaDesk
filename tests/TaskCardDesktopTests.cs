@@ -152,6 +152,9 @@ namespace QuotaDesk
                     agy.PerformClick();kind.SelectedIndex=1;composer.Text="把兩組的明細補進月報。";
                     Check(history.Controls.Find("ConversationDay",true).Length==1 && history.Controls.Find("ReplyDraft",true).Length==1 && !card.Controls.Find("CardContext",true)[0].Visible,
                         "one day marker, a draft on its own reply and no duplicate global action");
+                    var draftLink=history.Controls.Find("ReplyDraft",true).Single();var timeLabel=draftLink.Parent.Controls["Time"];
+                    Check(timeLabel.Width>=TextRenderer.MeasureText(timeLabel.Text,timeLabel.Font).Width && timeLabel.Right<=draftLink.Left,
+                        "the full time fits next to the draft action on Windows");
                     SaveDialogShot(view,shots,"QuotaDesk-2.20.0-task");
                     CaptureDarkCard(hub,shots,composer.Text,history.Transcript);
                     File.WriteAllText(nativeFile,EditText(p.Files[0],"數字待核對。","產品 12 件、營運 9 件。"));
