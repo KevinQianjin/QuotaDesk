@@ -266,7 +266,10 @@ namespace QuotaDesk
         {
             var stop = DateTime.UtcNow.AddSeconds(5);
             do { Application.DoEvents(); if (ok()) { Check(true, why); return; } Thread.Sleep(10); } while (DateTime.UtcNow < stop);
-            throw new Exception("timeout: " + why);
+            var windows=Application.OpenForms.Cast<Form>().Select(f=>f.GetType().Name+" "+(f.Enabled?"enabled":"disabled")+" "+
+                string.Join(" / ",Descendants(f).Where(c=>c.Visible && (c.Name=="CardSend" || c.Name=="CardOwner" || c.Name=="CardHint" || c.Name=="CardDirection"))
+                    .Select(c=>c.Name+"="+c.Text+" ("+c.Enabled+", "+c.CanSelect+")")));
+            throw new Exception("timeout: " + why+" · "+string.Join(" | ",windows));
         }
         private static void InDialog<T>(Action open, Action<T> interact, [System.Runtime.CompilerServices.CallerLineNumber] int line = 0) where T : Form
         {
@@ -284,12 +287,7 @@ namespace QuotaDesk
                 tick.Start(); open();
                 if(!handled)
                 {
-                    try { Until(()=>handled,"prepare "+typeof(T).Name+" at test line "+line); }
-                    catch (Exception ex)
-                    {
-                        var hints=Application.OpenForms.Cast<Form>().SelectMany(f=>f.Controls.Find("CardHint",true)).Where(c=>c.Visible).Select(c=>c.Text);
-                        throw new Exception(ex.Message+" · "+string.Join(" / ",hints),ex);
-                    }
+                    Until(()=>handled,"prepare "+typeof(T).Name+" at test line "+line);
                 }
             }
             if (error != null) throw error;
