@@ -11,6 +11,9 @@ namespace QuotaDesk
     {
         private readonly ComboBox[] providers=new ComboBox[3];
         private readonly string[] ids=new string[3];
+        private readonly ComboBox chair=new SettingsChoice{Name="DiscussionChair",Anchor=AnchorStyles.Left|AnchorStyles.Right,DropDownStyle=ComboBoxStyle.DropDownList};
+        private readonly CheckBox quote=new SettingsSwitch{Name="DiscussionQuote",Dock=DockStyle.Fill};
+        private string chairModel;
         private readonly TextBox topic=new TextBox{Name="DiscussionTopic",Multiline=true,MaxLength=6000,Dock=DockStyle.Fill,ScrollBars=ScrollBars.Vertical};
         private readonly NumericUpDown rounds=new NumericUpDown{Name="DiscussionRounds",Minimum=1,Maximum=3,Value=1,Dock=DockStyle.None,Anchor=AnchorStyles.Left|AnchorStyles.Right};
         private readonly CheckBox share=new SettingsSwitch{Name="DiscussionShare",Text="附上此任務的交接內容",Dock=DockStyle.Fill};
@@ -18,11 +21,13 @@ namespace QuotaDesk
         internal string Topic{get{return topic.Text;}}
         internal int Rounds{get{return (int)rounds.Value;}}
         internal bool Share{get{return share.Checked;}}
+        internal bool Cite{get{return quote.Checked;}}
+        internal DiscussionSeat Summary{get{return TaskRoutes.ServicesList.Contains(chair.Text)?new DiscussionSeat{Service=chair.Text,Model=chairModel}:null;}}
         internal DiscussionSeat[] Seats{get{return providers.Select((p,i)=>new DiscussionSeat{Service=p.Text,Model=ids[i]}).Where(s=>TaskRoutes.ServicesList.Contains(s.Service)).ToArray();}}
 
-        internal DiscussionSetupDialog(RelayController hub,RelayProject project,string initial)
+        internal DiscussionSetupDialog(RelayController hub,RelayProject project,string initial,DiscussionSeat origin,string quoteSource,bool quoteSelected)
         {
-            var grid=QuotaToolUi.Layout(this,"模型討論",new Size(610,470),38,-1,37,43,43,43,43,41,47);
+            var grid=QuotaToolUi.Layout(this,"模型討論",new Size(630,516),38,-1,37,43,43,43,44,43,41,47);
             grid.Controls.Add(Ui.Label("想讓模型討論什麼？",Ui.Heading,Ui.Ink),0,0);
             topic.Text=initial??"";topic.Font=Ui.Body;topic.AccessibleName="討論議題";grid.Controls.Add(topic,0,1);
             grid.Controls.Add(Ui.Label("發言順序",Ui.Bold,Ui.Ink),0,2);
@@ -41,23 +46,35 @@ namespace QuotaDesk
                         if(d.ShowDialog(this)==DialogResult.OK){ids[slot]=d.SelectedId;refresh();}
                 };
                 provider.SelectedIndexChanged+=(s,e)=>{stored.TryGetValue(provider.Text,out ids[slot]);refresh();UpdateCount();};
-                provider.SelectedItem=i==0?Services.Codex:i==1?Services.Antigravity:"不加入";
+                provider.SelectedItem=i==0?origin.Service:i==1?(origin.Service==Services.Codex?Services.Antigravity:Services.Codex):"不加入";
+                if(i==0){ids[i]=origin.Model;refresh();}
                 row.Controls.Add(provider,1,0);row.Controls.Add(choose,2,0);grid.Controls.Add(row,0,3+i);
             }
+            var chairRow=Ui.Table(3,1);Ui.Col(chairRow,63);Ui.Col(chairRow,-1);Ui.Col(chairRow,-1);Ui.Row(chairRow,-1);
+            chairRow.Controls.Add(Ui.Label("總結",Ui.Bold,Ui.Ink),0,0);chair.AccessibleName="總結交給";
+            chair.Items.Add("沿用第 1 位");chair.Items.AddRange(TaskRoutes.ServicesList.Cast<object>().ToArray());chairRow.Controls.Add(chair,1,0);
+            var chooseChair=DiscussionButton("選型號","DiscussionChairModel",false);chairRow.Controls.Add(chooseChair,2,0);
+            Action refreshChair=()=>{chooseChair.Enabled=Summary!=null;chooseChair.Text=chooseChair.Enabled?"型號 · "+CardModels.Label(chairModel)+" ▾":"沿用第 1 位的型號";};
+            chair.SelectedIndexChanged+=(s,e)=>{stored.TryGetValue(chair.Text,out chairModel);refreshChair();UpdateCount();};
+            chooseChair.Click+=(s,e)=>{using(var d=new CardModelDialog(hub,project,chair.Text,false,chairModel))
+                if(d.ShowDialog(this)==DialogResult.OK){chairModel=d.SelectedId;refreshChair();}};
+            chair.SelectedIndex=0;grid.Controls.Add(chairRow,0,6);
             var timing=Ui.Table(3,1);Ui.Col(timing,63);Ui.Col(timing,66);Ui.Col(timing,-1);Ui.Row(timing,-1);
             timing.Controls.Add(Ui.Label("輪數",Ui.Body,Ui.Ink),0,0);timing.Controls.Add(rounds,1,0);count.Name="DiscussionCount";timing.Controls.Add(count,2,0);
-            rounds.ValueChanged+=(s,e)=>UpdateCount();UpdateCount();grid.Controls.Add(timing,0,6);
-            share.Margin=Padding.Empty;grid.Controls.Add(share,0,7);
+            rounds.ValueChanged+=(s,e)=>UpdateCount();UpdateCount();grid.Controls.Add(timing,0,7);
+            var sharing=Ui.Table(2,1);Ui.Col(sharing,-1);Ui.Col(sharing,-1);Ui.Row(sharing,-1);
+            share.Margin=quote.Margin=Padding.Empty;share.BackColor=quote.BackColor=Ui.Page;
+            quote.Text="引用"+(quoteSource??"最近回覆");quote.Visible=quoteSource!=null;quote.Checked=quoteSelected && quoteSource!=null;sharing.Controls.Add(share,0,0);sharing.Controls.Add(quote,1,0);grid.Controls.Add(sharing,0,8);
             var actions=Ui.Table(3,1);Ui.Col(actions,-1);Ui.Col(actions,86);Ui.Col(actions,126);Ui.Row(actions,-1);
             var cancel=DiscussionButton("取消","DiscussionCancel",false);cancel.DialogResult=DialogResult.Cancel;CancelButton=cancel;
             var next=DiscussionButton("預覽討論","DiscussionPreview",true);next.DialogResult=DialogResult.OK;
             next.Enabled=!string.IsNullOrWhiteSpace(topic.Text);topic.TextChanged+=(s,e)=>next.Enabled=!string.IsNullOrWhiteSpace(topic.Text);
-            actions.Controls.Add(cancel,1,0);actions.Controls.Add(next,2,0);grid.Controls.Add(actions,0,8);
+            actions.Controls.Add(cancel,1,0);actions.Controls.Add(next,2,0);grid.Controls.Add(actions,0,9);
         }
         private void UpdateCount()
         {
             int n=providers.Count(p=>p!=null && TaskRoutes.ServicesList.Contains(p.Text));
-            count.Text="  "+n+" 位輪流發言，最後由第 1 位總結。最多 "+(n*Rounds+1)+" 次呼叫。";
+            count.Text="  "+n+" 位輪流發言，"+(Summary==null?"第 1 位":chair.Text)+" 總結。最多 "+(n*Rounds+1)+" 次呼叫。";
         }
         internal static Button DiscussionButton(string text,string name,bool primary)
         {
@@ -76,17 +93,18 @@ namespace QuotaDesk
             tabs.TabPages.AddRange(new[]{schedule,packet});grid.Controls.Add(tabs,0,1);
             var lines=new List<string>{plan.Topic,"","每輪發言順序"};
             lines.AddRange(plan.Seats.Select((seat,i)=>(i+1)+".  "+seat.Label));
-            lines.Add("");lines.Add(plan.Rounds+" 輪討論，加上 "+plan.Seats[0].Label+" 的總結，最多 "+plan.Calls+" 次呼叫。");
+            lines.Add("");lines.Add(plan.Rounds+" 輪討論，加上 "+plan.Summarizer.Label+" 的總結，最多 "+plan.Calls+" 次呼叫。");
             if(plan.PaidCalls>0)
             {
                 decimal held=RelayStore.Held(store.Entries(plan.Project.Job).Where(r=>r.Currency==plan.Project.Currency));
                 lines.Add("DeepSeek 最多 "+plan.PaidCalls+" 次。專案剩餘預算 "+Math.Max(0,plan.Project.Budget-held).ToString("0.00")+" / "+plan.Project.Budget.ToString("0.00")+" "+plan.Project.Currency+"。");
-                foreach(var rate in plan.Seats.Where(s=>s.Rate!=null).Select(s=>s.Rate).GroupBy(r=>r.Model).Select(g=>g.First()))
+                foreach(var rate in plan.Seats.Concat(new[]{plan.Summarizer}).Where(s=>s.Rate!=null).Select(s=>s.Rate).GroupBy(r=>r.Model).Select(g=>g.First()))
                     lines.Add(rate.Model+" · 每百萬 token 未快取輸入 "+rate.Input+"／輸出 "+rate.Output+" "+rate.Currency);
             }
-            if(plan.Seats.Any(s=>s.Rate==null))lines.Add("CLI 由你的本機帳戶處理及計費。CLI 用量另計。");
+            if(plan.Summarizer.Rate==null || plan.Seats.Any(s=>s.Rate==null))lines.Add("CLI 由你的本機帳戶處理及計費。CLI 用量另計。");
+            lines.Add("結束後可帶著總結回到 "+plan.ReturnTo.Label+" 繼續這項任務。");
             lines.Add("");lines.Add("開始後，所選平台會處理以下資料。請只加入你有權轉交的內容。");
-            lines.Add(plan.Share?"每位參與者都會收到「共享原文」中的任務內容。":"每位參與者都會收到這個議題。");
+            lines.Add(plan.Share?"每位參與者都會收到「共享原文」中的任務內容。":(plan.Excerpt.Length>0?"每位參與者都會收到議題與你選取的回覆。":"每位參與者都會收到這個議題。"));
             lines.Add("之後的發言者還會收到前面每則發言的前 "+plan.ExcerptLimit.ToString("N0")+" 字。你可以在任務卡隨時停止討論。");
             schedule.Controls.Add(Reader("DiscussionSchedule",string.Join("\n",lines)));
             packet.Controls.Add(Reader("DiscussionPacket",plan.Body));
@@ -105,22 +123,28 @@ namespace QuotaDesk
 
     internal sealed partial class TaskCardView
     {
-        private async void DiscussionAction()
+        private void DiscussionAction(){OpenDiscussion(null);}
+        private async void OpenDiscussion(string replyId)
         {
             string id=projectId,job=jobId;
-            if(hub.Discussing(id)){hub.StopDiscussion(id,job);return;}
+            if(hub.Discussing(id)){if(replyId==null)hub.StopDiscussion(id,job);return;}
             if(composing || hub.Busy(id))return;
             var p=hub.Store.Get(id);if(p==null || p.Job!=job)return;
             string feedback=null;composing=true;UpdateSendState();string initial=input.TextLength>0?input.Text:goal;
             try
             {
-                using(var setup=new DiscussionSetupDialog(hub,p,initial))
+                var origin=new DiscussionSeat{Service=target??hub.Cards.Read(p).Owner,Model=CurrentModel};
+                var prior=hub.Cards.Read(p).Turns.LastOrDefault(t=>(replyId==null?t.Target==origin.Service:t.Id==replyId) && t.State=="已完成" && t.Discussion==null && !string.IsNullOrWhiteSpace(t.Reply));
+                if(replyId!=null && prior==null)throw new RelayRefused("找不到選取的回覆。");
+                string excerpt=replyId!=null?prior.Reply:quote??(prior==null?null:prior.Reply);
+                string label=replyId!=null?"這則回覆":quote!=null?"選取的段落":prior==null?null:prior.Target+" 上則回覆";
+                using(var setup=new DiscussionSetupDialog(hub,p,initial,origin,label,replyId!=null))
                 {
                     while(setup.ShowDialog(this)==DialogResult.OK)
                     {
-                        var seats=setup.Seats;string topic=setup.Topic;bool share=setup.Share;int rounds=setup.Rounds;
+                        var seats=setup.Seats;string topic=setup.Topic;bool share=setup.Share;int rounds=setup.Rounds;var summary=setup.Summary;string selected=setup.Cite?excerpt:null;
                         DiscussionPlan plan;
-                        try{plan=await Task.Run(()=>hub.PreviewDiscussion(id,topic,seats,rounds,share));}
+                        try{plan=await Task.Run(()=>hub.PreviewDiscussion(id,topic,seats,rounds,share,summary,selected,origin));}
                         catch(Exception ex){MessageBox.Show(this,RelayFiles.Scrub(ex.Message),"模型討論");continue;}
                         if(IsDisposed || id!=projectId || job!=jobId || p.Job!=plan.Project.Job)return;
                         if(plan.PaidCalls>0 && !hub.Api.ConnectedRegion(Services.DeepSeek).HasValue)

@@ -11,7 +11,7 @@ namespace QuotaDesk
     {
         private sealed class Entry
         {
-            internal string Author, Time, Body, Preview, Revision;
+            internal string Author, Time, Body, Preview, Revision, FollowId, DiscussId;
             internal bool User, Day, Empty, Error;
             internal bool HasFull { get { return Error || Preview != Body.Replace("\r\n", "\n"); } }
             internal int Top, Height, Width, BodyHeight;
@@ -21,8 +21,8 @@ namespace QuotaDesk
         private readonly VScrollBar scroll = new VScrollBar { Dock = DockStyle.Right, AccessibleName = "捲動對話紀錄" };
         private readonly List<Entry> entries = new List<Entry>();
         private readonly Dictionary<Entry, Control> visibleRows = new Dictionary<Entry, Control>();
-        private readonly Action<string> openDraft;
-        private readonly ContextMenuStrip copyMenu = new ContextMenuStrip();
+        private readonly Action<string> openDraft,followDiscussion;
+        private readonly ContextMenuStrip copyMenu = new ContextMenuStrip(), replyMenu=new ContextMenuStrip();
         private string transcript = "";
         private int contentHeight;
         private float scale = 1;
@@ -30,9 +30,9 @@ namespace QuotaDesk
         internal string Transcript { get { return transcript; } }
         internal bool HasDraftLink { get { return entries.Any(e => e.Revision != null); } }
 
-        internal CardConversation(Action<string> draft)
+        internal CardConversation(Action<string> draft,Action<string> follow=null,Action<string> discuss=null)
         {
-            openDraft = draft;
+            openDraft = draft;followDiscussion=follow;
             Name = "CardHistory";
             AccessibleName = "任務對話紀錄";
             Dock = DockStyle.Fill;
@@ -47,6 +47,14 @@ namespace QuotaDesk
             Ui.StyleMenu(copyMenu);
             copyMenu.Items.Add("複製全部對話", null, (s, e) => { if (transcript.Length > 0) Clipboard.SetText(transcript); });
             viewport.ContextMenuStrip = copyMenu;
+            if(discuss!=null)
+            {
+                Ui.StyleMenu(replyMenu);replyMenu.Items.Add("引用這則回覆開討論",null,(s,e)=>{
+                    var source=replyMenu.SourceControl;var id=source==null?null:source.Tag as string;
+                    if(id!=null)discuss(id);
+                });
+                replyMenu.Items.Add("複製全部對話",null,(s,e)=>{if(transcript.Length>0)Clipboard.SetText(transcript);});
+            }
             SizeChanged += (s, e) => Reflow(AtEnd(), scroll.Value);
         }
 
@@ -89,7 +97,9 @@ namespace QuotaDesk
                 string status = state == "已完成" ? time : time + "  ·  " + state;
                 if (parts.Count == 0) parts.Add(state == "處理中" ? "正在準備回覆…" : state ?? "");
                 if (!string.IsNullOrWhiteSpace(turn.Model)) status += "  ·  " + turn.Model;
-                next.Add(new Entry { Error = state == "需處理", Author = turn.Target, Time = status, Body = string.Join("\n", parts), Revision = version });
+                next.Add(new Entry { Error = state == "需處理", DiscussId=turn.Discussion==null && turn.State=="已完成" && !string.IsNullOrWhiteSpace(turn.Reply)?turn.Id:null,
+                    FollowId = followDiscussion!=null && turn.Phase=="討論總結" && turn.State=="已完成" ? turn.Id : null,
+                    Author = turn.Target, Time = status, Body = string.Join("\n", parts), Revision = version });
             }
             if (next.Count == 0)
                 next.Add(new Entry { Empty = true, Author = string.IsNullOrWhiteSpace(goal) ? "任務對話" : "工作目標",
@@ -141,7 +151,7 @@ namespace QuotaDesk
                     entry.Width = Math.Min(max, Math.Max(Px(entry.User ? 98 : 178), Math.Max(header, measured.Width + 12) + 2 * inset));
                     entry.BodyHeight = Math.Max(Ui.Body.Height + 6, TextRenderer.MeasureText(entry.Preview, Ui.Body,
                         new Size(Math.Max(1, entry.Width - 2 * inset - 6), int.MaxValue), wrap).Height + 6);
-                    entry.Height = Px(12) + LineHeight + entry.BodyHeight + Px(full ? 40 : 11);
+                    entry.Height = Px(12) + LineHeight + entry.BodyHeight + Px(full ? 40 : 11) + (entry.FollowId==null?0:Px(32));
                 }
                 y += entry.Height + Px(entry.Day ? 3 : 8);
             }
@@ -223,6 +233,7 @@ namespace QuotaDesk
                 TabStop = false, Font = Ui.Body, BorderStyle = BorderStyle.None, ScrollBars = RichTextBoxScrollBars.None,
                 DetectUrls = false, BackColor = row.BackColor, ForeColor = Ui.Ink, Margin = Padding.Empty };
             row.Controls.AddRange(new Control[] { author, time, body });
+            if(entry.DiscussId!=null && replyMenu.Items.Count>0){body.Tag=entry.DiscussId;body.ContextMenuStrip=replyMenu;}
             if (entry.Revision != null)
             {
                 var link = (SoftButton)Ui.Button("查看草稿", false, (s, e) => openDraft(entry.Revision));
@@ -233,6 +244,11 @@ namespace QuotaDesk
             {
                 var full = Ui.Button(entry.Error ? "查看完整錯誤" : "閱讀全文", false, (s, e) => ReadFull(entry));
                 full.Name = "ReadFull"; full.Font = Ui.Small; full.Padding = Padding.Empty; full.AutoSize = false; row.Controls.Add(full);
+            }
+            if(entry.FollowId!=null)
+            {
+                var follow=(SoftButton)Ui.Button("回到單模型跟進",true,(s,e)=>followDiscussion(entry.FollowId));
+                follow.Name="FollowDiscussion";follow.Font=Ui.Small;follow.Pill=true;follow.AutoSize=false;follow.Padding=Padding.Empty;row.Controls.Add(follow);
             }
             row.MouseWheel += Wheel;
             foreach (Control child in row.Controls) child.MouseWheel += Wheel;
@@ -255,6 +271,8 @@ namespace QuotaDesk
             body.SetBounds(pad, y + LineHeight + Px(4), Math.Max(1, row.Width - 2 * pad), entry.BodyHeight);
             var full = row.Controls["ReadFull"];
             if (full != null) full.SetBounds(pad, body.Bottom + Px(2), Math.Max(Px(95), TextRenderer.MeasureText(full.Text, full.Font).Width + Px(18)), Px(27));
+            var follow=row.Controls["FollowDiscussion"];
+            if(follow!=null)follow.SetBounds(pad,(full==null?body.Bottom:full.Bottom)+Px(3),Math.Min(row.Width-2*pad,Math.Max(Px(126),TextRenderer.MeasureText(follow.Text,follow.Font).Width+Px(18))),Px(29));
         }
 
         private void ReadFull(Entry entry)
@@ -271,7 +289,7 @@ namespace QuotaDesk
 
         protected override void Dispose(bool disposing)
         {
-            if (disposing) copyMenu.Dispose();
+            if (disposing){copyMenu.Dispose();replyMenu.Dispose();}
             base.Dispose(disposing);
         }
     }
