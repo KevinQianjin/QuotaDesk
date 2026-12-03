@@ -70,6 +70,13 @@ namespace QuotaDesk
             Directory.CreateDirectory(temp);
             try
             {
+                bool desktop=args.Contains("--ui") || args.Contains("--preview") || args.Contains("--work-protocol") ||
+                    (args.Length==2 && (args[0]=="--task-cards" || args[0]=="--workflow-preview" || args[0]=="--handoff-preview"));
+                if(desktop)
+                {
+                    Application.EnableVisualStyles();
+                    Application.SetCompatibleTextRenderingDefault(false);
+                }
                 if(args.Length>=1 && args[0]=="--task-cards")
                 {
                     CardsScenario(temp);if(args.Length==2)RunDesktop(()=>TaskCardDesktop(temp,args[1]));
@@ -119,7 +126,6 @@ namespace QuotaDesk
         // Use the shipped UI thread model for both standalone captures and the full suite.
         private static void RunDesktop(Action run)
         {
-            Application.EnableVisualStyles(); Application.SetCompatibleTextRenderingDefault(false);
             Exception failure = null;
             using (var loop = new ApplicationContext())
             using (var start = new System.Windows.Forms.Timer { Interval = 1 })

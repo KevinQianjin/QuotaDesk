@@ -46,7 +46,8 @@ namespace QuotaDesk
                 var conflict=Path.Combine(p.Root,"衝突.txt");var hold=new TaskCompletionSource<bool>();api.Wait=hold;
                 var waiting=hub.PreviewDiscussion(p.Id,"再寫一份",seat,1,false,null,null,null,true,true,null,true,conflict);
                 var run=hub.RunWorkspace(waiting,waiting.Switching);
-                Until(()=>api.Requests.Count==2,"second file request is in progress");File.WriteAllText(conflict,"其他人寫入的內容");hold.SetResult(true);run.GetAwaiter().GetResult();
+                Check(SpinWait.SpinUntil(()=>api.Requests.Count==2,TimeSpan.FromSeconds(5)),"second file request is in progress");
+                File.WriteAllText(conflict,"其他人寫入的內容");hold.SetResult(true);run.GetAwaiter().GetResult();
                 var last=hub.Cards.Read(p).Turns.Last();
                 Check(File.ReadAllText(conflict)=="其他人寫入的內容" && last.Reply==Diary && last.Note.Contains("寫入未完成"),"destination collisions retain the answer and the other file");
                 string retry=hub.Documents.Create(p,WorkspaceDocuments.Available(p.Root,"衝突.txt"),last.Reply,last.Id);
