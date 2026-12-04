@@ -84,6 +84,8 @@ namespace QuotaDesk
                 record("event_msg",new {type="user_message",message="整理測試報告",images=new object[0],local_images=new object[0],text_elements=new object[0]});
                 string big=new string('x',100000);
                 for(int i=0;i<48;i++)record("event_msg",new {type="agent_message",message="段落 "+i+" "+big});
+                record("event_msg",new {type="agent_message",phase="final_answer",message="已整理測試報告。"});
+                record("response_item",new {type="message",role="assistant",phase="final_answer",content=new[]{new {type="output_text",text="已整理測試報告。"}}});
                 record("event_msg",new {type="task_complete",turn_id=turn,last_agent_message="已整理測試報告。"});
             }
             using(var rpc=new RelayCodex(executable,profile,CancellationToken.None))
@@ -92,6 +94,7 @@ namespace QuotaDesk
                 var preview=new CardPreview{Project=new RelayProject{Root=root},Request=new CardRequest{Target=Services.Codex},Session=id};
                 bool writable;
                 Check(new FileInfo(file).Length>RelayJson.MaxBytes && rpc.OpenCardThread(preview,out writable)==id,"official CLI recovers long persisted thread using only its latest status and metadata");
+                Check(rpc.SavedAnswer(id,turn,root).Text=="已整理測試報告。","official CLI reconciles the exact completed turn and paged items without sending a prompt");
                 preview.Session=null;preview.WorkspaceWrite=true;
                 Guid local;Check(Guid.TryParse(rpc.OpenCardThread(preview,out writable),out local),"official app-server reports the effective policy for a new folder");
                 if(writable)return;

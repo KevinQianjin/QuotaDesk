@@ -102,7 +102,7 @@ namespace QuotaDesk
                 request.Headers.Authorization=new AuthenticationHeaderValue("Bearer",key.Key);
                 request.Content=new StringContent(json,Encoding.UTF8,"application/json");
                 var r=store.Reserve(p,rate,source,step,size,max,key.Id,scriptHash,confirmedCardRate);
-                string status="待核對", error="回覆未確認";
+                string status="待核對", error="回覆未確認";bool terminalUsage=false;
                 try
                 {
                     var sending=http.SendAsync(request,HttpCompletionOption.ResponseHeadersRead,timeout.Token);
@@ -150,7 +150,10 @@ namespace QuotaDesk
                                     var chunk=RelayJson.Decode<object>(value);
                                     if (RelayJson.Get(chunk,"error")!=null) throw new IOException("平台中斷回覆。");
                                     string remoteId=RelayJson.Str(chunk,"id");if(remoteId.Length>0)r.RemoteId=remoteId;
-                                    metered |= Usage(chunk,r,rate);
+                                    timeout.CancelAfter(TimeSpan.FromMinutes(3));
+                                    bool hasUsage=Usage(chunk,r,rate);metered|=hasUsage;
+                                    var choices=RelayJson.List(chunk,"choices");
+                                    if(hasUsage && (choices.Length==0 || choices.Any(c=>RelayJson.Str(c,"finish_reason").Length>0)))terminalUsage=true;
                                     if(liveOutput)
                                     {
                                         var choice=RelayJson.List(chunk,"choices").FirstOrDefault();
@@ -168,13 +171,22 @@ namespace QuotaDesk
                                     if(stream!=null)await stream(line+"\n\n").ConfigureAwait(false);
                                 }
                             }
-                            if (!done || !metered || (liveOutput && string.IsNullOrEmpty(finish))) throw new IOException("串流中斷或用量尚未確認。");
+                            if (!done || !metered || (liveOutput && string.IsNullOrEmpty(finish))) throw new IOException(terminalUsage?"平台已回報最終用量，回覆串流中斷。":"串流中斷或用量尚未確認。");
                             status="完成"; error=null;
                             content=output==null?"":output.ToString();
                             if(stream!=null)await stream("data: [DONE]\n\n").ConfigureAwait(false);
                         }
                         return new RelayAnswer { Content=content, FinishReason=refused?"content_filter":finish, Payload=result, Receipt=r };
                     }
+                }
+                catch(Exception ex){
+                    if(status=="待核對"){
+                        r.Detail=cancel.IsCancellationRequested?"已停止接收回覆。":timeout.IsCancellationRequested?"平台連續三分鐘未回報進度。":
+                            ex is RelayRefused?ex.Message:ex is IOException?"回覆串流中斷，或缺少完整用量。":"尚未收到完整的回覆與用量。";
+                        if(terminalUsage){status="已核對";error="回覆中斷";r.Detail="已收到平台的最終用量，工作回覆未完整接收。";}
+                        else ex.Data[typeof(RelayReceipt)]=r.Id;
+                    }
+                    throw;
                 }
                 finally { store.Finish(r,status,error); }
             }

@@ -33,38 +33,39 @@ namespace QuotaDesk
         private readonly StreamWriter writer;
         private readonly CancellationTokenRegistration registration;
         private int sequence;
-        internal RelayCodex(string executable,string profile,CancellationToken cancel,Action<string> diagnostic=null)
+        internal RelayCodex(string executable,string profile,CancellationToken cancel,Action<string> diagnostic=null,TimeSpan? idleTimeout=null)
         {
             if (string.IsNullOrEmpty(executable)) throw new IOException("未找到官方 codex.exe。可在 Codex 額度卡的「同步設定」指定 CLI，再回來選對話。");
             var start=new ProcessStartInfo(executable,"app-server") { UseShellExecute=false, CreateNoWindow=true,
                 RedirectStandardInput=true, RedirectStandardOutput=true, RedirectStandardError=true, StandardOutputEncoding=Encoding.UTF8 };
             if (!string.IsNullOrWhiteSpace(profile)) start.EnvironmentVariables["CODEX_HOME"]=profile;
-            process=Process.Start(start);
+            turnIdle=idleTimeout??TimeSpan.FromMinutes(15);executablePath=executable;profilePath=profile;process=Process.Start(start);
             caller=cancel;deadline=CancellationTokenSource.CreateLinkedTokenSource(cancel); deadline.CancelAfter(45000);
             registration=deadline.Token.Register(()=>{
                 try { if (!process.HasExited) process.Kill(); } catch (InvalidOperationException) { } catch (System.ComponentModel.Win32Exception) { }
             });
             try
             {
-                process.ErrorDataReceived+=(s,e)=>{if(diagnostic!=null && e.Data!=null)diagnostic(e.Data);}; process.BeginErrorReadLine();
+                process.ErrorDataReceived+=(s,e)=>{if(e.Data!=null){RememberDiagnostic(e.Data);if(diagnostic!=null)diagnostic(e.Data);}}; process.BeginErrorReadLine();
                 writer=CodexAccountUsage.ProtocolWriter(process);
                 Call("initialize",new { clientInfo=new { name="quotadesk",title="QuotaDesk",version=Program.Build.ToString(3) },capabilities=new {} });
                 writer.WriteLine("{\"method\":\"initialized\"}");
             }
             catch { Dispose(); throw; }
         }
-        private object Call(string method,object args,Action<object> notification=null)
+        private object Call(string method,object args,Action<object> notification=null,int maxChars=RelayJson.MaxBytes)
         {
             int id=++sequence;
             writer.WriteLine(RelayJson.Encode(new { id,method,@params=args }));
             for (;;)
             {
                 CheckDeadline(method);
-                string line=process.StandardOutput.ReadLine();
+                bool oversized;string line=ReadFrame(out oversized,maxChars);
                 CheckDeadline(method);
                 if(line==null)throw new IOException("Codex CLI 已中斷連線。請先核對原對話，再決定是否重送。\n"+method+" · CLI 未回傳結果。");
-                if(line.Length>RelayJson.MaxBytes)throw new IOException("Codex 回報的資料超過單筆讀取上限。\n"+method+" · 可在「更多 → 接手設定」改用新對話。");
-                var obj=RelayJson.Decode<object>(line);
+                if(oversized && method=="turn/start" && MethodPrefix(line).StartsWith("item/",StringComparison.Ordinal))continue;
+                if(oversized)throw new IOException("Codex 回報的資料超過單筆讀取上限。\n"+method+" · 可在「更多 → 接手設定」改用新對話。");
+                var codec=RelayJson.Codec();codec.MaxJsonLength=maxChars;var obj=codec.Deserialize<object>(line);
                 if(RelayJson.Str(obj,"method").Length>0)
                 {
                     if(RelayJson.Get(obj,"id")!=null)Decline(obj);

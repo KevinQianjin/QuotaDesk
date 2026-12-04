@@ -13,11 +13,11 @@ namespace QuotaDesk
         private bool relayBalloon;
         private GroupWorkspace studio;
         private CrewRoom crewRoom;
-        private void OpenCrew()
+        private void OpenCrew(string projectId=null,string pending=null)
         {
             if(!writable || closing)return;
             try{LoadRelay();if(crewRoom==null || crewRoom.IsDisposed)crewRoom=new CrewRoom(relay,(project,path)=>{OpenStudio();if(studio!=null)studio.EditProjectDocument(project,path);},CurrentDisplay().MotionEnabled && Ui.AllowsMotion());
-                if(!crewRoom.Visible)crewRoom.Show(this);if(crewRoom.WindowState==FormWindowState.Minimized)crewRoom.WindowState=FormWindowState.Normal;crewRoom.Activate();}
+                if(!crewRoom.Visible)crewRoom.Show(this);if(crewRoom.WindowState==FormWindowState.Minimized)crewRoom.WindowState=FormWindowState.Normal;if(projectId!=null)crewRoom.OpenPendingSeat(projectId,pending);crewRoom.Activate();}
             catch(Exception ex){MessageBox.Show(this,ex.Message,"協作指揮室");}
         }
         private void OpenStudio()
@@ -28,7 +28,7 @@ namespace QuotaDesk
                 LoadRelay();
                 if(studio==null || studio.IsDisposed)studio=new GroupWorkspace(relay,(service,owner)=>ManageKey(service==Services.Kimi?kimi:deep,owner),(project,turn)=>{
                     OpenRelay();if(workbench!=null && !workbench.IsDisposed)workbench.TakeGroupResult(project,turn);
-                });
+                },OpenCrew);
                 if(!studio.Visible)studio.Show(this);
                 if(studio.WindowState==FormWindowState.Minimized)studio.WindowState=FormWindowState.Normal;
                 studio.Activate();

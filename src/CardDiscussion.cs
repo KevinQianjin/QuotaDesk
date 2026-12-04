@@ -249,64 +249,89 @@ namespace QuotaDesk
                 if(seat.Rate==null){runtime.Root=onDisk || plan.RoomPhase!=null?RelayFiles.Root(plan.WorkFolder):workspace.Folder;if(onDisk || plan.RoomPhase!=null)session=null;}
                 var preview=new CardPreview{WorkspaceWrite=onDisk,Project=runtime,Session=session,Request=new CardRequest{Target=seat.Service,Model=seat.Model,Effort=seat.Effort},Rate=seat.Rate,Body=body,Instruction=plan.Instruction(index),LocalDocumentInstruction=onDisk?plan.Instruction(index,true):null};
                 if(plan.RoomPhase!=null)preview.Activity=kind=>PublishRoomActivity(p.Id,plan.Id,kind);
+                RecordNativeReceipt(preview,p,turn.Id,plan.Id);
                 var response=await InvokeCard(preview,flow,work,binding=>sessions[seat]=binding,cancel).ConfigureAwait(false);
-                string answer=RelayFiles.Scrub(response.Text??"").Trim();
-                if(answer.StartsWith("[STOP_DISCUSSION]",StringComparison.OrdinalIgnoreCase))throw new RelayRefused("參與者要求結束討論。\n"+RelayJson.Short(answer.Substring(17).Trim(),600));
-                if(answer.Length==0)throw new RelayRefused("模型這次沒有回傳發言，討論已停止。");
-                cancel.ThrowIfCancellationRequested();
-                Store.Flows.Step(flow,FlowStage.Model,FlowState.Done,"已收到本次發言。");
-                string revision=null,note="已回覆";bool final=index==plan.Calls-1;
-                if(plan.FileDraft && final)
-                {
-                    answer=StageCardDraft(plan.FilePreview,flow,answer,cancel,out revision);
-                    Store.Flows.Step(flow,FlowStage.Result,FlowState.Review,"工作副本已就緒，可比較後套用。",true);
-                }
-                else if(onDisk && plan.LocalTarget==null && answer.StartsWith("[CREATE_LOCAL_DOCUMENT]",StringComparison.Ordinal))
-                {
-                    if(plan.RoomPhase!=null)PublishRoomActivity(p.Id,plan.Id,"typing");
-                    string file=Documents.CreateFromAction(p,plan.WorkFolder,answer.Substring("[CREATE_LOCAL_DOCUMENT]".Length).Trim(),turn.Id);
-                    note="已存到本機 · "+Path.GetFileName(file);answer="已建立「"+Path.GetFileName(file)+"」，可在「文件」開啟。";
-                    Store.Flows.Step(flow,FlowStage.Result,FlowState.Done,note,true);
-                }
-                else if(final && plan.LocalTarget!=null && (answer.StartsWith("[DOCUMENT_NEEDS_INPUT]",StringComparison.OrdinalIgnoreCase) || WorkspaceDocumentIntent.RefusesFile(answer)))
-                {
-                    if(answer.StartsWith("[DOCUMENT_NEEDS_INPUT]",StringComparison.OrdinalIgnoreCase))answer=answer.Substring("[DOCUMENT_NEEDS_INPUT]".Length).Trim();
-                    else answer="模型這次沒有提供正文。想要空白檔可回「空白的」，也可以提供要寫入的內容。";
-                    if(answer.Length==0)answer="請補充要寫入文件的內容。";
-                    note="等待補充內容，尚未建立文件。";Store.Flows.Step(flow,FlowStage.Result,FlowState.Review,note,true);
-                }
-                else if(final && plan.LocalTarget!=null)
-                {
-                    FinishCard(p,turn.Id,null,null,"已完成","正在寫入本機文件",answer,flow.Id);
-                    try
-                    {
-                        if(plan.RoomPhase!=null)PublishRoomActivity(p.Id,plan.Id,"typing");
-                        string path=Documents.Create(p,plan.LocalTarget,answer,turn.Id);
-                        note="已存到本機 · "+Path.GetFileName(path);
-                        Store.Flows.Step(flow,FlowStage.Result,FlowState.Done,note,true);
-                    }
-                    catch(Exception ex)
-                    {
-                        if(!(ex is IOException || ex is UnauthorizedAccessException || ex is ArgumentException || ex is System.Xml.XmlException))throw;
-                        note="本機寫入未完成。"+ex.Message+" 可按「閱讀」再存檔，無須重新詢問模型。";
-                        Store.Flows.Step(flow,FlowStage.Result,FlowState.Review,note,true);
-                    }
-                }
-                else
-                {
-                    Store.Flows.Step(flow,FlowStage.Revision,FlowState.Skipped,"本輪產生文字回覆。");
-                    Store.Flows.Step(flow,FlowStage.Verify,FlowState.Skipped,"本輪沒有檔案修訂。");
-                    Store.Flows.Step(flow,FlowStage.Result,FlowState.Done,heading+"已完成。",true);
-                }
-                FinishCard(p,turn.Id,null,null,"已完成",note,answer,flow.Id,revision);
-                return answer;
+                return FinishDiscussionAnswer(plan,index,p,turn,flow,onDisk,response.Text,cancel);
             }
             catch(Exception ex)
             {
                 Store.Flows.Stop(flow,ex,cancel.IsCancellationRequested);
                 string note=cancel.IsCancellationRequested?"你已停止討論。":"討論停在"+heading+"。\n"+ex.Message;
-                FinishCard(p,turn.Id,null,null,cancel.IsCancellationRequested?"已停止":"需處理",note,null,flow.Id);
+                FinishCard(p,turn.Id,null,null,cancel.IsCancellationRequested?"已停止":"需處理",note,null,flow.Id,null,RelayRefused.PendingReceipt(ex));
                 throw;
+            }
+        }
+
+        private string FinishDiscussionAnswer(DiscussionPlan plan,int index,RelayProject p,CardTurn turn,RelayFlow flow,bool onDisk,string raw,CancellationToken cancel)
+        {
+            string answer=RelayFiles.Scrub(raw??"").Trim();
+            if(answer.StartsWith("[STOP_DISCUSSION]",StringComparison.OrdinalIgnoreCase))throw new RelayRefused("參與者要求結束討論。\n"+RelayJson.Short(answer.Substring(17).Trim(),600));
+            if(answer.Length==0)throw new RelayRefused("模型這次沒有回傳發言，討論已停止。");
+            cancel.ThrowIfCancellationRequested();
+            Store.Flows.Step(flow,FlowStage.Model,FlowState.Done,"已收到本次發言。");
+            string revision=null,note="已回覆";bool final=index==plan.Calls-1;
+            if(plan.FileDraft && final)
+            {
+                answer=StageCardDraft(plan.FilePreview,flow,answer,cancel,out revision);
+                Store.Flows.Step(flow,FlowStage.Result,FlowState.Review,"工作副本已就緒，可比較後套用。",true);
+            }
+            else if(onDisk && plan.LocalTarget==null && answer.StartsWith("[CREATE_LOCAL_DOCUMENT]",StringComparison.Ordinal))
+            {
+                if(plan.RoomPhase!=null)PublishRoomActivity(p.Id,plan.Id,"typing");
+                string file=Documents.CreateFromAction(p,plan.WorkFolder,answer.Substring("[CREATE_LOCAL_DOCUMENT]".Length).Trim(),turn.Id);
+                note="已存到本機 · "+Path.GetFileName(file);answer="已建立「"+Path.GetFileName(file)+"」，可在「文件」開啟。";
+                Store.Flows.Step(flow,FlowStage.Result,FlowState.Done,note,true);
+            }
+            else if(final && plan.LocalTarget!=null && (answer.StartsWith("[DOCUMENT_NEEDS_INPUT]",StringComparison.OrdinalIgnoreCase) || WorkspaceDocumentIntent.RefusesFile(answer)))
+            {
+                if(answer.StartsWith("[DOCUMENT_NEEDS_INPUT]",StringComparison.OrdinalIgnoreCase))answer=answer.Substring("[DOCUMENT_NEEDS_INPUT]".Length).Trim();
+                else answer="模型這次沒有提供正文。想要空白檔可回「空白的」，也可以提供要寫入的內容。";
+                if(answer.Length==0)answer="請補充要寫入文件的內容。";
+                note="等待補充內容，尚未建立文件。";Store.Flows.Step(flow,FlowStage.Result,FlowState.Review,note,true);
+            }
+            else if(final && plan.LocalTarget!=null)
+            {
+                FinishCard(p,turn.Id,null,null,"已完成","正在寫入本機文件",answer,turn.Flow);
+                try
+                {
+                    if(plan.RoomPhase!=null)PublishRoomActivity(p.Id,plan.Id,"typing");
+                    string path=Documents.Create(p,plan.LocalTarget,answer,turn.Id);
+                    note="已存到本機 · "+Path.GetFileName(path);
+                    Store.Flows.Step(flow,FlowStage.Result,FlowState.Done,note,true);
+                }
+                catch(Exception ex)
+                {
+                    if(!(ex is IOException || ex is UnauthorizedAccessException || ex is ArgumentException || ex is System.Xml.XmlException))throw;
+                    note="本機寫入未完成。"+ex.Message+" 可按「閱讀」再存檔，無須重新詢問模型。";
+                    Store.Flows.Step(flow,FlowStage.Result,FlowState.Review,note,true);
+                }
+            }
+            else
+            {
+                Store.Flows.Step(flow,FlowStage.Revision,FlowState.Skipped,"本輪產生文字回覆。");
+                Store.Flows.Step(flow,FlowStage.Verify,FlowState.Skipped,"本輪沒有檔案修訂。");
+                Store.Flows.Step(flow,FlowStage.Result,FlowState.Done,plan.Heading(index)+"已完成。",true);
+            }
+            FinishCard(p,turn.Id,null,null,"已完成",note,answer,turn.Flow,revision);
+            return answer;
+        }
+
+        internal void RestoreCrewReply(RelayProject p,CrewState state,CardTurn turn,CancellationToken cancel)
+        {
+            string folder=Documents.WorkFolder(p,false);
+            if(string.IsNullOrWhiteSpace(turn.CodexTurnId) || string.IsNullOrWhiteSpace(turn.CodexThreadId))throw new RelayRefused("這筆舊紀錄沒有保存 Codex 本輪識別碼。請先查看檔案，再決定是否重試這一步。");
+            if(!RelayCodex.SameDir(folder,state.Folder) || !RelayCodex.SameDir(folder,turn.CodexDirectory))throw new RelayRefused("工作資料夾與本輪開始時不同，請先核對。");
+            CardNativeAnswer saved;
+            using(var rpc=new RelayCodex(cli(),profile(),cancel))saved=rpc.SavedAnswer(turn.CodexThreadId,turn.CodexTurnId,folder);
+            cancel.ThrowIfCancellationRequested();
+            lock(Store.Gate){
+                var live=Store.Get(p.Id);
+                if(live==null || live.Job!=p.Job || live.Closed || live.HiddenFromList || Store.ResetPending || !RelayCodex.SameDir(folder,Documents.WorkFolder(live,false)))throw new RelayRefused("工作專案已變更，請重新核對。");
+                var record=Cards.Read(live,false);var crew=record.Crew;
+                if(crew==null || crew.InFlight!=state.InFlight || crew.Next!=state.Next || crew.InFlightTarget!=state.InFlightTarget)throw new RelayRefused("中斷席位已變更。");
+                var member=crew.Members[crew.Next];
+                var plan=new DiscussionPlan{Project=live,Id=crew.InFlight,Single=true,RoomPhase=turn.Phase,WorkFolder=folder,LocalTarget=crew.InFlightTarget};
+                FinishDiscussionAnswer(plan,0,live,turn,null,member.Writes,saved.Text,cancel);
             }
         }
     }

@@ -65,6 +65,7 @@ namespace QuotaDesk
 
             dropSummary=MenuLink("移除帶入的討論總結","DropDiscussionSummary",()=>{summaryRef=null;UpdateComposer();});dropSummary.Visible=false;
             history=new CardConversation(id=>Guard(()=>Versions(id)),id=>Guard(()=>FollowDiscussion(id)),id=>OpenDiscussion(id),DetailReply,id=>Guard(()=>WorkspaceFileUi.ReadReply(this,hub,hub.Store.Get(projectId),id)));main.Controls.Add(history,0,1);
+            history.PendingChargeAction=id=>ChargeReview.For(hub,hub.Store.Get(projectId),id);
             tray=new Surface{Name="CardComposer",CornerRadius=23};main.Controls.Add(tray,0,2);
             compose=Ui.Table(1,3);Ui.Col(compose,-1);Ui.Row(compose,44);Ui.Row(compose,-1);Ui.Row(compose,27);tray.Controls.Add(compose);
             pick=Columns(74,-1,-1,-1,105);pick.Name="CardTargets";
@@ -92,7 +93,7 @@ namespace QuotaDesk
             SizeChanged+=(s,e)=>FitLayout();
             input.TextChanged+=(s,e)=>UpdateComposer();kind.SelectedIndexChanged+=(s,e)=>UpdateComposer();
             input.KeyDown+=(s,e)=>{if(e.Control && e.KeyCode==Keys.Enter){e.SuppressKeyPress=true;Submit();}};
-            timer.Tick+=(s,e)=>Guard(()=>RefreshState(false));VisibleChanged+=(s,e)=>timer.Enabled=Visible && projectId!=null;
+            timer.Tick+=(s,e)=>Guard(()=>{RefreshState(false);history.ShowLive(hub.LiveReply(projectId));});VisibleChanged+=(s,e)=>timer.Enabled=Visible && projectId!=null;
         }
         private void FitLayout()
         {
@@ -213,7 +214,7 @@ namespace QuotaDesk
         {
             var p=hub.Store.Get(projectId);
             if(p==null || p.Job!=jobId || p.Closed || p.HiddenFromList){Back.PerformClick();return;}
-            bool busy=hub.Busy(projectId);
+            bool busy=hub.Busy(projectId);timer.Interval=busy?160:400;
             string change=hub.Cards.VersionFor(p.Job)+"/"+hub.Store.Flows.Version+"/"+p.Updated+"/"+p.PausedAt+"/"+busy;
             if(!force && signature==change)return;
             signature=change;var state=hub.Cards.Read(p,false);

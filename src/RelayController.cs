@@ -164,7 +164,7 @@ namespace QuotaDesk
                 return busy[id]=CancellationTokenSource.CreateLinkedTokenSource(life.Token);
             }
         }
-        private void Leave(string id,CancellationTokenSource c) { lock(busy) busy.Remove(id); c.Dispose(); }
+        private void Leave(string id,CancellationTokenSource c) { lock(busy){lock(liveCards)liveCards.Remove(id);busy.Remove(id);}c.Dispose(); }
         internal static void Snapshot(RelayProject p,RelayStore store)
         {
             var versions=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);

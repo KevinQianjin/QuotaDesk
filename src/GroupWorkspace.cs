@@ -56,7 +56,7 @@ namespace QuotaDesk
         private static GroupSettings Defaults()
         {return new GroupSettings{Solo=new DiscussionSeat{Service=Services.Codex},Seats=new[]{new DiscussionSeat{Service=Services.Codex},new DiscussionSeat{Service=Services.Antigravity}},Rounds=1};}
 
-        internal GroupWorkspace(RelayController controller,Func<string,IWin32Window,Task> manage,Action<string,string> handoff=null)
+        internal GroupWorkspace(RelayController controller,Func<string,IWin32Window,Task> manage,Action<string,string> handoff=null,Action<string,string> crewStep=null)
         {
             hub=controller;connect=manage;
             var grid=QuotaToolUi.Layout(this,"多模型工作區",new Size(940,704),62,56,-1,29,112);
@@ -68,16 +68,12 @@ namespace QuotaDesk
             var manageWork=DiscussionSetupDialog.DiscussionButton("管理工作","GroupManage",false);manageWork.Click+=(s,e)=>MenuFor(manageWork);head.Controls.Add(manageWork,3,0);
             foreach(var b in new[]{create,manageWork}){b.Dock=DockStyle.None;b.Anchor=AnchorStyles.Left|AnchorStyles.Right;((SoftButton)b).Pill=false;}
             grid.Controls.Add(head,0,0);
-            var tools=Row(210,-1,122,132);tools.Padding=new Padding(0,4,0,8);
-            tools.Controls.Add(mode,0,0);mode.SelectedIndex=1;
-            var selection=new Panel{Dock=DockStyle.Fill,Margin=new Padding(12,0,6,0)};
-            provider.Items.AddRange(TaskRoutes.ServicesList.Cast<object>().ToArray());provider.SelectedIndex=0;
-            provider.Dock=DockStyle.None;provider.Anchor=AnchorStyles.Left|AnchorStyles.Right;provider.Visible=false;
-            selection.Controls.Add(participants);selection.Controls.Add(provider);
-            selection.SizeChanged+=(s,e)=>provider.SetBounds(0,(selection.Height-provider.PreferredHeight)/2,Math.Max(1,selection.Width),provider.PreferredHeight);
-            tools.Controls.Add(selection,1,0);
-            configure=ActionButton("GroupConfigure","參與模型",false,Configure);tools.Controls.Add(configure,2,0);
-            tools.Controls.Add(pages,3,0);grid.Controls.Add(tools,0,1);
+            var tools=new CommandStrip{Name="WorkspaceTools"};
+            tools.Add(mode,134);mode.SelectedIndex=1;
+            provider.Items.AddRange(TaskRoutes.ServicesList.Cast<object>().ToArray());provider.SelectedIndex=0;provider.Visible=false;
+            tools.Add(provider,112,true);tools.Add(participants,112,true);
+            configure=ActionButton("GroupConfigure","參與模型",false,Configure);tools.Add(configure);
+            tools.Add(pages,150,false,true);grid.Controls.Add(tools,0,1);
             var canvas=new Surface{Name="WorkspaceCanvas",CornerRadius=24,Padding=new Padding(9)};
             var bodyGrid=Row(-1,0);bodyGrid.Margin=Padding.Empty;grid.Controls.Add(bodyGrid,0,2);bodyGrid.Controls.Add(canvas,0,0);
             sidebar=new WorkspaceSidebar(()=>Guard(()=>WorkspaceDocuments.OpenFolder(hub.Documents.WorkFolder(EnsureProject(),true))),()=>Guard(ChooseDocumentFolder),file=>Guard(()=>WorkspaceFileUi.ReadFile(this,hub,Current,file)));
@@ -88,6 +84,13 @@ namespace QuotaDesk
             canvas.Controls.Add(documents);canvas.Controls.Add(results);canvas.Controls.Add(chat);
             Action<string> follow=handoff==null?null:(Action<string>)(turn=>Guard(()=>handoff(projectId,turn)));
             history=new CardConversation(id=>Guard(()=>Inspect(id)),follow,null,Explain,id=>Guard(()=>{WorkspaceFileUi.ReadReply(this,hub,Current,id);documents.RefreshFiles(null);}));history.OnPaper();chat.Controls.Add(history);
+            history.PendingChargeAction=id=>ChargeReview.For(hub,Current,id);
+            if(crewStep!=null)history.PendingCrewAction=turnId=>{
+                var p=Current;if(p==null)return null;var record=hub.Cards.Read(p,false);
+                var item=record.Turns.FirstOrDefault(t=>t.Id==turnId);
+                if(item==null || record.Crew==null || record.Crew.InFlight==null || record.Crew.InFlight!=item.Discussion)return null;
+                return ()=>crewStep(p.Id,item.Discussion);
+            };
             older=ActionButton("EarlierTurns","載入較早的對話",false,()=>Guard(()=>{historyLimit+=RecentTurns;showEarlier=true;RefreshWork(true);}));
             older.Dock=DockStyle.Top;older.Height=Ui.Body.Height+16;older.Visible=false;chat.Controls.Add(older);
             BuildWelcome();chat.Controls.Add(welcome);
@@ -103,12 +106,12 @@ namespace QuotaDesk
             var composer=Ui.Table(1,2);Ui.Col(composer,-1);Ui.Row(composer,-1);Ui.Row(composer,42);
             input.Font=Ui.Body;input.ForeColor=Ui.Ink;input.BackColor=Ui.Card;input.Margin=new Padding(3,3,3,6);
             composer.Controls.Add(input,0,0);well.Controls.Add(composer);grid.Controls.Add(well,0,4);
-            var footer=Row(125,96,80,92,-1,115);
-            purpose.Items.AddRange(new object[]{"討論問題","一起做出成果","建立本機文件"});purpose.SelectedIndex=0;footer.Controls.Add(purpose,0,0);
-            files=ActionButton("GroupFiles","工作檔案",false,()=>Guard(ChooseFiles));footer.Controls.Add(files,1,0);
-            preview=ActionButton("GroupPreview","看原文",false,()=>Submit(true));footer.Controls.Add(preview,2,0);
-            dropQuote=ActionButton("GroupDropQuote","移除引用",false,()=>{quote=quoteId=null;RefreshWork(true);});dropQuote.Visible=false;footer.Controls.Add(dropQuote,3,0);
-            send=ActionButton("GroupStart","送出",true,Start);footer.Controls.Add(send,5,0);composer.Controls.Add(footer,0,1);
+            var footer=new CommandStrip{Name="WorkspaceCommands"};
+            purpose.Items.AddRange(new object[]{"討論問題","一起做出成果","建立本機文件"});purpose.SelectedIndex=0;footer.Add(purpose);
+            files=ActionButton("GroupFiles","工作檔案",false,()=>Guard(ChooseFiles));footer.Add(files);
+            preview=ActionButton("GroupPreview","看原文",false,()=>Submit(true));footer.Add(preview);
+            dropQuote=ActionButton("GroupDropQuote","移除引用",false,()=>{quote=quoteId=null;RefreshWork(true);});dropQuote.Visible=false;footer.Add(dropQuote);
+            send=ActionButton("GroupStart","送出",true,Start);footer.Add(send,68,false,true);composer.Controls.Add(footer,0,1);
             projects.SelectedIndexChanged+=(s,e)=>{if(!binding)Guard(()=>Choose((projects.SelectedItem as RelayProject)));};
             input.KeyDown+=(s,e)=>{if(e.Control && e.KeyCode==Keys.Enter && send.Enabled && !preparing && (Current==null || !hub.Busy(projectId))){e.SuppressKeyPress=true;Start();}};
             input.TextChanged+=(s,e)=>UpdateButtons();
@@ -120,48 +123,37 @@ namespace QuotaDesk
                 settings.Solo=next;RefreshWork(true);
             };
             mode.Changed+=()=>{if(!binding){settings.Single=mode.SelectedIndex==0;SetMode();RefreshWork(true);}};
-            bool? compact=null;float lastDpi=0;
+            bool fitting=false;
             Action fit=()=>{
-                if(!IsHandleCreated || grid.Width<1)return;
-                float scale;using(var g=CreateGraphics())scale=g.DpiX/96f;
-                bool narrow=grid.Width<Math.Max(720*scale,TextRenderer.MeasureText("多模型工作區",Ui.Heading).Width*4);
-                history.SetScale(scale);
-                bool wide=grid.Width>=1110*scale && pages.SelectedIndex!=2;
-                if(rail.Visible!=wide || (wide && bodyGrid.ColumnStyles[1].Width!=(int)(230*scale))){rail.Visible=wide;bodyGrid.ColumnStyles[1].Width=wide?(int)(230*scale):0;if(wide)sidebar.Bind(Current,hub.Documents);}
-                if(compact==narrow && Math.Abs(lastDpi-scale)<.01f)return;compact=narrow;lastDpi=scale;
-                Func<int,int> px=n=>Math.Max(1,(int)Math.Round(n*scale));
-                grid.SuspendLayout();head.SuspendLayout();tools.SuspendLayout();footer.SuspendLayout();
-                try
-                {
-                    grid.Padding=new Padding(px(narrow?12:25),px(narrow?6:15),px(narrow?12:25),px(narrow?8:19));
-                    var headerWidth=TextRenderer.MeasureText("管理工作",manageWork.Font).Width+px(27);
-                    head.ColumnStyles[0].Width=narrow?0:Math.Max(px(150),title.PreferredWidth+px(18));title.Visible=!narrow;
-                    head.ColumnStyles[2].Width=head.ColumnStyles[3].Width=headerWidth;
-                    create.Height=manageWork.Height=Math.Max(px(34),manageWork.Font.Height+px(12));
-                    int line=Math.Max(px(39),projects.PreferredHeight+px(8));
-                    grid.RowStyles[0].Height=narrow?line:Math.Max(line,px(62));
-                    grid.RowStyles[1].Height=narrow?line*2+px(9):px(56);
-                    bool documentPage=pages.SelectedIndex==2;status.Visible=well.Visible=!documentPage;
-                    grid.RowStyles[3].Height=documentPage?0:Math.Max(px(29),status.Font.Height+px(7));
-                    grid.RowStyles[4].Height=documentPage?0:px(narrow?137:116);
-                    tools.RowCount=footer.RowCount=2;
-                    if(tools.RowStyles.Count==1){Ui.Row(tools,0);Ui.Row(footer,0);}
-                    tools.ColumnStyles[0].Width=px(narrow?142:193);tools.ColumnStyles[2].Width=px(narrow?90:114);tools.ColumnStyles[3].Width=px(narrow?158:184);
-                    tools.RowStyles[1].Height=narrow?line:0;
-                    tools.SetColumnSpan(selection,1);tools.SetCellPosition(selection,new TableLayoutPanelCellPosition(narrow?0:1,narrow?1:0));
-                    tools.SetColumnSpan(selection,narrow?3:1);
-                    tools.SetCellPosition(configure,new TableLayoutPanelCellPosition(narrow?3:2,narrow?1:0));
-                    composer.RowStyles[1].Height=narrow?line*2:Math.Max(line,px(42));
-                    footer.RowStyles[1].Height=narrow?line:0;
-                    footer.ColumnStyles[0].Width=px(narrow?114:125);footer.ColumnStyles[1].Width=px(narrow?84:96);footer.ColumnStyles[2].Width=px(narrow?74:80);
-                    footer.ColumnStyles[3].Width=narrow?0:px(92);footer.ColumnStyles[5].Width=px(narrow?95:115);
-                    footer.SetCellPosition(dropQuote,new TableLayoutPanelCellPosition(narrow?0:3,narrow?1:0));
-                    footer.SetCellPosition(send,new TableLayoutPanelCellPosition(5,narrow?1:0));
-                }
-                finally{footer.ResumeLayout(true);tools.ResumeLayout(true);head.ResumeLayout(true);grid.ResumeLayout(true);}
+                if(!IsHandleCreated || !Visible || grid.Width<1 || fitting)return;
+                fitting=true;grid.SuspendLayout();
+                try{
+                    using(var graphics=CreateGraphics()){
+                        float scale=graphics.DpiX/96f;Func<int,int> px=n=>(int)Math.Ceiling(n*scale);
+                        bool narrow=grid.Width<px(720),documentPage=pages.SelectedIndex==2;
+                        history.SetScale(scale);grid.Padding=new Padding(px(narrow?12:25),px(narrow?6:15),px(narrow?12:25),px(narrow?8:19));
+                        int available=Math.Max(1,grid.ClientSize.Width-grid.Padding.Horizontal);
+                        int headerW=Math.Max(CommandStrip.TextWidth(graphics,manageWork.Text,manageWork.Font),CommandStrip.TextWidth(graphics,create.Text,create.Font))+px(28);
+                        head.ColumnStyles[0].Width=narrow?0:Math.Max(px(150),title.PreferredWidth+px(18));title.Visible=!narrow;
+                        head.ColumnStyles[2].Width=head.ColumnStyles[3].Width=headerW;
+                        int line=Math.Max(px(35),Math.Max(projects.PreferredHeight,TextRenderer.MeasureText(graphics,"額Ag",manageWork.Font).Height)+px(10));
+                        create.Height=manageWork.Height=line;grid.RowStyles[0].Height=line+px(narrow?6:12);
+                        grid.RowStyles[1].Height=tools.RequiredHeight(available)+px(8);
+                        status.Visible=well.Visible=!documentPage;grid.RowStyles[3].Height=documentPage?0:Math.Max(px(28),status.Font.Height+px(8));
+                        if(!documentPage){
+                            int commands=footer.RequiredHeight(Math.Max(1,available-well.Padding.Horizontal));
+                            composer.RowStyles[1].Height=commands;
+                            grid.RowStyles[4].Height=commands+well.Padding.Vertical+Math.Max(px(49),input.Font.Height*2+px(9));
+                        }else grid.RowStyles[4].Height=0;
+                        bool wide=grid.Width>=px(1110) && !documentPage;
+                        if(rail.Visible!=wide || (wide && bodyGrid.ColumnStyles[1].Width!=px(230))){
+                            rail.Visible=wide;bodyGrid.ColumnStyles[1].Width=wide?px(230):0;if(wide)sidebar.Bind(Current,hub.Documents);
+                        }
+                    }
+                }finally{grid.ResumeLayout(true);fitting=false;}
             };
-            pages.Changed+=()=>{compact=null;fit();};grid.SizeChanged+=(s,e)=>fit();Shown+=(s,e)=>fit();
-            clock.Tick+=(s,e)=>Guard(()=>RefreshWork(false));
+            tools.MetricsChanged+=fit;footer.MetricsChanged+=fit;pages.Changed+=fit;grid.SizeChanged+=(s,e)=>fit();Shown+=(s,e)=>fit();
+            clock.Tick+=(s,e)=>Guard(()=>{RefreshWork(false);history.ShowLive(hub.LiveReply(projectId));});
             VisibleChanged+=(s,e)=>clock.Enabled=Visible;FormClosing+=(s,e)=>{if(!hub.Store.ResetPending)Guard(SaveInput);};
             Shown+=(s,e)=>Guard(()=>{var last=hub.Store.Index.LastGroupProject;Choose(hub.Store.Listed().FirstOrDefault(p=>p.Id==last));});
         }
@@ -594,7 +586,7 @@ namespace QuotaDesk
             var p=Current;
             if(projectId!=null && p==null){Choose(null);return;}
             if(p!=null && (p.Closed || p.HiddenFromList || p.Job!=job)){Choose(null);return;}
-            bool busy=p!=null && hub.Busy(p.Id);
+            bool busy=p!=null && hub.Busy(p.Id);clock.Interval=busy?160:550;
             string stamp=job+"/"+hub.Cards.VersionFor(job)+"/"+busy+"/"+(p==null?"":p.Draft)+"/"+historyLimit;
             if(!force && stamp==lastView)return;bool switched=lastView==null;lastView=stamp;
             var record=ViewRecord(p);

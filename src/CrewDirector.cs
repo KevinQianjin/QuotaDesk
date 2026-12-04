@@ -27,7 +27,7 @@ namespace QuotaDesk
         public CrewMember[] Members;
         public string Goal="",Status="尚未開始",Detail="",Directive="",InFlight,InFlightTarget,Folder,Delivered;
         public long Round=1;
-        public int Next,Rounds=1;
+        public int Next,Rounds=1,InFlightGuidance;
         public bool Continuous;
         public bool? Motion;
         public List<string> Instructions=new List<string>(),PendingGuidance=new List<string>();
@@ -63,7 +63,7 @@ namespace QuotaDesk
         internal string Phase(){return "第 "+Round+" 輪 · "+Members[Next].Role;}
         internal void Advance()
         {
-            InFlight=InFlightTarget=null;Next++;
+            InFlight=InFlightTarget=null;InFlightGuidance=0;Next++;
             if(Next>=Members.Length){Next=0;Round++;}
             Status=!Continuous && Round>Rounds?"已完成":"待接續";
         }
@@ -115,18 +115,63 @@ namespace QuotaDesk
             Update(p,s=>{s.Directive=text;s.PendingGuidance.Add(text);s.Instructions.Add(text);if(s.Instructions.Count>16)s.Instructions.RemoveAt(0);});
         }
 
+        private void CommitStep(RelayProject p,string id,CardTurn turn)
+        {
+            var files=hub.Documents.List(p).Where(f=>f.Turn==turn.Id && File.Exists(f.Path)).ToList();
+            Update(p,s=>{
+                if(s.InFlight!=id)throw new RelayRefused("這個席位已經變更，請重新查看進度。");
+                string target=s.InFlightTarget;
+                if(target!=null && !files.Any(f=>string.Equals(f.Path,target,StringComparison.OrdinalIgnoreCase)))
+                    throw new RelayRefused(turn.Note??"本步尚未產生要求的文件。");
+                if(target!=null)s.Delivered=target;
+                int sent=Math.Min(s.InFlightGuidance,s.PendingGuidance.Count);if(sent>0)s.PendingGuidance.RemoveRange(0,sent);
+                string summary=RelayJson.Short(ReplyDocument.Normalize(turn.Reply),150),phase=s.Phase(),role=s.Members[s.Next].Role;
+                if(files.Count==0)s.Reports.Add(new CrewReport{Seat=s.Next,Turn=turn.Id,Phase=phase,Text=summary});
+                else foreach(var file in files)s.Reports.Add(new CrewReport{Seat=s.Next,Turn=turn.Id,Phase=phase,Text=summary,File=file.Path});
+                if(s.Reports.Count>48)s.Reports.RemoveRange(0,s.Reports.Count-48);
+                s.Advance();s.Detail=role+"已完成";
+            });
+        }
+        private bool HasResult(RelayProject p,CrewState state,CardTurn turn)
+        {
+            if(turn==null)return false;
+            if(state.InFlightTarget==null && turn.State=="已完成")return true;
+            return hub.Documents.List(p).Any(f=>f.Turn==turn.Id && File.Exists(f.Path) &&
+                (state.InFlightTarget==null || string.Equals(f.Path,state.InFlightTarget,StringComparison.OrdinalIgnoreCase)));
+        }
         internal void Resolve(RelayProject p,bool skip)
         {
             lock(gate){
-                if(cancel!=null)return;
+                if(cancel!=null || hub.Busy(p.Id))return;
+                var state=Read(p);if(state.InFlight==null)return;
+                var turn=hub.Cards.Read(p,false).Turns.LastOrDefault(t=>t.Discussion==state.InFlight);
+                if(HasResult(p,state,turn)){CommitStep(p,state.InFlight,turn);return;}
                 Update(p,s=>{
-                    if(s.InFlight==null)return;
-                    var last=hub.Cards.Read(p,false).Turns.LastOrDefault(t=>t.Discussion==s.InFlight);
-                    bool delivered=s.InFlightTarget!=null && hub.Documents.List(p).Any(f=>(f.Turn==s.InFlight || last!=null && f.Turn==last.Id) && string.Equals(f.Path,s.InFlightTarget,StringComparison.OrdinalIgnoreCase) && File.Exists(f.Path));
-                    if(delivered)s.Delivered=s.InFlightTarget;
-                    if(skip || delivered || s.InFlightTarget==null && last!=null && last.State=="已完成")s.Advance();
-                    else{s.InFlight=s.InFlightTarget=null;s.Status="待接續";}
+                    if(s.InFlight!=state.InFlight)return;
+                    if(skip)s.Advance();
+                    else{s.InFlight=s.InFlightTarget=null;s.InFlightGuidance=0;s.Status="待接續";}
                     s.Detail="";
+                });
+            }
+        }
+        internal Task CheckPending(RelayProject p)
+        {
+            lock(gate){
+                if(cancel!=null || !hub.BeginReview(p.Id))throw new RelayRefused("這項工作正在執行。");
+                cancel=new CancellationTokenSource();var token=cancel.Token;
+                return Task.Run(()=>{
+                    try{
+                        var state=Read(p);if(state.InFlight==null)return;
+                        var turn=hub.Cards.Read(p,false).Turns.LastOrDefault(t=>t.Discussion==state.InFlight);
+                        if(turn==null)throw new RelayRefused("尚無可核對的本輪回報。");
+                        if(!HasResult(p,state,turn)){
+                            if(turn.Target!=Services.Codex)throw new RelayRefused("這一步沒有 Codex 的本輪回報。");
+                            hub.RestoreCrewReply(p,state,turn,token);
+                            turn=hub.Cards.Read(p,false).Turns.Last(t=>t.Id==turn.Id);
+                        }
+                        token.ThrowIfCancellationRequested();CommitStep(p,state.InFlight,turn);
+                    }catch(Exception ex){TryEnd(p,token.IsCancellationRequested?"已停止":"需處理",RelayJson.Short(RelayFiles.Scrub(ex.Message),1000));throw;}
+                    finally{hub.EndReview(p.Id);lock(gate){cancel.Dispose();cancel=null;pause=false;}}
                 });
             }
         }
@@ -171,7 +216,7 @@ namespace QuotaDesk
                     if(directions.Length>0)topic+="\n\n主管最新指導（最近一則優先）\n"+directions;
                     string excerpts=Evidence(current,folder);
                     var plan=hub.PreviewDiscussion(current.Id,topic,new[]{member.Seat()},1,false,null,excerpts,null,true,target!=null,id,true,target,true,phase,member.Writes);
-                    Update(p,s=>{s.InFlight=id;s.InFlightTarget=target;s.Status="進行中";s.Detail=phase+" · "+member.Service;});
+                    Update(p,s=>{s.InFlight=id;s.InFlightTarget=target;s.InFlightGuidance=direct?0:sent;s.Status="進行中";s.Detail=phase+" · "+member.Service;});
                     var before=member.Writes && target==null && member.Service!=Services.DeepSeek?hub.Documents.NativeSnapshot(folder):null;
                     token.ThrowIfCancellationRequested();
                     if(direct){
@@ -193,18 +238,7 @@ namespace QuotaDesk
                     var completed=hub.Cards.Read(current,false).Turns.LastOrDefault(t=>t.Discussion==id);
                     if(completed==null || completed.State!="已完成")throw new RelayRefused("本步尚未確認完成。");
                     if(before!=null)hub.Documents.TrackNative(current,folder,before,completed.Id);
-                    var produced=hub.Documents.List(current).Where(f=>f.Turn==completed.Id && File.Exists(f.Path)).ToList();
-                    if(target!=null && !produced.Any(f=>f.Turn==completed.Id && string.Equals(f.Path,target,StringComparison.OrdinalIgnoreCase)))
-                        throw new RelayRefused(completed.Note??"本步尚未產生要求的文件。");
-                    Update(p,s=>{
-                        if(target!=null)s.Delivered=target;
-                        if(!direct && sent>0)s.PendingGuidance.RemoveRange(0,Math.Min(sent,s.PendingGuidance.Count));
-                        var summary=RelayJson.Short(ReplyDocument.Normalize(completed.Reply),150);
-                        if(produced.Count==0)s.Reports.Add(new CrewReport{Seat=s.Next,Turn=completed.Id,Phase=phase,Text=summary});
-                        else foreach(var file in produced)s.Reports.Add(new CrewReport{Seat=s.Next,Turn=completed.Id,Phase=phase,Text=summary,File=file.Path});
-                        if(s.Reports.Count>48)s.Reports.RemoveRange(0,s.Reports.Count-48);
-                        s.Advance();s.Detail=member.Role+"已完成";
-                    });
+                    CommitStep(p,id,completed);
                     if(Read(p).Status=="已完成")return;
                     await Task.Delay(180,token).ConfigureAwait(false);
                 }

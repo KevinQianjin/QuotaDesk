@@ -28,6 +28,8 @@ namespace QuotaDesk
         private int selection=-1,documents,canvasW,canvasH;
         private bool viewDirty=true,focus,labels=true,running,motion=true,suspended,dragging,moved,roomDirty=true;
         private string pulse,pulseId,staticSignature;
+        private CardLiveReply live;
+        internal void ShowLive(CardLiveReply value){if(live==value)return;live=value;Invalidate();}
         private Point drag;
         internal event Action<int> SeatSelected;
         internal event Action CabinetOpened;
@@ -154,8 +156,9 @@ namespace QuotaDesk
         private void Overlay(Graphics g)
         {
             hits.Clear();if(!labels)return;var taken=new List<RectangleF>();var replies=new List<CrewReport>();
-            var chosen=state.Reports.LastOrDefault(r=>r.Seat==selection);var latest=state.Reports.LastOrDefault();
-            if(chosen!=null && chosen!=latest && Width>620)replies.Add(chosen);
+            var chosen=state.Reports.LastOrDefault(r=>r.Seat==selection);
+            var latest=running && live!=null && live.Discussion!=null && live.Discussion==state.InFlight?new CrewReport{Seat=state.Next,Text=live.Text}:state.Reports.LastOrDefault();
+            if(chosen!=null && chosen!=latest && (latest==null || chosen.Seat!=latest.Seat) && Width>620)replies.Add(chosen);
             if(latest!=null)replies.Add(latest);
             // Reserve the reading area first so that badges can never cover a speech bubble.
             for(int i=0;i<replies.Count;i++){

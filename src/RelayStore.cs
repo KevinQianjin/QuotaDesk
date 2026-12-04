@@ -136,6 +136,12 @@ namespace QuotaDesk
     internal sealed class RelayRefused : Exception
     {
         internal readonly int Code;
+        internal string BlockingReceipt;
+        internal static string PendingReceipt(Exception ex)
+        {
+            var blocked=ex as RelayRefused;
+            return blocked!=null && blocked.BlockingReceipt!=null?blocked.BlockingReceipt:ex.Data[typeof(RelayReceipt)] as string;
+        }
         internal RelayRefused(string text,int code=409) : base(text) { Code=code; }
     }
     internal sealed class RelayStore
@@ -224,6 +230,21 @@ namespace QuotaDesk
         }
         internal static decimal Held(IEnumerable<RelayReceipt> rows)
         { return rows.Sum(r=>r.Status=="已送出" || r.Status=="待核對" ? r.Reserved : r.Cost); }
+        private bool BlocksLane(RelayReceipt r)
+        {return r.Status=="待核對" || r.Status=="已送出" && !inFlight.Contains(r.Id);}
+
+        internal RelayReceipt PendingCharge(RelayProject project,CardTurn turn)
+        {
+            if(project==null || turn==null || turn.Target!=Services.DeepSeek || turn.State!="需處理")return null;
+            lock(Gate){
+                var rows=Entries(project.Job).Where(r=>r.Project==project.Id && BlocksLane(r));
+                if(!string.IsNullOrEmpty(turn.BlockingReceipt))return rows.FirstOrDefault(r=>r.Id==turn.BlockingReceipt);
+                if((turn.Note??"").IndexOf("上次請求尚待核對",StringComparison.Ordinal)<0)return null;
+                string step=turn.Discussion==null?"任務卡":turn.Solo?"單模型工作":turn.WorkRoute!=null?"多模型工作":"模型討論";
+                return rows.LastOrDefault(r=>r.Time<=turn.Time && r.Step==step && r.Source=="QuotaDesk");
+            }
+        }
+
         internal RelayReceipt Reserve(RelayProject expected,RelayRate rate,string source,string step,int bytes,int max,string account=null,string scriptHash=null,bool confirmedCardRate=false)
         {
             lock(Gate)
@@ -245,7 +266,8 @@ namespace QuotaDesk
                 if (max<=0 || max>p.MaxOutput) throw new RelayRefused("輸出長度超過工作設定。");
                 var rows = Entries(p.Job);
                 var lane = rows.Where(r=>r.Source==source && r.Step==step).Reverse().ToList();
-                if (lane.Any(r=>r.Status=="待核對" || (r.Status=="已送出" && !inFlight.Contains(r.Id)))) throw new RelayRefused("上次請求尚待核對。");
+                var pending=lane.FirstOrDefault(BlocksLane);
+                if(pending!=null)throw new RelayRefused("上次請求尚待核對。這一步尚未送出。請按「核對上筆費用」，對照官方帳單後再接續。"){BlockingReceipt=pending.Id};
                 if (lane.Any(r=>inFlight.Contains(r.Id))) throw new RelayRefused("相同步驟已有一筆請求正在處理。");
                 if (p.Failures>0 && lane.Count>=p.Failures && !string.IsNullOrEmpty(lane[0].Error) &&
                     lane.Take(p.Failures).All(r=>r.Status=="失敗" && r.Error==lane[0].Error))

@@ -85,7 +85,7 @@ namespace QuotaDesk
                     var body=(RichTextBox)r.Controls.Find("ReadingArticle",true).Single();
                     Check(ReplyDocument.Normalize(body.Text)==source,"independent reader contains every paragraph of the actual long answer");
                     ((Button)r.Controls.Find("ReaderEdge",true).Single()).PerformClick();Check(body.SelectionStart==body.TextLength,"end command reaches the last character");
-                    SaveDialogShot(r,shots,"QuotaDesk-2.25.0-fulltext");
+                    SaveDialogShot(r,shots,"QuotaDesk-2.25.1-fulltext");
                     ((Button)r.Controls.Find("ReaderCopy",true).Single()).PerformClick();Check(ReplyDocument.Normalize(Clipboard.GetText())==source,"copy full includes the final Unicode paragraph");r.Close();
                 });
                 float dpi;using(var g=group.CreateGraphics())dpi=g.DpiX/96f;

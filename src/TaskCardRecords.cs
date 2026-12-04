@@ -24,7 +24,7 @@ namespace QuotaDesk
     {
         public string Id,Source,Target,Model,Message,Quote,Reply,State,Flow,Note,TransferNote,Revision,Discussion,Phase,ContinueTo,ContinueModel,Effort,ContinueEffort;
         public bool OpensDiscussion,Artifact,GroupFinal,Solo;
-        public string WorkRoute,DocumentName;
+        public string WorkRoute,DocumentName,CodexThreadId,CodexTurnId,CodexDirectory,BlockingReceipt;
         public string ReplyHash;
         public int ReplyBytes;
         public long Time;
@@ -57,6 +57,10 @@ namespace QuotaDesk
         public CrewState Crew;
         public string AutoScope,GroupInput,GroupQuoteTurn;
     }
+    internal sealed class CardLiveReply
+    {
+        internal string Job,Turn,Discussion,Text;
+    }
     internal sealed class CardPreview
     {
         internal RelayProject Project;
@@ -64,7 +68,8 @@ namespace QuotaDesk
         internal string Source,Body,Instruction,SourceSession,Session,Stamp,Scope,Fallback,FallbackSession;
         internal bool WorkspaceWrite;
         internal string LocalDocumentInstruction;
-        internal Action<string> Activity;
+        internal Action<string> Activity,LiveText;
+        internal Action<string,string,string> NativeReceipt;
         internal RelayRate Rate;
         internal int IncludedTurns;
         internal bool IncludesDraft;

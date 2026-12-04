@@ -20,7 +20,7 @@ namespace QuotaDesk
         private readonly ListBox reports=new ListBox{Name="CrewReports",Dock=DockStyle.Fill,IntegralHeight=false,BorderStyle=BorderStyle.None};
         private readonly TextBox instruction=new TextBox{Name="CrewDirective",Dock=DockStyle.Fill,MaxLength=800};
         private readonly Label status=Ui.Label("",Ui.Bold,Ui.Ink),assignment=Ui.Label("",Ui.Body,Ui.Ink),lastGuide=Ui.Label("",Ui.Small,Ui.Muted);
-        private readonly Button start,pause,stop,configure,folder,create,retry,skip,read,guide;
+        private readonly Button start,pause,stop,configure,folder,create,retry,skip,verify,read,guide;
         private readonly CheckBox motion=new CheckBox{Name="CrewMotion",Text="動態",AutoSize=true};
         private readonly WorkspaceDocumentList files;
         private readonly Timer clock=new Timer{Interval=300};
@@ -30,6 +30,7 @@ namespace QuotaDesk
         private readonly bool defaultMotion;
         private long version=-1;
         private string fileStamp;
+        private CardTurn chargeTurn;
         private readonly string titleName="協作指揮室";
         private static TableLayoutPanel Row(params int[] columns){var table=Ui.Table(columns.Length,1);foreach(int c in columns)Ui.Col(table,c);Ui.Row(table,-1);return table;}
         private static Button B(string id,string label,bool primary,Action action){var b=WorkspaceFileUi.Button(id,label,primary,action);b.Dock=DockStyle.Fill;b.AutoSize=false;b.Padding=new Padding(3);b.Margin=new Padding(3);return b;}
@@ -65,27 +66,46 @@ namespace QuotaDesk
             lastGuide.AutoEllipsis=true;grid.Controls.Add(lastGuide,0,3);
             var command=Row(76,-1,99);command.Controls.Add(Ui.Label("主管指導",Ui.Bold,Ui.Ink),0,0);instruction.Anchor=AnchorStyles.Left|AnchorStyles.Right;command.Controls.Add(instruction,1,0);
             guide=B("CrewGuide","發送指導",false,()=>Guard(Guide));command.Controls.Add(guide,2,0);grid.Controls.Add(command,0,4);
-            var bar=Row(-1,87,88,101,100,105);grid.Controls.Add(bar,0,5);
+            var bar=new CommandStrip{Name="CrewCommands"};grid.Controls.Add(bar,0,5);
             retry=B("CrewRetry","重試此步",false,()=>Guard(()=>Resolve(false)));skip=B("CrewSkip","略過此步",false,()=>Guard(()=>Resolve(true)));
             stop=B("CrewStop","立即停止",false,()=>{director.Stop();status.Text="正在停止";});pause=B("CrewPause","本步後暫停",false,()=>{director.Pause();status.Text="本步完成後暫停";});
-            start=B("CrewStart","開始協作",true,()=>Guard(Begin));bar.Controls.Add(retry,1,0);bar.Controls.Add(skip,2,0);bar.Controls.Add(stop,3,0);bar.Controls.Add(pause,4,0);bar.Controls.Add(start,5,0);
+            start=B("CrewStart","開始協作",true,()=>Guard(Begin));
+            verify=B("CrewVerify","核對原回覆",true,VerifyPending);
+            bar.Add(verify);bar.Add(retry);bar.Add(skip);bar.Add(stop);bar.Add(pause);bar.Add(start,80,false,true);
             pages.Changed+=()=>{int page=pages.SelectedIndex;scene.Visible=page==0;log.Visible=page==1;files.Visible=page==2;
                 if(page==2)files.RefreshFiles(null);};
-            Action fit=()=>{bool shortWidth=grid.Width<790*(DeviceScale());side.Visible=pages.SelectedIndex!=2 && !shortWidth;body.ColumnStyles[1].Width=side.Visible?(int)(238*DeviceScale()):0;
-                head.ColumnStyles[0].Width=shortWidth?0:(int)(155*DeviceScale());head.GetControlFromPosition(0,0).Visible=!shortWidth;};
-            grid.SizeChanged+=(s,e)=>fit();pages.Changed+=fit;
+            bool fitting=false;
+            Action fit=()=>{
+                if(fitting || !IsHandleCreated || !Visible)return;fitting=true;grid.SuspendLayout();
+                try{
+                    using(var g=CreateGraphics()){
+                        float scale=g.DpiX/96f;bool narrow=grid.Width<790*scale;
+                        int width=Math.Max(1,grid.ClientSize.Width-grid.Padding.Horizontal);
+                        side.Visible=pages.SelectedIndex!=2 && !narrow;body.ColumnStyles[1].Width=side.Visible?(int)(238*scale):0;
+                        head.ColumnStyles[0].Width=narrow?0:(int)(155*scale);head.GetControlFromPosition(0,0).Visible=!narrow;
+                        head.ColumnStyles[2].Width=CommandStrip.TextWidth(g,create.Text,create.Font)+24*scale;
+                        head.ColumnStyles[3].Width=CommandStrip.TextWidth(g,configure.Text,configure.Font)+24*scale;
+                        grid.RowStyles[0].Height=Math.Max((int)(44*scale),projects.PreferredHeight+12*scale);
+                        grid.RowStyles[1].Height=Math.Max((int)(43*scale),TextRenderer.MeasureText(g,"檔案櫃",Ui.Bold).Height+17*scale);
+                        toolbar.ColumnStyles[0].Width=3*(CommandStrip.TextWidth(g,"檔案櫃",Ui.Bold)+14*scale)+8;
+                        toolbar.ColumnStyles[2].Width=motion.GetPreferredSize(Size.Empty).Width+8*scale;
+                        toolbar.ColumnStyles[3].Width=CommandStrip.TextWidth(g,camera.Text,camera.Font)+24*scale;
+                        grid.RowStyles[5].Height=bar.RequiredHeight(width)+6*scale;
+                    }
+                }finally{grid.ResumeLayout(true);fitting=false;}
+            };
+            grid.SizeChanged+=(s,e)=>fit();pages.Changed+=fit;bar.MetricsChanged+=fit;
             scene.SeatSelected+=i=>{if(i>=0 && i<seats.Items.Count)seats.SelectedIndex=i;ShowAssignment();if(!side.Visible && state!=null)MessageBox.Show(this,state.Members[i].Task,state.Members[i].ToString());};
             scene.CabinetOpened+=()=>pages.SelectedIndex=2;scene.BossSelected+=()=>instruction.Focus();scene.ReplyOpened+=id=>Guard(()=>WorkspaceFileUi.ReadReply(this,hub,current,id));
             seats.SelectedIndexChanged+=(s,e)=>ShowAssignment();reports.DoubleClick+=(s,e)=>ReadSelected();reports.SelectedIndexChanged+=(s,e)=>read.Enabled=reports.SelectedItem!=null;
             motion.CheckedChanged+=(s,e)=>{scene.Motion=motion.Checked;if(!binding && current!=null)director.SetMotion(current,motion.Checked);};
             instruction.KeyDown+=(s,e)=>{if(e.KeyCode==Keys.Enter){e.SuppressKeyPress=true;Guard(Guide);}};
             projects.SelectedIndexChanged+=(s,e)=>{if(!binding && !director.Running)Choose(projects.SelectedItem as RelayProject);};
-            hub.RoomActivity+=Activity;clock.Tick+=(s,e)=>Guard(()=>RefreshState(false));Action visibility=()=>{bool paused=!Visible || WindowState==FormWindowState.Minimized;clock.Enabled=!paused;scene.Suspended=paused;};
+            hub.RoomActivity+=Activity;clock.Tick+=(s,e)=>Guard(()=>{RefreshState(false);scene.ShowLive(current==null?null:hub.LiveReply(current.Id));});Action visibility=()=>{bool paused=!Visible || WindowState==FormWindowState.Minimized;clock.Enabled=!paused;scene.Suspended=paused;};
             VisibleChanged+=(s,e)=>visibility();Resize+=(s,e)=>visibility();
             log.Visible=files.Visible=false;Shown+=(s,e)=>{LoadProjects(hub.Store.Index.LastCrewProject);fit();};
             FormClosing+=(s,e)=>{if(director.Running && e.CloseReason==CloseReason.UserClosing){e.Cancel=true;Hide();}else director.Stop();};
         }
-        private float DeviceScale(){if(!IsHandleCreated)return 1;using(var g=CreateGraphics())return g.DpiX/96f;}
         private void Activity(string project,string run,string kind){if(disposed || !IsHandleCreated)return;try{BeginInvoke((Action)(()=>{if(!disposed && current!=null && current.Id==project)scene.Activity(run,kind);}));}catch(InvalidOperationException){}}
         private void Guard(Action work){try{work();}catch(OperationCanceledException){}catch(Exception ex){if(!disposed){status.Text=RelayFiles.Scrub(ex.Message);MessageBox.Show(this,status.Text,titleName);}}}
         private void LoadProjects(string preferred)
@@ -117,7 +137,27 @@ namespace QuotaDesk
         {var p=EnsureProject();if(director.Running || !hub.BeginReview(p.Id))throw new RelayRefused("請先暫停工作，再手動建立文件。");
             try{string path=WorkspaceDocuments.Available(hub.Documents.WorkFolder(p,true),"空白文件.docx");hub.Documents.CreateBlank(p,path,null);scene.DeliverBoss(path);files.RefreshFiles(path);fileStamp=null;RefreshState(false);}finally{hub.EndReview(p.Id);}}
         private void Guide(){var p=EnsureProject();director.Guide(p,instruction.Text);instruction.Clear();RefreshState(false);}
-        private void Resolve(bool skipStep){if(current==null)return;director.Resolve(current,skipStep);RefreshState(false);}
+        internal void OpenPendingSeat(string projectId,string expected)
+        {
+            if(director.Running && (current==null || current.Id!=projectId))throw new RelayRefused("另一項協作正在執行。");
+            var p=hub.Store.Get(projectId);if(p==null || p.Closed || p.HiddenFromList)return;
+            if(current==null || current.Id!=projectId)LoadProjects(projectId);else RefreshState(true);
+            if(state!=null && state.InFlight==expected && state.Next<seats.Items.Count){pages.SelectedIndex=0;seats.SelectedIndex=state.Next;if(verify.Visible)verify.Focus();else retry.Focus();}
+        }
+        private async void VerifyPending()
+        {
+            if(current==null || director.Running)return;var p=current;
+            if(chargeTurn!=null){var open=ChargeReview.For(hub,p,chargeTurn.Id);if(open!=null)open(this);RefreshState(true);return;}
+            try{var task=director.CheckPending(p);status.Text="正在核對原回覆…";RefreshState(false);await task;}
+            catch(Exception ex){if(!disposed)MessageBox.Show(this,RelayFiles.Scrub(ex.Message),"核對原回覆");}
+            finally{if(!disposed)RefreshState(true);}
+        }
+        private void Resolve(bool skipStep)
+        {
+            if(current==null || state==null || state.InFlight==null)return;
+            director.Resolve(current,skipStep);RefreshState(false);
+            if(state.Status=="待接續"){status.Text=skipStep?"已略過。按「繼續協作」接續。":"已選擇重試。按「繼續協作」執行這一步。";start.Focus();}
+        }
         private void Begin()
         {if(current==null && !EditSettings(null))return;var p=current;var s=director.Read(p);if(string.IsNullOrWhiteSpace(s.Goal) || s.Status=="已完成"){if(!EditSettings(p))return;s=director.Read(p);}
             var lineup=string.Join("\n",s.Members.Select(m=>m.Role+" · "+m.Service+"／"+CardModels.Label(m.Model)+(m.Writes?"（可寫入）":"（只讀）")));
@@ -140,14 +180,22 @@ namespace QuotaDesk
             if(files.Visible && fileStamp!=key)files.RefreshFiles(null);fileStamp=key;scene.Bind(state,docs.Count,active,initial);
             var text=state.Members.Select(m=>m.Role+"  ·  "+m.Service).ToArray();int selected=seats.SelectedIndex;
             if(!seats.Items.Cast<string>().SequenceEqual(text)){seats.Items.Clear();seats.Items.AddRange(text);seats.SelectedIndex=Math.Max(0,Math.Min(selected,text.Length-1));}
-            bool pending=!active && state.InFlight!=null;status.Text=pending?"上一步待核對 · "+state.Members[state.Next].Role:state.Status+"  ·  第 "+(state.Status=="已完成"?Math.Max(1,state.Round-1):state.Round)+" 輪";
+            bool pending=!active && state.InFlight!=null;status.Text=pending?state.Phase()+" · 待核對":state.Status+"  ·  第 "+(state.Status=="已完成"?Math.Max(1,state.Round-1):state.Round)+" 輪";
             lastGuide.Text=state.Status=="需處理" || pending?state.Detail:!string.IsNullOrWhiteSpace(state.Directive)?(state.PendingGuidance.Count>0?"待傳達指導 · ":"主管指導 · ")+state.Directive:string.IsNullOrWhiteSpace(state.Goal)?"請在「分工設定」填寫目標及指派角色。":"專案目標 · "+state.Goal;
             var latest=state.History.Concat(state.Reports).Reverse().ToArray();
             if(!reports.Items.Cast<CrewReport>().Select(r=>r.Turn+r.File).SequenceEqual(latest.Select(r=>r.Turn+r.File))){
                 string prior=(reports.SelectedItem as CrewReport??new CrewReport()).Turn;reports.BeginUpdate();try{reports.Items.Clear();reports.Items.AddRange(latest);
                     if(latest.Length>0)reports.SelectedIndex=Math.Max(0,Array.FindIndex(latest,r=>r.Turn==prior));}finally{reports.EndUpdate();}}
-            start.Enabled=!active && !pending;start.Text=state.Status=="已完成"?"新一輪協作":state.Round>1 || state.Next>0 || state.Status=="已暫停"?"繼續協作":"開始協作";
-            pause.Enabled=stop.Enabled=active;configure.Enabled=projects.Enabled=folder.Enabled=create.Enabled=!active;skip.Visible=retry.Visible=pending;files.CanCreate=!active;
+            start.Enabled=!active && !pending;start.Text=state.Status=="已完成"?"新一輪協作":state.Round>1 || state.Next>0 || state.Status=="已暫停" || state.Status=="待接續"?"繼續協作":"開始協作";
+            pause.Enabled=stop.Enabled=active;configure.Enabled=projects.Enabled=folder.Enabled=create.Enabled=!active;skip.Visible=retry.Visible=pending;
+            var receipt=pending?hub.Cards.Read(current,false).Turns.LastOrDefault(t=>t.Discussion==state.InFlight):null;
+            chargeTurn=hub.Store.PendingCharge(current,receipt)!=null?receipt:null;
+            verify.Text=chargeTurn==null?"核對原回覆":"核對上筆費用";retry.Enabled=chargeTurn==null;
+            verify.Visible=chargeTurn!=null || pending && receipt!=null && receipt.Target==Services.Codex && !string.IsNullOrEmpty(receipt.CodexTurnId);
+            start.Visible=!pending;pause.Visible=stop.Visible=active;files.CanCreate=!active;
+            if(pending && !verify.Visible && (string.IsNullOrWhiteSpace(state.Detail) || state.Detail.Contains("未確認完成")))lastGuide.Text="先查看檔案櫃。仍缺少成果可選「重試此步」，再按「繼續協作」。";
+            if(chargeTurn!=null)lastGuide.Text="先核對上筆費用，再決定是否重試驗核工作。";
+            else if(pending && receipt!=null && (receipt.Note??"").Contains("上次請求尚待核對"))lastGuide.Text="如已核對費用，可選「重試此步」，再按「繼續協作」。";
             read.Enabled=reports.SelectedItem!=null;ShowAssignment();
         }
         protected override void Dispose(bool disposing){if(disposing && !disposed){disposed=true;hub.RoomActivity-=Activity;director.Stop();clock.Dispose();}base.Dispose(disposing);}

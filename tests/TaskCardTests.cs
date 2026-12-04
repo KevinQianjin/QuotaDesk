@@ -78,6 +78,8 @@ namespace QuotaDesk
                 string cwdFile=Guid.TryParse(tid,out parsed)?Path.Combine(folder,"rpc-thread-"+parsed.ToString()):null;
                 bool known=tid==ExampleThread || (cwdFile!=null && File.Exists(cwdFile));
                 long id=RelayJson.Count(request,"id");object result;
+                string streamFile=Path.Combine(folder,"turn-stream-mode"),mode=File.Exists(streamFile)?File.ReadAllText(streamFile):"";
+                if(mode.Length>0)File.AppendAllText(Path.Combine(folder,"stream-calls"),method+"\n");
                 if(method=="initialized")continue;
                 if(method=="initialize")result=new {userAgent="fixture"};
                 else if(method=="model/list")
@@ -91,6 +93,21 @@ namespace QuotaDesk
                     if(!known)return 12;
                     string cwd=File.Exists(cwdFile)?File.ReadAllText(cwdFile):root;
                     result=new {thread=new {id=tid,cwd,status=new {type="idle"}}};
+                }
+                else if(method=="thread/turns/list" && mode.StartsWith("legacy-pages") && RelayJson.Count(param,"limit")==1){
+                    var cursor=RelayJson.Str(param,"cursor");
+                    if(RelayJson.Str(param,"itemsView")=="full"){
+                        if(cursor!="target")return 33;
+                        result=new {data=new[]{new {id=mode=="legacy-pages"?"next":"unrelated",status="completed",items=new[]{new {type="agentMessage",phase="final_answer",text=File.ReadAllText(Path.Combine(folder,"card-reply"))}}}}};
+                    }else result=cursor==""?(object)new {data=new[]{new {id="other",status="completed"}},nextCursor="target"}:new {data=new[]{new {id="next",status="completed"}}};
+                }
+                else if(method=="thread/turns/list" && mode.Length>0)
+                    result=new {data=new object[]{new {id="other",status="completed"},new {id="next",status=mode=="pending"?"inProgress":mode=="failed"?"failed":"completed",error=new {message="fixture status"}}}};
+                else if(method=="thread/items/list" && mode.Length>0){
+                    if(mode.StartsWith("legacy-pages")){output.WriteLine(RelayJson.Encode(new {id,error=new {code=-32601,message="thread/items/list is not supported yet"}}));continue;}
+                    if(RelayJson.Str(param,"turnId")!="next" || RelayJson.Str(param,"sortDirection")!="desc")return 31;
+                    result=RelayJson.Str(param,"cursor").Length==0?(object)new {data=new object[]{new {turnId="other",item=new {type="agentMessage",phase="final_answer",text="錯誤輪次"}},new {turnId="next",item=new {type="agentMessage",phase="commentary",text="暫時進度"}}},nextCursor="later"}:
+                        new {data=new[]{new {turnId="next",item=new {type="agentMessage",phase="final_answer",text=File.ReadAllText(Path.Combine(folder,"card-reply"))}}}};
                 }
                 else if(method=="thread/turns/list")result=new {data=new[]{new {id="previous",status="completed",items=new object[0]}}};
                 else if(method=="thread/start" || method=="thread/resume")
@@ -126,6 +143,34 @@ namespace QuotaDesk
                     File.AppendAllText(Path.Combine(folder,"codex-efforts"),RelayJson.Str(param,"effort")+"\n");
                     File.AppendAllText(Path.Combine(folder,"codex-models"),method+" "+RelayJson.Str(param,"model")+"\n");
                     var text=File.ReadAllText(Path.Combine(folder,"card-reply"));
+                    if(mode.Length>0){
+                        output.WriteLine(RelayJson.Encode(new {id,result=new {turn=new {id="next"}}}));
+                        if(mode=="pending" || mode=="failed" || mode=="disconnect" || mode.StartsWith("legacy-pages")){Console.Error.WriteLine("error: test pipe closed");return 21;}
+                        if(mode=="large")output.WriteLine("{\"method\":\"item/commandExecution/outputDelta\",\"params\":{\"delta\":\""+new string('x',RelayJson.MaxBytes+100)+"\"}}");
+                        if(mode=="cancel" || mode=="idle" || mode=="progress"){
+                            for(int i=0;i<16;i++){
+                                Thread.Sleep(95);
+                                if(mode=="progress")output.WriteLine(RelayJson.Encode(new {method="item/reasoning/summaryTextDelta",@params=new {threadId=tid,turnId="next",delta="."}}));
+                            }
+                        }
+                        if(mode=="live"){
+                            output.WriteLine(RelayJson.Encode(new {method="item/started",@params=new {threadId=tid,turnId="next",item=new {id="private",type="agentMessage",phase="commentary"}}}));
+                            output.WriteLine(RelayJson.Encode(new {method="item/agentMessage/delta",@params=new {threadId=tid,turnId="next",itemId="private",delta="隱藏的內容"}}));
+                            output.WriteLine(RelayJson.Encode(new {method="item/started",@params=new {threadId=tid,turnId="next",item=new {id="stream",type="agentMessage",phase="final_answer"}}}));
+                            output.WriteLine(RelayJson.Encode(new {method="item/agentMessage/delta",@params=new {threadId=tid,turnId="wrong",itemId="stream",delta="其他輪次"}}));
+                            output.WriteLine(RelayJson.Encode(new {method="item/agentMessage/delta",@params=new {threadId=tid,turnId="next",itemId="stream",delta="第一段已送達。"}}));
+                            // The test releases the simulated model only after the real window displays its first words.
+                            for(int i=0;i<300 && !File.Exists(Path.Combine(folder,"allow-final"));i++)Thread.Sleep(40);
+                            if(!File.Exists(Path.Combine(folder,"allow-final")))return 38;
+                        }
+                        if(mode=="delta"){
+                            output.WriteLine(RelayJson.Encode(new {method="item/started",@params=new {threadId=tid,turnId="next",item=new {id="message",type="agentMessage",phase="final_answer"}}}));
+                            output.WriteLine(RelayJson.Encode(new {method="item/agentMessage/delta",@params=new {threadId=tid,turnId="next",itemId="message",delta=text}}));
+                            output.WriteLine(RelayJson.Encode(new {method="item/completed",@params=new {threadId=tid,turnId="next",item=new {id="message",type="agentMessage",phase="final_answer",text=""}}}));
+                        }
+                        var items=mode=="delta" || mode=="missing-text"?new object[0]:new object[]{new {type="agentMessage",phase="final_answer",text}};
+                        output.WriteLine(RelayJson.Encode(new {method="turn/completed",@params=new {threadId=tid,turn=new {id="next",status="completed",items}}}));continue;
+                    }
                     output.WriteLine(RelayJson.Encode(new {method="item/completed",@params=new {threadId=tid,turnId="next",item=new {type="agentMessage",text}}}));
                     output.WriteLine(RelayJson.Encode(new {id,result=new {turn=new {id="next"}}}));
                     output.WriteLine(RelayJson.Encode(new {method="turn/completed",@params=new {threadId=tid,turn=new {id="next",status="completed"}}}));continue;

@@ -166,19 +166,20 @@ namespace QuotaDesk
             }
             catch(Exception ex)
             {
-                if(turn!=null)FinishCard(approved.Project,turn.Id,null,null,cancel.IsCancellationRequested?"已停止":"需處理",ex.Message,null,null);
+                if(turn!=null)FinishCard(approved.Project,turn.Id,null,null,cancel.IsCancellationRequested?"已停止":"需處理",ex.Message,null,null,null,RelayRefused.PendingReceipt(ex));
                 throw;
             }
             finally{Leave(id,cancel);}
             RunQueued(id,completed);
         }
-        private void FinishCard(RelayProject p,string id,string owner,string session,string status,string note,string reply,string flow,string revision=null)
+        private void FinishCard(RelayProject p,string id,string owner,string session,string status,string note,string reply,string flow,string revision=null,string blockingReceipt=null)
         {
             lock(Store.Gate)
             {
                 var latest=Store.Get(p.Id);if(latest==null || latest.Job!=p.Job)return;
                 var rec=Cards.Read(latest,false);var turn=rec.Turns.LastOrDefault(t=>t.Id==id);if(turn==null)return;
-                turn.State=status;
+                ClearLiveReply(p.Id,id);turn.State=status;
+                if(blockingReceipt!=null)turn.BlockingReceipt=blockingReceipt;
                 if(revision!=null)turn.Revision=revision;
                 if(note!=null)turn.Note=RelayJson.Short(RelayFiles.Scrub(note),4000);
                 if(status=="處理中" && note!=null)turn.TransferNote=turn.Note;
@@ -236,6 +237,7 @@ namespace QuotaDesk
                         if(empty.HasValue && empty.Value>=DateTime.UtcNow.AddMinutes(-3) && empty.Value<=DateTime.UtcNow.AddSeconds(5) &&
                             Cards.Read(p).Turns.Any(t=>t.Target==service && t.State=="已完成"))throw new CardQuotaEmpty(service);
                     }
+                    RecordNativeReceipt(preview,p,turn.Id);
                     var response=await InvokeCard(preview,flow,"任務卡",binding=>{
                         lock(Store.Gate)
                         {
@@ -281,6 +283,29 @@ namespace QuotaDesk
                 }
                 catch(Exception ex){Store.Flows.Stop(flow,ex,cancel.IsCancellationRequested);throw;}
             }
+        }
+        private readonly Dictionary<string,CardLiveReply> liveCards=new Dictionary<string,CardLiveReply>();
+        internal CardLiveReply LiveReply(string project)
+        {
+            CardLiveReply value;lock(liveCards)return project!=null && liveCards.TryGetValue(project,out value)?value:null;
+        }
+        private void ClearLiveReply(string project,string turn)
+        {
+            lock(liveCards){CardLiveReply value;if(liveCards.TryGetValue(project,out value) && value.Turn==turn)liveCards.Remove(project);}
+        }
+        private void RecordNativeReceipt(CardPreview preview,RelayProject project,string localId,string discussion=null)
+        {
+            if(preview.Request.Target!=Services.Codex)return;
+            preview.LiveText=text=>{
+                lock(liveCards)liveCards[project.Id]=new CardLiveReply{Turn=localId,Job=project.Job,Discussion=discussion,Text=preview.Request.Edit?"Codex 正在撰寫修訂…":text};
+            };
+            preview.NativeReceipt=(thread,turn,directory)=>{
+                lock(Store.Gate){
+                    var record=Cards.Read(project,false);var active=record.Turns.FirstOrDefault(t=>t.Id==localId);
+                    if(active==null)return;
+                    active.CodexThreadId=thread;active.CodexTurnId=turn;active.CodexDirectory=directory;Cards.Save(record);
+                }
+            };
         }
         private async Task<CardNativeAnswer> InvokeCard(CardPreview preview,RelayFlow flow,string step,Action<string> bind,CancellationToken cancel)
         {

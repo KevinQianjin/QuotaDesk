@@ -57,7 +57,7 @@ namespace QuotaDesk
             bool documentMode=preview.WorkspaceWrite && !writable;
             if(documentMode)activity("Codex 系統沙箱為唯讀。文件將由 QuotaDesk 儲存。");
             string input=(documentMode?preview.LocalDocumentInstruction:preview.Instruction)+"\n\n"+preview.Body;
-            deadline.CancelAfter(TimeSpan.FromMinutes(5));
+            deadline.CancelAfter(45000);
             var early=new List<object>();int earlyBytes=0;
             var turnArgs=new Dictionary<string,object>{{"threadId",actual},{"input",new[]{new {type="text",text=input}}},
                 {"approvalPolicy","never"},{"sandboxPolicy",new {type="readOnly",networkAccess=false}}};
@@ -65,50 +65,18 @@ namespace QuotaDesk
             if(preview.Request.Model!=null)turnArgs.Add("model",preview.Request.Model);
             if(preview.Request.Effort!=null)turnArgs.Add("effort",CardModels.CheckEffort(Services.Codex,preview.Request.Model,preview.Request.Effort));
             var result=Call("turn/start",turnArgs,e=>{
-                    if((earlyBytes+=RelayJson.Encode(e).Length)>RelayJson.MaxBytes)throw new IOException("Codex 的事件超過讀取上限。");
-                    early.Add(e);
+                    string name=RelayJson.Str(e,"method");
+                    if(name!="item/started" && name!="item/agentMessage/delta" && name!="item/completed" && name!="turn/completed" && name!="error")return;
+                    if((name=="item/started" || name=="item/completed") && RelayJson.Str(RelayJson.Get(RelayJson.Get(e,"params"),"item"),"type")!="agentMessage")return;
+                    int size=RelayJson.Encode(e).Length;
+                    if(earlyBytes+size>RelayJson.MaxBytes){early.Clear();earlyBytes=0;}
+                    early.Add(e);earlyBytes+=size;
                 });
             string turn=RelayJson.Str(RelayJson.Get(result,"turn"),"id");
             if(turn.Length==0)throw new IOException("Codex 未確認本輪識別碼。");
             accepted(actual);activity("Codex 已接手，等待本輪回覆。");
-            var queue=new Queue<object>(early);string answer="";
-            while(true)
-            {
-                token.ThrowIfCancellationRequested();deadline.Token.ThrowIfCancellationRequested();
-                object msg;
-                if(queue.Count>0)msg=queue.Dequeue();
-                else
-                {
-                    string line=process.StandardOutput.ReadLine();
-                    if(line==null || line.Length>RelayJson.MaxBytes)throw new IOException("Codex 未確認完成，請核對原對話。");
-                    msg=RelayJson.Decode<object>(line);
-                }
-                if(RelayJson.Get(msg,"id")!=null){Decline(msg);continue;}
-                var args=RelayJson.Get(msg,"params");string method=RelayJson.Str(msg,"method");
-                if(RelayJson.Str(args,"threadId")!=actual)continue;
-                if(preview.Activity!=null && RelayJson.Str(args,"turnId")==turn && method=="item/started"){
-                    string kind=RelayJson.Str(RelayJson.Get(args,"item"),"type");
-                    if(kind=="fileChange")preview.Activity("typing");else if(kind=="reasoning")preview.Activity("thinking");else if(kind=="agentMessage")preview.Activity("speaking");
-                }
-                if(method=="item/completed" && RelayJson.Str(args,"turnId")==turn)
-                {
-                    var item=RelayJson.Get(args,"item");
-                    if(RelayJson.Str(item,"type")=="agentMessage")
-                    {
-                        string text=RelayJson.Str(item,"text");
-                        if(text.Length>RelayJson.MaxBytes)throw new IOException("Codex 回覆過長。");
-                        if(text.Length>0)answer=text;
-                    }
-                }
-                if(method!="turn/completed")continue;
-                var finished=RelayJson.Get(args,"turn");
-                if(RelayJson.Str(finished,"id")!=turn)continue;
-                var error=RelayJson.Get(finished,"error");var info=RelayJson.Get(error,"codexErrorInfo");
-                if(object.Equals(info,"usageLimitExceeded") || RelayJson.Map(info).ContainsKey("usageLimitExceeded"))throw new CardQuotaEmpty(Services.Codex);
-                if(RelayJson.Str(finished,"status")!="completed" || string.IsNullOrWhiteSpace(answer))
-                    throw new IOException("Codex 未完成這一輪。"+RelayJson.Short(RelayFiles.Scrub(RelayJson.Str(error,"message")),320));
-                return new CardNativeAnswer{Session=actual,Text=answer};
-            }
+            if(preview.NativeReceipt!=null)preview.NativeReceipt(actual,turn,preview.Project.Root);
+            return AwaitAnswer(preview,actual,turn,new Queue<object>(early),activity,token);
         }
     }
 

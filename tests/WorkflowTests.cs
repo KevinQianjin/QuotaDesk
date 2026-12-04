@@ -59,11 +59,11 @@ namespace QuotaDesk
                 var chunk=new {id="fixture",choices=new[]{new {index=0,delta=new {content,reasoning_content=hidden}}}};
                 Output.Push("data: "+RelayJson.Encode(chunk)+"\n\n");
             }
-            internal void Complete()
+            internal void Complete(bool endMarker=true)
             {
                 var final=new {id="fixture",choices=new[]{new {delta=new { },finish_reason="stop"}}};
                 Output.Push("data: "+RelayJson.Encode(final)+"\n\n");
-                Output.Push("data: "+RelayJson.Encode(new {choices=new object[0],usage=new {prompt_tokens=1980,completion_tokens=307}})+"\n\ndata: [DONE]\n\n");
+                Output.Push("data: "+RelayJson.Encode(new {choices=new object[0],usage=new {prompt_tokens=1980,completion_tokens=307}})+(endMarker?"\n\ndata: [DONE]\n\n":"\n\n"));
                 Output.End();
             }
         }
@@ -171,6 +171,13 @@ namespace QuotaDesk
                 var freshProcess=new RelayStore(hub.Store.Home).Flows.Read(p);
                 Check(freshProcess.Id==interrupted.Id && freshProcess.Ended && freshProcess.Last.State==FlowState.Stopped && freshProcess.Last.Time==0,"opening an orphan record never invents completion or an interruption time");
                 hub.Store.Flows.Stop(interrupted,new OperationCanceledException(),true);
+            }
+            dir=Directory.CreateDirectory(Path.Combine(temp,"metered-interruption")).FullName;p=FlowProject(dir);api=new WorkflowTransport();
+            using(var hub=new RelayController(Path.Combine(dir,"state"),s=>new Connection("local-fixture","fixture"),()=>null,()=>null,s=>null,api)){
+                hub.Store.Put(p);api.Headers.SetResult(true);api.Delta("未完成的正文");api.Complete(false);
+                Reject(()=>hub.Start(p.Id,null,true).GetAwaiter().GetResult(),"a lost end marker cannot deliver the partial document");
+                var receipt=hub.Store.Entries(p.Job).Single();
+                Check(receipt.Status=="已核對" && receipt.Cost>0 && receipt.Output==307 && !File.Exists(hub.Runner.Manifest(p)) && api.Calls==1,"official final usage settles the charge independently of incomplete work, without paid replay");
             }
             dir=Directory.CreateDirectory(Path.Combine(temp,"paused-workflow")).FullName;p=FlowProject(dir);api=new WorkflowTransport();
             using(var hub=new RelayController(Path.Combine(dir,"state"),s=>new Connection("local-fixture","fixture"),()=>null,()=>null,s=>null,api))
