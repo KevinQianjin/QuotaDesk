@@ -1,0 +1,3 @@
+30b05a51fd6af1930b4f51ce2d931c6870d9958a31a9b45085ff98c2bb8ed957  QuotaDesk-Windows-2.25.1.zip
+ca07c5f150d77dfa23ebb6d6bddb8efbc587d0c2c3cbfbf52d8cc625343313f4  QuotaDesk-2.25.1.exe
+986efd97fecc38d8356c7c33efc07b6ebc5f14d898a496eec481124da2cf124b  LICENSE.txt
