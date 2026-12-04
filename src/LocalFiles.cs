@@ -36,7 +36,7 @@ namespace QuotaDesk
             }
         }
 
-        public static void Write(string path, Action<Stream> write, bool replaceExisting = true, string tempOwner = null)
+        public static void Write(string path, Action<Stream> write, bool replaceExisting = true, string tempOwner = null, Action<string> verify = null)
         {
             string directory = Path.GetDirectoryName(path);
             Directory.CreateDirectory(directory);
@@ -47,6 +47,7 @@ namespace QuotaDesk
             {
                 using (var output = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
                 { created = true; write(output); output.Flush(true); }
+                if(verify!=null)verify(temp);
                 if (replaceExisting && File.Exists(path)) File.Replace(temp, path, null);
                 else File.Move(temp, path);
             }

@@ -305,6 +305,8 @@ namespace QuotaDesk
             chatOnly.Checked=settings.ChatOnly;
             if(p!=null)
             {
+                var review=(ToolStripMenuItem)projectMenu.Items.Add("自動審核操作",null,(s,e)=>Guard(()=>{hub.SetAutoReview(p,!p.AutoReview);RefreshWork(true);}));
+                review.Name="AutoReviewWork";review.Checked=p.AutoReview;review.Enabled=!hub.Busy(p.Id);review.ToolTipText="核對工作文件與草稿，通過後套用選定的修訂。";
                 projectMenu.Items.Add("查看工作詳情",null,(s,e)=>Guard(()=>ProjectDetails(p)));
                 projectMenu.Items.Add("開啟工作資料夾",null,(s,e)=>Guard(()=>WorkspaceDocuments.OpenFolder(p.OutputFolder??p.Root)));
                 projectMenu.Items.Add(new ToolStripSeparator());
@@ -615,12 +617,13 @@ namespace QuotaDesk
             int paidCount=settings.Single?(seats[0].Rate==null?0:1):seats.Count(s=>s.Rate!=null)*settings.Rounds+(chair.Rate==null?0:1);
             paid=paidCount>0;
             participants.Text=string.Join("  ·  ",settings.Seats.Select(s=>s.Service));
-            string usage=(settings.Single?seats[0].Label:settings.Rounds+" 輪 · 最多 "+calls+" 次呼叫")+(paid?"  ·  DeepSeek 付費 "+paidCount+" 次 · 工作預算 "+(p==null?"5.00 CNY":p.Budget.ToString("0.00")+" "+p.Currency):"  ·  CLI 帳戶額度");
+            string usage=(settings.Single?seats[0].Label:settings.Rounds+" 輪 · 最多 "+calls+" 次呼叫")+(paid?"  ·  DeepSeek 付費 "+paidCount+" 次 · 預算提醒額 "+(p==null?"5.00 CNY":p.Budget.ToString("0.00")+" "+p.Currency):"  ·  CLI 帳戶額度");
             var last=turns.LastOrDefault();
             status.Text=busy && last!=null?last.Target+"  ·  "+last.Phase+"  ·  "+last.State:
                 usage+(share && p!=null?"  ·  "+p.Files.Length+" 個檔案":"")+(quoteId!=null?"  ·  已引用回覆":"");
             if(!busy){string folder=p==null?null:p.WorkFolder??hub.Documents.WorkFolder(p,false);status.Text=(settings.ChatOnly?"文字討論":p!=null && p.WorkFolder!=null?"本機工作 · "+Path.GetFileName(folder):"本機工作 · 專用資料夾")+"  ·  "+status.Text;
                 status.AccessibleDescription=status.Text+(folder==null?"":" · "+folder);}else status.AccessibleDescription=status.Text;
+            if(p!=null && !string.IsNullOrEmpty(p.QuotaNotice)){status.Text=p.QuotaNotice+"  ·  "+status.Text;status.AccessibleDescription=status.Text;}
             files.Text=p!=null && share?"檔案 ("+p.Files.Length+")":"工作檔案";
             var selected=versions.SelectedIndex==0?null:SelectedVersion;updatingVersions=true;versions.BeginUpdate();
             try

@@ -109,7 +109,7 @@ namespace QuotaDesk
             if(!p.Closed) hub.Store.Archive(p);
             p=p.Copy();
             p.Job=Guid.NewGuid().ToString("N"); p.Closed=false;p.ReviewThreadFiles=false;p.SkippedFiles=new string[0];p.Thread=null;p.Context="";p.Goal="";p.Evidence="";p.Progress="";p.Draft=null;
-            p.Notice=p.LastQuotaEvent=p.LastRunKey=p.ThreadMarker=p.SourceCheckpoint=null;p.SourceStopped=false;p.Auto=false;p.PausedAt=0;p.Tokens.Clear();p.FileVersions.Clear();
+            p.QuotaNotice=p.QuotaNoticeKey=p.Notice=p.LastQuotaEvent=p.LastRunKey=p.ThreadMarker=p.SourceCheckpoint=null;p.SourceStopped=false;p.Auto=false;p.PausedAt=0;p.Tokens.Clear();p.FileVersions.Clear();
             hub.Store.Put(p,true);Reload(p.Id);tabs.SelectedIndex=1;hub.Configure();
         }
         private RelayProject Editable(bool closed=false)

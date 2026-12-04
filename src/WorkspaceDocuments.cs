@@ -108,7 +108,7 @@ namespace QuotaDesk
                     if(known!=null && known.Turn==turn)continue;
                     try{
                         var info=new FileInfo(Resolve(file.Key));if(!info.Exists || LocalWorkspacePath.Redirects(info.FullName,info.Attributes))continue;
-                        var item=new RelayExport{Project=p.Id,Job=p.Job,Path=info.FullName,Hash=RelayFiles.Digest(info.FullName),Stamp=info.LastWriteTimeUtc.Ticks,Length=info.Length,Turn=turn,Observed=known==null || known.Observed};
+                        string hash=RelayFiles.Digest(info.FullName);var item=new RelayExport{Project=p.Id,Job=p.Job,Path=info.FullName,Hash=hash,Stamp=info.LastWriteTimeUtc.Ticks,Length=info.Length,Turn=turn,Observed=known==null || known.Observed,Reviewed=known!=null && known.Reviewed && known.Hash==hash};
                         if(known!=null)entries.Remove(known);entries.Add(item);changed=true;
                     }catch(IOException){}catch(UnauthorizedAccessException){}
                 }
@@ -176,9 +176,17 @@ namespace QuotaDesk
                 LocalFiles.Write(full,stream=>{
                     if(document!=null && ext==".docx"){document.WriteWord(stream);return;}
                     using(var writer=new StreamWriter(stream,new UTF8Encoding(false,true),4096,true))writer.Write(ext==".md"?markdown:document.Text.Replace("\n",Environment.NewLine));
-                },false);
+                },false,null,p.AutoReview?(Action<string>)(path=>{
+                    if(ext==".docx"){
+                        var read=RelayFiles.Content(path,true,ext);
+                        if(!string.IsNullOrWhiteSpace(document.Text) && string.IsNullOrWhiteSpace(read))throw new IOException("文件審核未通過，未讀到正文。");
+                    }else{
+                        string expected=ext==".md"?markdown:document.Text.Replace("\n",Environment.NewLine);
+                        if(File.ReadAllText(path,new UTF8Encoding(false,true))!=expected)throw new IOException("文件審核未通過，內容與預期不同。");
+                    }
+                }):null);
                 var info=new FileInfo(full);
-                var record=new RelayExport{Project=p.Id,Job=p.Job,Turn=turn,Path=full,Hash=RelayFiles.Digest(full),Length=info.Length,Stamp=info.LastWriteTimeUtc.Ticks};
+                var record=new RelayExport{Project=p.Id,Job=p.Job,Turn=turn,Path=full,Hash=RelayFiles.Digest(full),Length=info.Length,Stamp=info.LastWriteTimeUtc.Ticks,Reviewed=p.AutoReview};
                 var stale=store.Index.Exports.Where(e=>string.Equals(e.Path,full,StringComparison.OrdinalIgnoreCase)).ToList();
                 store.Index.Exports.RemoveAll(e=>stale.Contains(e));store.Index.Exports.Add(record);
                 string oldFolder=p.OutputFolder;p.OutputFolder=info.DirectoryName;

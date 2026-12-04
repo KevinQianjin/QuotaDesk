@@ -449,17 +449,17 @@ namespace QuotaDesk
                 var grid=QuotaToolUi.Layout(dialog,entry.Author+(entry.Error?"的完整錯誤":"的完整訊息"),new Size(612,350),-1,48);
                 dialog.FormBorderStyle=FormBorderStyle.Sizable;dialog.MaximizeBox=true;dialog.MinimumSize=new Size(330,220);
                 string details=entry.Body;
-                if(billing!=null)details+="\n\n上一筆費用仍有預留。可在這裡查看當時的模型、時間和原因，並填寫已向平台確認的金額。";
+                if(billing!=null)details+="\n\n上一筆費用可稍後核對。接續工作時會保留原帳目供查閱。";
                 if(resume!=null)details+="\n\n回到中斷席位可以先查看檔案，再決定是否接續這一步。";
                 var body=new RichTextBox{Name="TurnDetails",Text=details,Dock=DockStyle.Fill,BorderStyle=BorderStyle.None,ScrollBars=RichTextBoxScrollBars.Vertical,
                     ReadOnly=true,DetectUrls=false,WordWrap=true,Font=Ui.Body,BackColor=Ui.Card,ForeColor=Ui.Ink};
                 grid.Controls.Add(body,0,0);
                 var actions=new CommandStrip{Name="TurnErrorCommands"};grid.Controls.Add(actions,0,1);
                 if(billing!=null){
-                    var settle=WorkspaceFileUi.Button("ReviewPendingCharge","核對上筆費用",true,()=>billing(dialog));actions.Add(settle);
+                    var settle=WorkspaceFileUi.Button("ReviewPendingCharge","核對上筆費用",resume==null,()=>billing(dialog));actions.Add(settle);
                     settle.Click+=(s,e)=>{if(PendingChargeAction(entry.Key)==null){settle.Text="費用已核對";settle.Enabled=false;}};
                 }
-                if(resume!=null)actions.Add(WorkspaceFileUi.Button("OpenPendingSeat","前往中斷席位",billing==null,()=>dialog.DialogResult=DialogResult.OK));
+                if(resume!=null)actions.Add(WorkspaceFileUi.Button("OpenPendingSeat","前往中斷席位",true,()=>dialog.DialogResult=DialogResult.OK));
                 var close=QuotaToolUi.CloseButton(dialog);actions.Add(close,64,false,true);dialog.CancelButton=close;
                 Action fit=()=>{if(dialog.IsHandleCreated)grid.RowStyles[1].Height=actions.RequiredHeight(Math.Max(1,grid.ClientSize.Width-grid.Padding.Horizontal))+6;};
                 dialog.Shown+=(s,e)=>fit();grid.SizeChanged+=(s,e)=>fit();

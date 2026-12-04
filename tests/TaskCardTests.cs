@@ -285,8 +285,8 @@ namespace QuotaDesk
                 var config=hub.Store.Get(p.Id).Copy();config.Budget=.00001m;hub.Store.Put(config);
                 hub.CardOptions(p.Id,p.Job,Services.DeepSeek,Services.Antigravity);
                 int sent=http.Packets.Count;http.Code=HttpStatusCode.OK;
-                Reject(()=>SendTestCard(hub,p,Services.DeepSeek,"預算不夠"),"local budget check is terminal");
-                Check(http.Packets.Count==sent && File.ReadAllLines(Path.Combine(fixtures,"agy-calls")).Length==nativeCalls,"local budget denials are never treated as provider quota exhaustion");
+                SendTestCard(hub,p,Services.DeepSeek,"預算提醒後繼續");
+                Check(http.Packets.Count==sent+1 && File.ReadAllLines(Path.Combine(fixtures,"agy-calls")).Length==nativeCalls && hub.Store.Get(p.Id).QuotaNotice.Contains("預算"),"local budget sends one reminder and continues with the chosen provider");
                 config=hub.Store.Get(p.Id).Copy();config.Budget=5;hub.Store.Put(config);hub.CardOptions(p.Id,p.Job,Services.DeepSeek,Services.Antigravity);
                 http.Code=(HttpStatusCode)402;
                 var paidFallback=AskCard(Services.DeepSeek,"同一份內容可交接");paidFallback.Model="deepseek-v4-pro";

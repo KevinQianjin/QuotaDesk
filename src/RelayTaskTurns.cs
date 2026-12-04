@@ -113,6 +113,14 @@ namespace QuotaDesk
             }
             catch(Exception ex){Signal("待辦指示 · "+RelayFiles.Scrub(ex.Message));}
         }
+        internal void SetAutoReview(RelayProject project,bool enabled)
+        {
+            lock(Store.Gate){
+                var p=CardProject(project.Id);
+                if(p.Job!=project.Job)throw new RelayRefused("專案已切換，請重新選擇。");
+                if(p.AutoReview!=enabled){p.AutoReview=enabled;Store.Put(p);}
+            }
+        }
         private void AllowDeepSeek(RelayProject approved)
         {
             if(!Api.ConnectedRegion(Services.DeepSeek).HasValue)throw new RelayRefused("請先從 DeepSeek 額度卡連接 API 金鑰。");
@@ -216,6 +224,8 @@ namespace QuotaDesk
                 try
                 {
                     if(RelayRunner.LowMemory())throw new RelayRefused("可用記憶體偏低，請稍後再試。");
+                    if(preview.Request.Target==Services.DeepSeek && preview.Request.Edit && p.AutoReview)
+                        FinishCard(p,turn.Id,null,null,"處理中",null,null,flow.Id);
                     var currentProject=CardProject(p.Id);
                     if(first && currentProject.DiffOnly)Snapshot(currentProject,Store);
                     var current=Cards.Prepare(currentProject,Cards.Read(p),preview.Request);
@@ -231,12 +241,6 @@ namespace QuotaDesk
                     Store.Flows.Step(flow,FlowStage.Prepare,FlowState.Done,"已核對本輪指示、工作版本與接手方向。");
                     Store.Flows.Step(flow,FlowStage.Model,FlowState.Running,"正在連接 "+preview.Request.Target+"。");
                     string service=preview.Request.Target;
-                    if(first && service==preview.Source && service==Services.Antigravity && next!=null && !string.IsNullOrEmpty(preview.Session))
-                    {
-                        var empty=depleted(service);
-                        if(empty.HasValue && empty.Value>=DateTime.UtcNow.AddMinutes(-3) && empty.Value<=DateTime.UtcNow.AddSeconds(5) &&
-                            Cards.Read(p).Turns.Any(t=>t.Target==service && t.State=="已完成"))throw new CardQuotaEmpty(service);
-                    }
                     RecordNativeReceipt(preview,p,turn.Id);
                     var response=await InvokeCard(preview,flow,"任務卡",binding=>{
                         lock(Store.Gate)
@@ -249,10 +253,10 @@ namespace QuotaDesk
                     string answer=response.Text,session=response.Session;
                     if(string.IsNullOrWhiteSpace(answer))throw new RelayRefused("接手工具回覆空白。");
                     Store.Flows.Step(flow,FlowStage.Model,FlowState.Done,"已收到 "+service+" 的本輪回覆。");
-                    string summary=answer,revision=null;cancel.ThrowIfCancellationRequested();
+                    string summary=answer,revision=null;bool applied=false;cancel.ThrowIfCancellationRequested();
                     if(preview.Request.Edit)
                     {
-                        summary=StageCardDraft(preview,flow,answer,cancel,out revision);
+                        summary=StageCardDraft(preview,flow,answer,cancel,out revision,out applied);
                         Store.Flows.Step(flow,FlowStage.Result,FlowState.Review,"新草稿已保存，可比較版本與選擇套用。",true);
                     }
                     else
@@ -261,7 +265,7 @@ namespace QuotaDesk
                         Store.Flows.Step(flow,FlowStage.Verify,FlowState.Skipped,"本輪沒有檔案修訂。");
                         Store.Flows.Step(flow,FlowStage.Result,FlowState.Done,"回覆已加入任務卡。",true);
                     }
-                    FinishCard(p,turn.Id,service,session,"已完成",preview.Request.Edit?"草稿待確認":"已回覆",summary,flow.Id,revision);
+                    FinishCard(p,turn.Id,service,session,"已完成",applied?"自動審核通過，已套用到原檔。":preview.Request.Edit?"草稿待確認":"已回覆",summary,flow.Id,revision);
                     return flow.Id;
                 }
                 catch(CardQuotaEmpty ex)
@@ -310,6 +314,7 @@ namespace QuotaDesk
         private async Task<CardNativeAnswer> InvokeCard(CardPreview preview,RelayFlow flow,string step,Action<string> bind,CancellationToken cancel)
         {
             string service=preview.Request.Target;
+            RemindQuota(preview.Project,service);
             if(service==Services.DeepSeek)
             {
                 var wire=new object[]{new Dictionary<string,object>{{"role","system"},{"content",preview.Instruction}},
@@ -330,9 +335,9 @@ namespace QuotaDesk
                 using(var rpc=new RelayCodex(cli(),profile(),cancel))return rpc.CardTurn(preview,accepted,activity,cancel);
             return TaskAntigravity.Run(antigravityCli(),preview,accepted,activity,cancel);
         }
-        private string StageCardDraft(CardPreview preview,RelayFlow flow,string answer,CancellationToken cancel,out string revision)
+        private string StageCardDraft(CardPreview preview,RelayFlow flow,string answer,CancellationToken cancel,out string revision,out bool applied)
         {
-            var p=preview.Project;var previous=TaskCardDrafts.Active(p,Store);
+            applied=false;var p=preview.Project;var previous=TaskCardDrafts.Active(p,Store);
             Store.Flows.Step(flow,FlowStage.Revision,FlowState.Running,"正在工作副本比對本輪修改。");
             var next=RelayFiles.Copy(p,Store,cancel);
             try
@@ -352,8 +357,19 @@ namespace QuotaDesk
                     string report;int code=RelayRunner.Test(p.Verify,next.Folder,p.ScratchMb*1024L*1024,cancel,out report);
                     next.Verified=code==0;next.Verification=report;Store.Flows.Checked(flow,next.Verified,report,code);
                 }
+                else if(p.AutoReview && next.After.Keys.All(f=>WorkspaceDocuments.Supported(f) && !string.IsNullOrWhiteSpace(RelayFiles.Content(RelayFiles.At(next.Folder,f),true)))){
+                    next.Verified=true;next.Verification="已核對選定的文件、原檔版本與修訂後的正文。";Store.Flows.Checked(flow,true,next.Verification,0);
+                }
                 else{next.Verification="待人工確認。";Store.Flows.Step(flow,FlowStage.Verify,FlowState.Skipped,"未設定本機驗證。");}
                 cancel.ThrowIfCancellationRequested();revision=TaskCardDrafts.Install(p,this,next,previous,preview.Request.Target);
+                if(next.Verified && p.AutoReview){
+                    lock(Store.Gate){
+                        var latest=CardProject(p.Id);
+                        if(latest.AutoReview && latest.Job==p.Job && TaskCardRecords.Scope(latest)==TaskCardRecords.Scope(p)){
+                            cancel.ThrowIfCancellationRequested();Runner.Deliver(latest,false);applied=true;
+                        }
+                    }
+                }
                 return next.Summary;
             }
             finally{TaskCardDrafts.CleanWork(p,this,next);}

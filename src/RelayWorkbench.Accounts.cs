@@ -26,7 +26,7 @@ namespace QuotaDesk
             var g=Page("模型與預算",38,40,38,36,-1,40,37);
             g.Controls.Add(Line(paid,automatic,apply),0,0);
             currency.Items.AddRange(new[]{"CNY","USD"});
-            g.Controls.Add(Line(Caption("工作預算",budget),Caption("幣別",currency)),0,1);
+            g.Controls.Add(Line(Caption("預算提醒額",budget),Caption("幣別",currency)),0,1);
             g.Controls.Add(Line(Caption("同錯暫停次數",failLimit),Caption("每筆輸出上限",maxTokens)),0,2);
             g.Controls.Add(Ui.Label("依接手順序填模型及每百萬 token 的費率。勾選啟用，快取寫入欄填額外單價。",Ui.Small,Ui.Muted),0,3);
             rates.Dock=DockStyle.Fill;rates.AllowUserToAddRows=false;rates.AllowUserToDeleteRows=false;rates.RowHeadersVisible=false;
@@ -89,7 +89,7 @@ namespace QuotaDesk
                 if(!v.Valid || selected.Any(r=>r.Model==v.Model)) throw new IOException("請填入模型、輸入和輸出單價，並使用唯一模型 ID。");
                 selected.Add(v);
             }
-            if(p.Paid && (selected.Count==0 || p.Budget<=0 || p.MaxOutput<=0)) throw new IOException("啟用付費呼叫需要模型、費率、預算及輸出上限。");
+            if(p.Paid && (selected.Count==0 || p.MaxOutput<=0)) throw new IOException("啟用付費呼叫需要模型、費率及輸出上限。");
             p.Rates=selected;
         }
         private sealed class ReceiptLine

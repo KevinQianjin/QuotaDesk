@@ -162,12 +162,12 @@ namespace QuotaDesk
         {
             var p=select();prefer=prefer??(Selected==null?null:Selected.Path);
             var rows=p==null?new System.Collections.Generic.List<RelayExport>():hub.Documents.List(p);
-            bool same=rows.Count==list.Items.Count && rows.Zip(list.Items.Cast<ListViewItem>(),(a,b)=>{var old=(RelayExport)b.Tag;return a.Path==old.Path && a.Stamp==old.Stamp && a.Hash==old.Hash;}).All(x=>x);
+            bool same=rows.Count==list.Items.Count && rows.Zip(list.Items.Cast<ListViewItem>(),(a,b)=>{var old=(RelayExport)b.Tag;return a.Path==old.Path && a.Stamp==old.Stamp && a.Hash==old.Hash && a.Reviewed==old.Reviewed;}).All(x=>x);
             bindingList=true;list.BeginUpdate();
             try
             {
                 if(!same){list.Items.Clear();
-                foreach(var r in rows)list.Items.Add(new ListViewItem(new[]{Path.GetFileName(r.Path),Path.GetExtension(r.Path).TrimStart('.').ToUpperInvariant(),new DateTime(r.Stamp,DateTimeKind.Utc).ToLocalTime().ToString("yyyy/MM/dd HH:mm")}){Tag=r,ToolTipText=r.Path});}
+                foreach(var r in rows)list.Items.Add(new ListViewItem(new[]{Path.GetFileName(r.Path),Path.GetExtension(r.Path).TrimStart('.').ToUpperInvariant(),new DateTime(r.Stamp,DateTimeKind.Utc).ToLocalTime().ToString("yyyy/MM/dd HH:mm")}){Tag=r,ToolTipText=r.Path+(r.Reviewed?"\n自動審核通過":"")});}
                 var first=list.Items.Cast<ListViewItem>().FirstOrDefault(x=>string.Equals(((RelayExport)x.Tag).Path,prefer,StringComparison.OrdinalIgnoreCase))??list.Items.Cast<ListViewItem>().FirstOrDefault();
                 if(first!=null){first.Selected=true;first.Focused=true;}
             }

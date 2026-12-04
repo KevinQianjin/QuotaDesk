@@ -30,7 +30,7 @@ namespace QuotaDesk
         private readonly TextBox preview=new TextBox {Name="HandoffPreview",Dock=DockStyle.Fill,Multiline=true,ReadOnly=true,ScrollBars=ScrollBars.Vertical};
         private readonly CheckBox share=new SettingsSwitch {Text="附上最近的對話文字",Name="HandoffShare"};
         private readonly Label info=Ui.Label("",Ui.Small,Ui.Ink), cost=Ui.Label("",Ui.Small,Ui.Ink);
-        private readonly NumericUpDown budget=new NumericUpDown {Dock=DockStyle.Fill,Minimum=.01m,Maximum=1000000,DecimalPlaces=2,Increment=1m};
+        private readonly NumericUpDown budget=new NumericUpDown {Dock=DockStyle.Fill,Minimum=0m,Maximum=1000000,DecimalPlaces=2,Increment=1m};
         private readonly Button action,nativeShortcut,modelButton;
         private readonly Dictionary<string,string> models=new Dictionary<string,string>(),efforts=new Dictionary<string,string>();
         private readonly TableLayoutPanel destinationRow;
@@ -93,7 +93,7 @@ namespace QuotaDesk
             modelButton=Ui.Button("選型號 ▾",false,(s,e)=>PickModel());modelButton.Name="HandoffModel";modelButton.AutoSize=false;modelButton.Dock=DockStyle.Fill;modelButton.Padding=Padding.Empty;
             destinationRow.Controls.Add(modelButton,3,0);destinationRow.Controls.Add(nativeShortcut,2,0);grid.Controls.Add(destinationRow,0,4);
             priceRow=Ui.Table(3,1);Ui.Col(priceRow,100);Ui.Col(priceRow,115);Ui.Col(priceRow,-1);Ui.Row(priceRow,-1);
-            priceRow.Controls.Add(Ui.Label("工作預算上限",Ui.Small,Ui.Ink),0,0);priceRow.Controls.Add(budget,1,0);priceRow.Controls.Add(cost,2,0);
+            priceRow.Controls.Add(Ui.Label("預算提醒額",Ui.Small,Ui.Ink),0,0);priceRow.Controls.Add(budget,1,0);priceRow.Controls.Add(cost,2,0);
             budget.Value=Math.Max(budget.Minimum,Math.Min(budget.Maximum,project.Budget));
             grid.Controls.Add(priceRow,0,5);
             var footer=Ui.Table(3,1);Ui.Col(footer,-1);Ui.Col(footer,82);Ui.Col(footer,158);Ui.Row(footer,-1);

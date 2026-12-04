@@ -82,7 +82,7 @@ namespace QuotaDesk
         public string[] SkippedFiles=new string[0];
         public string Verify, Reproduce, Scratch = Path.GetTempPath(), Currency = "CNY";
         public long ScratchMb = 1024, Updated, PausedAt, LastOpened;
-        public bool HiddenFromList,GroupWorkspace;
+        public bool HiddenFromList,GroupWorkspace,AutoReview;
         public bool DiffOnly, Watch, Paid, Auto, Apply, Closed, AllowGateway, SourceStopped, ShareContext;
         public int Failures = 3, MaxOutput = 4096;
         public decimal Budget = 5;
@@ -90,7 +90,7 @@ namespace QuotaDesk
         public Dictionary<string,string> Tokens = new Dictionary<string,string>();
         public string ThreadMarker, OriginalProvider = Services.Codex;
         public Dictionary<string,string> FileVersions = new Dictionary<string,string>();
-        public string Notice, LastQuotaEvent, SourceCheckpoint;
+        public string Notice, LastQuotaEvent, SourceCheckpoint,QuotaNotice,QuotaNoticeKey;
         internal RelayProject Copy() { return RelayJson.Decode<RelayProject>(RelayJson.Encode(this)); }
         public override string ToString() { return Name ?? Root ?? "新工作"; }
     }
@@ -112,7 +112,7 @@ namespace QuotaDesk
     internal sealed class RelayExport
     {
         public string Path,Hash,Job,Project,Turn;
-        public bool Observed;
+        public bool Observed,Reviewed;
         public long Length,Stamp;
         internal RelayExport Copy(){return (RelayExport)MemberwiseClone();}
     }
@@ -177,6 +177,7 @@ namespace QuotaDesk
                 {
                     if(p.PausedAt<current.PausedAt)throw new RelayRefused("這項工作已暫停或移出清單，請重新開啟。");
                     p.Notice=current.Notice;p.LastQuotaEvent=current.LastQuotaEvent;
+                    if(p.Job==current.Job){p.QuotaNotice=current.QuotaNotice;p.QuotaNoticeKey=current.QuotaNoticeKey;}
                 }
                 if (current==null) Index.Projects.Add(p);
                 else Index.Projects[Index.Projects.IndexOf(current)]=p;
@@ -230,6 +231,15 @@ namespace QuotaDesk
         }
         internal static decimal Held(IEnumerable<RelayReceipt> rows)
         { return rows.Sum(r=>r.Status=="已送出" || r.Status=="待核對" ? r.Reserved : r.Cost); }
+        internal void Remind(RelayProject project,string key,string message)
+        {
+            lock(Gate){
+                var p=Get(project.Id);
+                if(p==null || p.Job!=project.Job || p.QuotaNoticeKey==key)return;
+                p.QuotaNoticeKey=key;p.Notice=p.QuotaNotice=message;Persist();
+            }
+        }
+
         private bool BlocksLane(RelayReceipt r)
         {return r.Status=="待核對" || r.Status=="已送出" && !inFlight.Contains(r.Id);}
 
@@ -267,14 +277,20 @@ namespace QuotaDesk
                 var rows = Entries(p.Job);
                 var lane = rows.Where(r=>r.Source==source && r.Step==step).Reverse().ToList();
                 var pending=lane.FirstOrDefault(BlocksLane);
-                if(pending!=null)throw new RelayRefused("上次請求尚待核對。這一步尚未送出。請按「核對上筆費用」，對照官方帳單後再接續。"){BlockingReceipt=pending.Id};
+                bool work=scriptHash==null && source=="QuotaDesk";
+                if(pending!=null && !work)throw new RelayRefused("上次請求尚待核對。這一步尚未送出。請按「核對上筆費用」，對照官方帳單後再接續。"){BlockingReceipt=pending.Id};
                 if (lane.Any(r=>inFlight.Contains(r.Id))) throw new RelayRefused("相同步驟已有一筆請求正在處理。");
                 if (p.Failures>0 && lane.Count>=p.Failures && !string.IsNullOrEmpty(lane[0].Error) &&
                     lane.Take(p.Failures).All(r=>r.Status=="失敗" && r.Error==lane[0].Error))
                     throw new RelayRefused("此步驟已連續出現相同錯誤，請先處理再恢復。");
                 decimal held=Held(rows.Where(r=>r.Currency==p.Currency));
                 decimal amount=rate.Reserve(bytes,max);
-                if (p.Budget<=0 || held+amount>p.Budget) throw new RelayRefused("目前預算不足以預留下一筆費用。",402);
+                bool over=p.Budget<=0 || held+amount>p.Budget;
+                if(over && !work)throw new RelayRefused("目前預算不足以預留下一筆費用。",402);
+                if(work && (pending!=null || over)){
+                    string warning=(pending!=null?"上筆用量待核對。":"")+(over?"已達工作預算提醒額。":"");
+                    Remind(p,"usage/"+(pending==null?"":pending.Id)+"/"+over,warning+"本次工作繼續。");
+                }
                 var entry=new RelayReceipt { Id=Guid.NewGuid().ToString("N"), Project=p.Id, Job=p.Job, Time=DateTime.UtcNow.Ticks,
                     Account=account, Rate=rate, Attempt=lane.Count+1, Source=source, Step=step, Service=rate.Service, Model=rate.Model, Currency=rate.Currency, Status="已送出", Reserved=amount };
                 RelayJson.Save(EntryPath(entry),entry);
@@ -293,7 +309,7 @@ namespace QuotaDesk
                     RelayJson.Save(EntryPath(r),r);
                     var p=Get(r.Project);
                     if (p!=null && p.Job==r.Job && p.Budget>0 && p.LastQuotaEvent!=r.Job && Held(Entries(r.Job).Where(x=>x.Currency==p.Currency))>=p.Budget*.8m)
-                    { p.Notice="這項工作已用或預留 80% 預算。"; p.LastQuotaEvent=r.Job; Persist(); }
+                    { if(p.QuotaNotice==null)p.Notice=p.QuotaNotice="這項工作已用或預留 80% 預算。"; p.LastQuotaEvent=r.Job; Persist(); }
                 }
                 finally { inFlight.Remove(r.Id); }
             }
@@ -309,6 +325,13 @@ namespace QuotaDesk
                 { saved.Cost=billed.Value; saved.Status="已核對"; }
                 else throw new RelayRefused("這筆紀錄無需核對。");
                 RelayJson.Save(EntryPath(saved),saved);
+                var p=Get(saved.Project);
+                if(p!=null && p.Job==saved.Job && (p.QuotaNoticeKey??"").StartsWith("usage/"+saved.Id+"/",StringComparison.Ordinal)){
+                    var rows=Entries(p.Job);var remaining=rows.LastOrDefault(BlocksLane);
+                    bool over=p.Budget<=0 || Held(rows.Where(x=>x.Currency==p.Currency))>p.Budget;
+                    p.QuotaNoticeKey=null;p.QuotaNotice=(remaining!=null?"另有用量待核對。":"")+(over?"已達工作預算提醒額。":"");
+                    p.Notice=null;Persist();
+                }
             }
         }
         internal void Balance(string service,BalanceSnapshot sample)
