@@ -1,0 +1,200 @@
+name: Verify QuotaDesk 2.26.0
+on:
+  push:
+    branches: ['release-files/v2.26.0']
+
+permissions:
+  contents: write
+
+jobs:
+  launch:
+    if: github.repository == 'KevinQianjin/QuotaDesk' && !github.event.deleted
+    runs-on: windows-latest
+    permissions:
+      contents: read
+    timeout-minutes: 18
+    steps:
+      - id: core
+        name: Test Windows Forms and open the executable from the ZIP
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          git init --quiet .
+          git fetch --quiet --depth=1 "https://github.com/$env:GITHUB_REPOSITORY.git" $env:GITHUB_SHA
+          if ($LASTEXITCODE -ne 0) { throw 'Could not fetch the release files.' }
+          git checkout --quiet --detach FETCH_HEAD
+          if ($LASTEXITCODE -ne 0) { throw 'Could not check out the release files.' }
+          $build = (Get-Content -Raw -LiteralPath .\build.cmd).Replace('bin\QuotaDesk.Tests.exe --ui', 'rem Full desktop suite runs separately.')
+          Set-Content -LiteralPath build-verify.cmd -Value $build -Encoding ascii
+          & .\build-verify.cmd test
+          if ($LASTEXITCODE -ne 0) { throw 'Native Windows desktop tests failed.' }
+          $folder = Join-Path $env:RUNNER_TEMP 'QuotaDesk-2.26.0'
+          Expand-Archive release-assets/QuotaDesk-Windows-2.26.0.zip $folder
+          $exe = Join-Path $folder 'QuotaDesk-2.26.0.exe'
+          if ((Get-FileHash $exe).Hash -ne (Get-FileHash release-assets/QuotaDesk-2.26.0.exe).Hash) { throw 'Executable mismatch.' }
+          if ((Get-Item $exe).VersionInfo.FileVersion -ne '2.26.0.0') { throw 'Unexpected Windows file version.' }
+          $app = Start-Process -FilePath $exe -PassThru
+          try {
+            $limit = (Get-Date).AddSeconds(35)
+            do {
+              Start-Sleep -Milliseconds 200
+              $app.Refresh()
+              if ($app.HasExited) { throw 'The desktop application exited early.' }
+            } until ($app.MainWindowTitle -eq '額度總覽 2.26.0' -or (Get-Date) -ge $limit)
+            if ($app.MainWindowTitle -ne '額度總覽 2.26.0') { throw 'The main window did not open.' }
+            Write-Host "Opened $($app.MainWindowTitle) from the Windows ZIP."
+          } finally {
+            if (-not $app.HasExited) { Stop-Process -Id $app.Id }
+          }
+      - name: Verify upgrade from the previous packaged version
+        if: ${{ !cancelled() && steps.core.outcome == 'success' }}
+        shell: powershell
+        run: ./.github/workflows/upgrade.ps1
+      - name: Check official Codex workspace-write, model discovery and resume without a model turn
+        if: ${{ !cancelled() && steps.core.outcome == 'success' }}
+        shell: pwsh
+        run: |
+          $codex = Join-Path $env:RUNNER_TEMP 'codex.exe'
+          curl.exe --fail --silent --show-error --location --retry 2 -o $codex 'https://github.com/openai/codex/releases/download/rust-v0.173.0/codex-x86_64-pc-windows-msvc.exe'
+          if ($LASTEXITCODE -ne 0 -or (Get-FileHash $codex).Hash -ne 'ca2ad541683b3743e62bc3fb8b4d226bb4b88b555314e902a9851b45dd5fcaf7') { throw 'Official CLI checksum mismatch.' }
+          & ./bin/QuotaDesk.Tests.exe --official-history $codex
+          if ($LASTEXITCODE -ne 0) { throw 'Official read-only protocol check failed.' }
+      - name: Verify an official Antigravity streamed resume without a model turn
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $agy = Join-Path $env:RUNNER_TEMP 'agy.exe'
+          curl.exe --fail --silent --show-error --location --retry 2 -o $agy 'https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.23-4790387785728000/windows-x64/cli_windows_x64.exe'
+          if ($LASTEXITCODE -ne 0 -or (Get-FileHash $agy -Algorithm SHA512).Hash -ne '8c87ca1fa199422588b0de45d246f959e37afc070093c3e31a0961b74ab687039d605f182ac1cbd8b1af14413f0546074b96319d58e8900246c324d060199cdd') { throw 'Antigravity release checksum mismatch.' }
+          $id = [guid]::NewGuid().ToString()
+          $psi = [Diagnostics.ProcessStartInfo]::new()
+          $psi.FileName = $agy
+          $psi.WorkingDirectory = $env:RUNNER_TEMP
+          $psi.UseShellExecute = $false
+          $psi.CreateNoWindow = $true
+          $psi.RedirectStandardInput = $true
+          $psi.RedirectStandardOutput = $true
+          $psi.RedirectStandardError = $true
+          foreach ($arg in @('--mode','accept-edits','--effort','high','--sandbox','--disable-slash-commands','--input-format','stream-json','--output-format','stream-json','--conversation',$id)) { $psi.ArgumentList.Add($arg) }
+          $proc = [Diagnostics.Process]::Start($psi)
+          $output = $proc.StandardOutput.ReadToEndAsync()
+          $diagnostic = $proc.StandardError.ReadToEndAsync()
+          $proc.StandardInput.Close()
+          if (!$proc.WaitForExit(60000)) { $proc.Kill($true); $proc.WaitForExit(); throw ("Timeout awaiting nonexistent session: " + $diagnostic.Result) }
+          $report = $output.Result + $diagnostic.Result
+          if ($proc.ExitCode -eq 0 -or $report -match '--print took' -or $output.Result -notmatch '"event"\s*:\s*"result"' -or $report -notmatch 'conversation|authenticat') { throw "Failed to obtain the expected streamed diagnostic for a new random session: $report" }
+          Write-Host 'Verified the official Windows CLI emits a structured stream result for a nonexistent session with no model call.'
+      - name: Verify the 3D collaboration room, local documents and full reading on Windows
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        run: |
+          $captures = Join-Path $env:RUNNER_TEMP 'settings-captures'
+          $report = & ./bin/QuotaDesk.Tests.exe --task-cards $captures 2>&1
+          $testCode = $LASTEXITCODE
+          $report | ForEach-Object { Write-Host $_ }
+          if ($testCode -ne 0) { $detail = ($report | Select-Object -First 12) -join ' ' ; Write-Output "::error::$detail"; throw 'Conversation handoff check failed.' }
+      - name: Record the same real Word delivery from three Windows cameras
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $frames = Join-Path $env:RUNNER_TEMP 'native-room-frames'
+          $out = Join-Path $env:RUNNER_TEMP 'settings-captures'
+          & ./bin/QuotaDesk.Tests.exe --studio-frames $frames
+          if ($LASTEXITCODE -ne 0) { throw 'Native studio checks or scene capture failed.' }
+          python -m pip --disable-pip-version-check --quiet install pillow imageio-ffmpeg
+          if ($LASTEXITCODE -ne 0) { throw 'Encoder unavailable.' }
+          $env:STUDIO_FRAMES=$frames
+          $env:STUDIO_OUTPUT=$out
+          @'
+          import os, subprocess, shutil
+          from pathlib import Path
+          from PIL import Image
+          import imageio_ffmpeg
+          frames,out=map(Path,(os.environ['STUDIO_FRAMES'],os.environ['STUDIO_OUTPUT']))
+          photos=sorted(frames.glob('[0-9][0-9][0-9].png'))
+          assert len(photos)==225
+          exe=imageio_ffmpeg.get_ffmpeg_exe()
+          mp4=out/'QuotaDesk-2.26.0-studio.mp4'
+          subprocess.run([exe,'-v','error','-y','-framerate','15','-i',str(frames/'%03d.png'),'-an','-pix_fmt','yuv420p','-c:v','libx264','-crf','19','-movflags','+faststart',str(mp4)],check=True)
+          assert mp4.stat().st_size>48000 and imageio_ffmpeg.count_frames_and_secs(str(mp4))[0]==225
+          gif=[]
+          for path in photos[::3]:
+              with Image.open(path) as im:
+                  gif.append(im.convert('RGB').resize((800,450),Image.Resampling.LANCZOS))
+          gif[0].save(out/'QuotaDesk-2.26.0-crew.gif',save_all=True,append_images=gif[1:],duration=200,loop=0,disposal=2)
+          shutil.copyfile(frames/'six.png',out/'QuotaDesk-2.26.0-studio-six.png')
+          '@ | python -
+          if ($LASTEXITCODE -ne 0) { throw 'Incomplete native studio movie.' }
+      - name: Run the full native Windows suite
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        run: |
+          $report = & ./bin/QuotaDesk.Tests.exe --ui 2>&1
+          $testCode = $LASTEXITCODE
+          $report | ForEach-Object { Write-Host $_ }
+          if ($testCode -ne 0) { $detail = ($report | Select-Object -First 12) -join ' ' ; Write-Output "::error::$detail"; throw 'Native Windows desktop tests failed.' }
+      - name: Retain handoff screenshots
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: handoff-windows
+          path: |
+            ${{ runner.temp }}/settings-captures/*.png
+            ${{ runner.temp }}/settings-captures/*.gif
+            ${{ runner.temp }}/settings-captures/*.mp4
+          if-no-files-found: error
+          retention-days: 2
+  upload:
+    needs: launch
+    if: github.repository == 'KevinQianjin/QuotaDesk' && !github.event.deleted
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Retrieve the Windows preview
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: handoff-windows
+          path: ${{ runner.temp }}/quota-preview
+      - name: Verify and upload the packaged files
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          repo_api="repos/$GITHUB_REPOSITORY"
+          id=$(gh api "$repo_api/releases?per_page=50" --jq '.[] | select(.draft and .tag_name=="v2.26.0") | .id')
+          test -n "$id"
+          draft_api="$repo_api/releases/$id"
+          test "$(gh api "$draft_api" --jq '.target_commitish')" = "a78754a285e122cbf877e775817561f91f558b59"
+          git init --quiet "$RUNNER_TEMP/quotadesk-release"
+          cd "$RUNNER_TEMP/quotadesk-release"
+          git fetch --quiet --depth=1 "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+          git checkout --quiet --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          cd release-assets
+          files=(QuotaDesk-Windows-2.26.0.zip QuotaDesk-2.26.0.exe LICENSE.txt SHA256SUMS.txt)
+          sha256sum --check --strict <<'SUMS'
+          986efd97fecc38d8356c7c33efc07b6ebc5f14d898a496eec481124da2cf124b  LICENSE.txt
+          1ae36a0e1e503de70bc2cb41a66c11c137632d83f277706b79c2a6bfc4508778  QuotaDesk-2.26.0.exe
+          0de2907efe6563a61d90fdf07c57b78ca60163bec6f80da82ce191503ac48274  QuotaDesk-Windows-2.26.0.zip
+          1c94b0a675d7582aee70c468b5afb4ab68a1972f4389dd93daa1cfd8fab7da74  SHA256SUMS.txt
+          SUMS
+          for file in "${files[@]}"; do
+            digest=$(gh api "$draft_api/assets" --jq ".[] | select(.name == \"$file\") | .digest")
+            if [[ -n "$digest" ]]; then
+              local_sum=$(sha256sum "$file")
+              if [[ "$digest" != "sha256:${local_sum%% *}" ]]; then
+                gh release upload v2.26.0 "$file" --clobber --repo "$GITHUB_REPOSITORY"
+              fi
+            else
+              gh release upload v2.26.0 "$file" --repo "$GITHUB_REPOSITORY"
+            fi
+          done
+          gh release upload v2.26.0 "$RUNNER_TEMP/quota-preview/QuotaDesk-2.26.0-crew.gif" --clobber --repo "$GITHUB_REPOSITORY"
+          gh release upload v2.26.0 "$RUNNER_TEMP/quota-preview/QuotaDesk-2.26.0-studio.mp4" --clobber --repo "$GITHUB_REPOSITORY"
+          for suffix in characters removal first-paint billing compact recovery studio-six overview workspace workspace-dark welcome switch solo reading documents article wide fulltext crew crew-setup crew-files task task-dark approval models discussion; do
+            name="QuotaDesk-2.26.0-$suffix.png"
+            preview="$RUNNER_TEMP/quota-preview/$name"
+            test -s "$preview"
+            gh release upload v2.26.0 "$preview" --clobber --repo "$GITHUB_REPOSITORY"
+          done
