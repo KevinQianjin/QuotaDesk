@@ -20,7 +20,7 @@ namespace QuotaDesk
         private TaskCardView taskCard;private Button openCard;
         private RelayReceipt recentFailure;
         private long lastHomeUpdate;
-        private TableLayoutPanel sources,choices;
+        private CommandStrip sources,choices;
         private Button otherSource;
         private readonly ContextMenuStrip sourcesMenu=new ContextMenuStrip();
         private bool reading;
@@ -36,22 +36,36 @@ namespace QuotaDesk
             var ant=Button("選 Antigravity 專案",PickAntigravity,true);ant.Name="BrowseAntigravity";
             homeFlow=Button("查看交接流程",ShowFlow);homeFlow.Name="OpenFlow";
             openCard=Button("任務對話",()=>ShowTaskCard(null),true);openCard.Name="OpenTaskCard";
-            sources=Line(choose,ant);choices=Line(openCard,resume,homeFlow);
+            sources=new CommandStrip();sources.Add(choose,0,true);sources.Add(ant,0,true);choices=new CommandStrip();choices.Add(openCard,0,true);choices.Add(resume);choices.Add(homeFlow);
             var center=new Panel{Dock=DockStyle.Fill,Margin=Padding.Empty};center.Controls.Add(sources);center.Controls.Add(choices);middle.Controls.Add(center,0,3);
             sourcesMenu.Items.Add("選 Codex 對話",null,(s,e)=>Link(true));
             sourcesMenu.Items.Add("選 Antigravity 專案",null,(s,e)=>Safe(PickAntigravity));Ui.StyleMenu(sourcesMenu);
             otherSource=Button("切換來源 ▾",()=>sourcesMenu.Show(otherSource,new Point(0,otherSource.Height)));
-            var shortcuts=Line(Button("工作專案",Projects),otherSource,Button("查看程式檔案",()=>DataFiles(false)),Button("清理程式檔案",()=>DataFiles(true)));
+            var shortcuts=new CommandStrip();shortcuts.Add(Button("工作專案",Projects));shortcuts.Add(otherSource);
+            shortcuts.Add(Button("查看程式檔案",()=>DataFiles(false)));shortcuts.Add(Button("清理程式檔案",()=>DataFiles(true)));
             grid.Controls.Add(shortcuts,0,0);grid.Controls.Add(middle,0,1);
-            var actions=Ui.Table(5,1);Ui.Col(actions,-28);Ui.Col(actions,-23);Ui.Col(actions,-10);Ui.Col(actions,-24);Ui.Col(actions,-15);Ui.Row(actions,-1);
+            var actions=new CommandStrip();
             settingsButton=Button("進階設定",()=>ShowAdvanced(true));settingsButton.Name="AdvancedWorkbench";
             homePause=Button("暫停付費",Pause);homePause.Name="HomePausePaid";
             homeFailure=Button("查看失敗原因",()=>Details(recentFailure));homeFailure.Name="HomeFailure";
             closeHome=Button("關閉",Close);
-            actions.Controls.Add(homeFailure,0,0);actions.Controls.Add(homePause,1,0);
-            actions.Controls.Add(settingsButton,3,0);actions.Controls.Add(closeHome,4,0);
-            grid.Controls.Add(actions,0,2);Controls.Add(grid);home=grid;ShowAdvanced(false);
+            actions.Add(homeFailure);actions.Add(homePause);
+            actions.Add(settingsButton,0,false,true);actions.Add(closeHome);
+            grid.Controls.Add(actions,0,2);Controls.Add(grid);home=grid;
+            bool fitting=false;
+            Action fit=()=>{
+                if(!IsHandleCreated || !grid.Visible || fitting)return;fitting=true;
+                try{
+                    int w=Math.Max(1,grid.ClientSize.Width-grid.Padding.Horizontal);
+                    grid.RowStyles[0].Height=shortcuts.RequiredHeight(w)+6;grid.RowStyles[2].Height=actions.RequiredHeight(w)+6;
+                    int available=Math.Max(1,middle.ClientSize.Width-middle.Padding.Horizontal);
+                    middle.RowStyles[3].Height=Math.Max(sources.RequiredHeight(available),choices.RequiredHeight(available))+8;
+                }finally{fitting=false;}
+            };
+            foreach(var strip in new[]{shortcuts,actions,sources,choices})strip.MetricsChanged+=fit;
+            grid.VisibleChanged+=(s,e)=>fit();grid.SizeChanged+=(s,e)=>fit();Load+=(s,e)=>fit();ShowAdvanced(false);
         }
+        internal Action<string> FixTurn;
         internal void TakeGroupResult(string project,string turn)
         {
             Reload(project);ShowTaskCard(null);if(taskCard!=null)taskCard.FollowDiscussion(turn);
@@ -62,7 +76,7 @@ namespace QuotaDesk
             if(taskCard==null)
             {
                 taskCard=new TaskCardView(hub,()=>{ShowAdvanced(false);Reload(id);},ShowFlow,()=>Safe(Draft),connect);
-                Controls.Add(taskCard);
+                taskCard.FixAction=FixTurn;Controls.Add(taskCard);
             }
             FitTask();if(board!=null)board.Visible=false;
             advanced.Visible=home.Visible=false;CancelButton=taskCard.Back;taskCard.Back.DialogResult=DialogResult.None;
@@ -70,7 +84,7 @@ namespace QuotaDesk
         }
         private void FitTask()
         {
-            if(!IsHandleCreated)return;
+            if(!TopLevel || !IsHandleCreated)return;
             var area=Screen.FromControl(this).WorkingArea;
             float dpi;using(var g=CreateGraphics())dpi=g.DpiX/96f;
             Size=new Size(Math.Min(area.Width,Math.Max(Width,(int)(900*dpi))),Math.Min(area.Height,Math.Max(Height,(int)(676*dpi))));
@@ -84,7 +98,7 @@ namespace QuotaDesk
                 board=new RelayFlowBoard(hub,()=>{ShowAdvanced(false);Reload(id);},()=>Safe(Draft),()=>Safe(Pause),ShowTaskCard);
                 Controls.Add(board);
             }
-            if(IsHandleCreated)
+            if(TopLevel && IsHandleCreated)
             {
                 var area=Screen.FromControl(this).WorkingArea;
                 Size=new Size(Math.Min(area.Width,Math.Max(Width,875)),Math.Min(area.Height,Math.Max(Height,575)));
@@ -103,7 +117,7 @@ namespace QuotaDesk
             if(value)
             {
                 advanced.BringToFront();
-                if(IsHandleCreated)
+                if(TopLevel && IsHandleCreated)
                 {
                     var area=Screen.FromControl(this).WorkingArea;
                     if(Width<780 || Height<560)Size=new Size(Math.Min(area.Width,Math.Max(Width,800)),Math.Min(area.Height,Math.Max(Height,610)));

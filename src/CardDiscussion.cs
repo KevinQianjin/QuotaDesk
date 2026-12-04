@@ -257,7 +257,7 @@ namespace QuotaDesk
             {
                 Store.Flows.Stop(flow,ex,cancel.IsCancellationRequested);
                 string note=cancel.IsCancellationRequested?"你已停止討論。":"討論停在"+heading+"。\n"+ex.Message;
-                FinishCard(p,turn.Id,null,null,cancel.IsCancellationRequested?"已停止":"需處理",note,null,flow.Id,null,RelayRefused.PendingReceipt(ex));
+                FinishCard(p,turn.Id,null,null,cancel.IsCancellationRequested?"已停止":"需處理",note,null,flow.Id,null,RelayRefused.PendingReceipt(ex),RelayRefused.Completion(ex));
                 throw;
             }
         }
@@ -317,6 +317,16 @@ namespace QuotaDesk
             return answer;
         }
 
+        internal string OriginalReply(RelayProject p,CardTurn turn)
+        {
+            var current=Store.Get(p.Id);
+            if(current==null || current.Job!=p.Job || current.Closed || current.HiddenFromList)throw new RelayRefused("工作已變更。");
+            var saved=Cards.Read(current,false).Turns.Find(t=>t.Id==turn.Id);
+            if(saved==null || saved.Target!=Services.Codex || string.IsNullOrWhiteSpace(saved.CodexDirectory) ||
+                string.IsNullOrWhiteSpace(saved.CodexThreadId) || string.IsNullOrWhiteSpace(saved.CodexTurnId))throw new RelayRefused("缺少這一輪的 Codex 識別碼。");
+            using(var rpc=new RelayCodex(cli(),profile(),CancellationToken.None))
+                return rpc.SavedAnswer(saved.CodexThreadId,saved.CodexTurnId,saved.CodexDirectory).Text;
+        }
         internal void RestoreCrewReply(RelayProject p,CrewState state,CardTurn turn,CancellationToken cancel)
         {
             string folder=Documents.WorkFolder(p,false);

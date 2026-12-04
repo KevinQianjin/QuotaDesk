@@ -171,11 +171,12 @@ namespace QuotaDesk
                                     if(stream!=null)await stream(line+"\n\n").ConfigureAwait(false);
                                 }
                             }
-                            if (!done || !metered || (liveOutput && string.IsNullOrEmpty(finish))) throw new IOException(terminalUsage?"平台已回報最終用量，回覆串流中斷。":"串流中斷或用量尚未確認。");
+                            if (!done || !metered) throw new IOException(terminalUsage?"平台已回報最終用量，回覆串流中斷。":"串流中斷或用量尚未確認。");
                             status="完成"; error=null;
                             content=output==null?"":output.ToString();
                             if(stream!=null)await stream("data: [DONE]\n\n").ConfigureAwait(false);
                         }
+                        if(liveOutput && (refused || finish!="stop"))r.Detail=RelayRefused.Incomplete(refused?"content_filter":finish).Message;
                         return new RelayAnswer { Content=content, FinishReason=refused?"content_filter":finish, Payload=result, Receipt=r };
                     }
                 }

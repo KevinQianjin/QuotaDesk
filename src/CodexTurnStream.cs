@@ -63,6 +63,7 @@ namespace QuotaDesk
                     }
                     offset=end<0?available:end+1;if(end>=0)break;
                 }
+                if(oversized)return Encoding.ASCII.GetString(frame.GetBuffer(),0,(int)frame.Length);
                 return FrameText(frame.GetBuffer(),0,(int)frame.Length);
             }
         }
@@ -70,7 +71,8 @@ namespace QuotaDesk
         {
             if(count>0 && bytes[at+count-1]==13)count--;
             if(count>=3 && bytes[at]==0xef && bytes[at+1]==0xbb && bytes[at+2]==0xbf){at+=3;count-=3;}
-            return Encoding.UTF8.GetString(bytes,at,count);
+            try{return RelayJson.Utf8.GetString(bytes,at,count);}
+            catch(DecoderFallbackException ex){throw new InvalidDataException("Codex CLI 回報了不完整的 UTF-8 文字。請核對本輪原回覆。",ex);}
         }
 
         private static string MethodPrefix(string line)

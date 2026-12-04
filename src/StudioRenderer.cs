@@ -110,6 +110,10 @@ namespace QuotaDesk
             scale=Math.Min((w-12)/Math.Max(1,xmax-xmin),(h-pad-12)/Math.Max(1,ymax-ymin))*zoom;
             offsetX=w*.5-(xmax+xmin)*.5*scale;offsetY=(h+pad)*.5-(ymax+ymin)*.5*scale;
         }
+        internal void PortraitView()
+        {
+            scale=Math.Min(width*.96,height*1.29);offsetX=width*.50;offsetY=height*.51+scale*1.13*rise;
+        }
         internal static Color ColorOf(int rgb){return Color.FromArgb(unchecked((int)0xff000000)|rgb);}
         private ScreenVertex Project(StudioPoint p)
         {
@@ -186,11 +190,12 @@ namespace QuotaDesk
             float yx=(float)((sy.X-o.X)*h),yy=(float)((sy.Y-o.Y)*h),yz=(float)((sy.Z-o.Z)*h);
             float zx=(float)((sz.X-o.X)*d),zy=(float)((sz.Y-o.Y)*d),zz=(float)((sz.Z-o.Z)*d);
             double lx=Light(right),ly=Light(up),lz=Light(forward);
+            double fx=.72*right.X-.63*right.Z,fy=.72*up.X-.63*up.Z,fz=.72*forward.X-.63*forward.Z;
             if(vertices.Length<m.Vertices.Count)Array.Resize(ref vertices,m.Vertices.Count);
             for(int i=0;i<m.Vertices.Count;i++){
                 var v=m.Vertices[i];var p=v.Point;var n=v.Normal;
                 vertices[i]=new ScreenVertex{X=(float)(o.X+p.X*xx+p.Y*yx+p.Z*zx),Y=(float)(o.Y+p.X*xy+p.Y*yy+p.Z*zy),
-                    Z=(float)(o.Z+p.X*xz+p.Y*yz+p.Z*zz),Light=(float)(.81+.23*(n.X*lx+n.Y*ly+n.Z*lz))};
+                    Z=(float)(o.Z+p.X*xz+p.Y*yz+p.Z*zz),Light=(float)(.77+.26*(n.X*lx+n.Y*ly+n.Z*lz)+.11*Math.Max(0,n.X*fx+n.Y*fy+n.Z*fz))};
             }
             for(int i=0;i<m.Faces.Count;i+=3)Triangle(vertices[m.Faces[i]],vertices[m.Faces[i+1]],vertices[m.Faces[i+2]],color);
         }

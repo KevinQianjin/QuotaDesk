@@ -9,7 +9,12 @@ namespace QuotaDesk
 {
     internal sealed class CrewMember
     {
-        public string Service,Model,Effort,Role,Task;
+        public string Service,Model,Effort,Role,Task,Avatar;
+        internal int Appearance(int seat)
+        {
+            int index=Array.IndexOf(Enum.GetNames(typeof(Scholar)),Avatar);
+            return index<0?Math.Max(0,Math.Min(5,seat)):index;
+        }
         public bool Writes;
         internal DiscussionSeat Seat(){return new DiscussionSeat{Service=Service,Model=Model,Effort=Effort};}
         public override string ToString(){return Role+" · "+Service;}
@@ -107,6 +112,14 @@ namespace QuotaDesk
             }
         }
 
+        internal void SetAppearance(RelayProject project,int index,CrewMember expected,string avatar)
+        {
+            Update(project,s=>{
+                if(index<0 || index>=s.Members.Length || s.Members[index].Service!=expected.Service || s.Members[index].Role!=expected.Role)
+                    throw new RelayRefused("席位分工已變更，請重新選擇人物。");
+                s.Members[index].Avatar=avatar;
+            });
+        }
         internal void SetMotion(RelayProject p,bool value){Update(p,s=>s.Motion=value);}
 
         internal void Guide(RelayProject p,string text)

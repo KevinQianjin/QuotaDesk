@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
 using System.Windows.Forms;
 
 namespace QuotaDesk
@@ -15,12 +16,15 @@ namespace QuotaDesk
         {
             var row=Ui.Table(widths.Length,1);Ui.Row(row,-1);foreach(int w in widths)Ui.Col(row,w);return row;
         }
-        private bool ConfirmPreview(CardPreview view)
+        private async Task<bool> ConfirmPreview(CardPreview view)
         {
             using(var form=new CardConfirmDialog())
             {
                 form.Name="CardPreview";
                 bool transfer=view.Source!=view.Request.Target;
+                bool inline=FindForm()!=null && !FindForm().TopLevel;
+                if(inline && !transfer && !view.Request.Edit && view.Fallback==null)return true;
+                var decision=new TaskCompletionSource<bool>();
                 string targetName=view.Request.Target;
                 var grid=QuotaToolUi.Layout(form,transfer?"確認交接":"確認下一步",new Size(690,470),78,view.Fallback==null?0:38,-1,50);
                 var header=new Surface{CornerRadius=22,Padding=new Padding(14,7,14,7)};
@@ -62,16 +66,22 @@ namespace QuotaDesk
                     raw.Select(0,0);raw.ScrollToCaret();
                 };
 
-                var buttons=Columns(122,-1,78,170);Button detail=null;
+                var buttons=new CommandStrip();Button detail=null;
                 detail=MakeButton("查看傳送詳情","CardPreviewDetails",()=>{
                     bool show=!panel.Visible;summary.Visible=!show;panel.Visible=show;
                     if(show)panel.BringToFront();else summary.BringToFront();detail.Text=show?"返回摘要":"查看傳送詳情";
                 });
-                buttons.Controls.Add(detail,0,0);
-                var back=MakeButton("返回","CardPreviewBack",form.Close);form.CancelButton=back;buttons.Controls.Add(back,2,0);
-                var ok=MakeButton(targetName==Services.DeepSeek?"付費送給 DeepSeek":"送給 "+targetName,"ConfirmCardTurn",()=>form.DialogResult=DialogResult.OK,true);
-                ((SoftButton)ok).Pill=true;buttons.Controls.Add(ok,3,0);grid.Controls.Add(buttons,0,3);
-                return form.ShowDialog(this)==DialogResult.OK;
+                buttons.Add(detail);
+                var back=MakeButton("返回","CardPreviewBack",()=>{if(inline)decision.TrySetResult(false);else form.Close();});form.CancelButton=back;buttons.Add(back,0,false,true);
+                var ok=MakeButton(targetName==Services.DeepSeek?"付費送給 DeepSeek":"送給 "+targetName,"ConfirmCardTurn",()=>{if(inline)decision.TrySetResult(true);else form.DialogResult=DialogResult.OK;},true);
+                ((SoftButton)ok).Pill=true;buttons.Add(ok);grid.Controls.Add(buttons,0,3);
+                Action fit=()=>{if(form.IsHandleCreated)grid.RowStyles[3].Height=buttons.RequiredHeight(Math.Max(1,grid.Width-grid.Padding.Horizontal))+6;};
+                form.VisibleChanged+=(s,e)=>fit();grid.SizeChanged+=(s,e)=>fit();
+                if(!inline)return form.ShowDialog(this)==DialogResult.OK;
+                form.TopLevel=false;form.FormBorderStyle=FormBorderStyle.None;form.MinimumSize=Size.Empty;form.Dock=DockStyle.Fill;
+                form.FormClosed+=(s,e)=>decision.TrySetResult(false);
+                form.VisibleChanged+=(s,e)=>{if(!form.Visible)decision.TrySetResult(false);};
+                Controls.Add(form);form.BringToFront();form.Show();return await decision.Task;
             }
         }
         private static PictureBox PreviewMark(string service)

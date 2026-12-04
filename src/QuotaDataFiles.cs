@@ -290,7 +290,7 @@ namespace QuotaDesk
                 var current=now.Project==null?null:Store.Get(now.Project);
                 string indexPath=Path.Combine(Store.Home,"projects.json");
                 bool remove=now.Scope==DataScope.WorkspaceEntry;
-                if(remove && (current.Draft!=null || Store.Entries(current.Job).Any(r=>r.Status=="已送出" || r.Status=="待核對")))throw new IOException("請先處理待核對的費用或草稿，再刪除工作。");
+                if(remove && (current.Draft!=null || Store.RemovalReceipts(current).Count>0))throw new IOException("請先處理待核對的費用或草稿，再刪除工作。");
                 var affected=Store.Index.Projects.Where(p=>((now.Scope==DataScope.Project || remove) && p==current) || (reset && (p.Paid || p.Auto || p.AllowGateway || p.Watch))).ToList();
                 foreach(var p in affected)
                 {

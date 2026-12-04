@@ -24,6 +24,7 @@ namespace QuotaDesk
         public DisplayOptions Selection { get; private set; }
         internal event Action<DisplayOptions> FloatingPreviewChanged;
 
+        internal bool OpenWorkbenchAfterApply {get;private set;}
         public DisplayForm(DisplayOptions current) : this(current, false) { }
 
         public DisplayForm(DisplayOptions current, bool showFloating, IEnumerable<QuotaTarget> quotas = null, QuotaTarget quotaTarget = null, Action workbench = null)
@@ -43,7 +44,7 @@ namespace QuotaDesk
                 BackColor = Ui.Card,
                 Padding = Padding.Empty
             };
-            var tools = new QuotaToolsSettings(current, workbench);
+            var tools = new QuotaToolsSettings(current, workbench==null?null:(Action)(()=>{OpenWorkbenchAfterApply=true;var apply=AcceptButton as Button;if(apply!=null)apply.PerformClick();}));
             toolsTab.Controls.Add(tools);
             tabs.TabPages.AddRange(new[] { layoutTab, themeTab, floatTab, theatreTab, toolsTab });
             shell = new SettingsShell(tabs);

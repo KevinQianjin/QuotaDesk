@@ -19,7 +19,7 @@ namespace QuotaDesk
         private readonly List<Slot> slots=new List<Slot>();
         private bool arranging;
         internal event Action MetricsChanged;
-        internal CommandStrip(){Dock=DockStyle.Fill;Margin=Padding.Empty;BackColor=Color.Transparent;}
+        internal CommandStrip(){DoubleBuffered=true;Dock=DockStyle.Fill;Margin=Padding.Empty;BackColor=Color.Transparent;}
         internal void Add(Control control,int minimum=0,bool grow=false,bool end=false)
         {
             slots.Add(new Slot{Control=control,Minimum=minimum,Grow=grow,End=end});
@@ -32,6 +32,7 @@ namespace QuotaDesk
         {return TextRenderer.MeasureText(g,label??"",font,Size.Empty,TextFormatFlags.SingleLine|TextFormatFlags.NoPrefix).Width;}
         private static int LabelWidth(Graphics g,Control c,int pad)
         {
+            var check=c as CheckBox;if(check!=null)return Math.Max(check.GetPreferredSize(Size.Empty).Width,TextWidth(g,check.Text,check.Font)+2*pad);
             var segments=c as SegmentedBar;
             if(segments!=null)return 8+segments.Controls.Count*segments.Controls.Cast<Control>().Max(v=>TextWidth(g,v.Text,v.Font)+pad);
             var combo=c as ComboBox;
@@ -72,10 +73,10 @@ namespace QuotaDesk
         }
         private static void Place(List<Slot> row,int extra,int y,int height,int gap)
         {
-            int x=0;bool expanded=false;bool grows=row.Any(s=>s.Grow);
+            int x=0;bool expanded=false;int remaining=row.Count(s=>s.Grow);bool grows=remaining>0;
             foreach(var slot in row){
                 int w=slot.Width;
-                if(!expanded && slot.Grow){w+=extra;expanded=true;}
+                if(slot.Grow){int share=extra/remaining;w+=share;extra-=share;remaining--;}
                 else if(!grows && !expanded && slot.End){x+=extra;expanded=true;}
                 var combo=slot.Control as ComboBox;int h=combo==null?height:combo.PreferredHeight;
                 var bounds=new Rectangle(x,y+(height-h)/2,w,h);

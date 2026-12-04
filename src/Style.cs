@@ -160,6 +160,7 @@ namespace QuotaDesk
             form.StartPosition = FormStartPosition.CenterScreen;
             form.Load += (sender, args) =>
             {
+                if (!form.TopLevel) { StyleInputs(form); return; }
                 if (form.Owner != null) form.Icon = form.Owner.Icon;
                 StyleTitleBar(form);
                 if (!fitOverview) StyleInputs(form);

@@ -24,7 +24,7 @@ namespace QuotaDesk
     {
         public string Id,Source,Target,Model,Message,Quote,Reply,State,Flow,Note,TransferNote,Revision,Discussion,Phase,ContinueTo,ContinueModel,Effort,ContinueEffort;
         public bool OpensDiscussion,Artifact,GroupFinal,Solo;
-        public string WorkRoute,DocumentName,CodexThreadId,CodexTurnId,CodexDirectory,BlockingReceipt;
+        public string WorkRoute,DocumentName,CodexThreadId,CodexTurnId,CodexDirectory,BlockingReceipt,FinishReason;
         public string ReplyHash;
         public int ReplyBytes;
         public long Time;

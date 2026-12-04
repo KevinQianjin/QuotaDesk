@@ -139,6 +139,12 @@ namespace QuotaDesk
             r.Box(f,.61,.778,.92,.245,.033,.29,supervisor?0x795345:accent);
             r.Box(f,.61,.801,.92,.225,.014,.27,Paper);
             r.Link(f.At(.54,.819,.85),f.At(.67,.819,1.01),.021,.021,Metal,false);
+            // The task lamp sits behind the notebook, entirely within the existing desktop.
+            r.Cylinder(f,.66,.784,1.10,.155,.041,.141,Metal);
+            r.Link(f.At(.66,.801,1.10),f.At(.72,1.04,1.11),.024,.024,Brass,false);
+            r.Link(f.At(.72,1.04,1.11),f.At(.60,1.091,1.06),.024,.024,Brass,false);
+            r.Oval(f,.582,1.072,1.045,.149,.077,.114,accent);
+            r.Oval(f,.582,1.042,1.039,.124,.021,.091,0xf6d9a5);
             if(selected)r.Box(f,0,.70,z-.366,.48,.035,.016,accent);
         }
         internal static void Chair(StudioRenderer r,StudioFrame f,double slide,int color)

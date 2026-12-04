@@ -174,13 +174,13 @@ namespace QuotaDesk
             }
             catch(Exception ex)
             {
-                if(turn!=null)FinishCard(approved.Project,turn.Id,null,null,cancel.IsCancellationRequested?"已停止":"需處理",ex.Message,null,null,null,RelayRefused.PendingReceipt(ex));
+                if(turn!=null)FinishCard(approved.Project,turn.Id,null,null,cancel.IsCancellationRequested?"已停止":"需處理",ex.Message,null,null,null,RelayRefused.PendingReceipt(ex),RelayRefused.Completion(ex));
                 throw;
             }
             finally{Leave(id,cancel);}
             RunQueued(id,completed);
         }
-        private void FinishCard(RelayProject p,string id,string owner,string session,string status,string note,string reply,string flow,string revision=null,string blockingReceipt=null)
+        private void FinishCard(RelayProject p,string id,string owner,string session,string status,string note,string reply,string flow,string revision=null,string blockingReceipt=null,string finishReason=null)
         {
             lock(Store.Gate)
             {
@@ -188,6 +188,7 @@ namespace QuotaDesk
                 var rec=Cards.Read(latest,false);var turn=rec.Turns.LastOrDefault(t=>t.Id==id);if(turn==null)return;
                 ClearLiveReply(p.Id,id);turn.State=status;
                 if(blockingReceipt!=null)turn.BlockingReceipt=blockingReceipt;
+                if(finishReason!=null)turn.FinishReason=finishReason;
                 if(revision!=null)turn.Revision=revision;
                 if(note!=null)turn.Note=RelayJson.Short(RelayFiles.Scrub(note),4000);
                 if(status=="處理中" && note!=null)turn.TransferNote=turn.Note;
@@ -322,8 +323,7 @@ namespace QuotaDesk
                 RelayAnswer reply;
                 try{reply=await Api.Send(preview.Project,preview.Rate,"QuotaDesk",step,wire,preview.Project.MaxOutput,null,cancel,null,flow,true,preview.Request.Effort).ConfigureAwait(false);}
                 catch(RelayRefused ex){if(ex.Code==402 && ex.Message==Services.DeepSeek+" HTTP 402")throw new CardQuotaEmpty(service);throw;}
-                if(reply.FinishReason=="content_filter")throw new RelayRefused("平台已依內容政策停止本輪。請調整議題。");
-                if(reply.FinishReason!="stop")throw new RelayRefused("平台未回傳完整結果，請查看本次用量及完成原因。");
+                if(reply.FinishReason!="stop")throw RelayRefused.Incomplete(reply.FinishReason);
                 return new CardNativeAnswer{Text=reply.Content};
             }
             Action<string> accepted=session=>{

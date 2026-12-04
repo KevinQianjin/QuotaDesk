@@ -22,10 +22,13 @@ namespace QuotaDesk
         private readonly ToolStripItem queueItem,pauseItem,dropSummary;
         private readonly Label route=Ui.Label("",Ui.Small,Ui.Pine);
         private readonly CardConversation history;
-        private readonly TableLayoutPanel main,headerLine,pick,editor,compose,foot;
+        private readonly TableLayoutPanel main,headerLine,editor,compose;
+        private readonly CommandStrip pick=new CommandStrip{Name="CardTargets"};
+        private readonly TableLayoutPanel foot;
         private readonly Surface tray,inputWell;
         private string conversationJob,conversationVersion;
         private float lastScale;
+        private bool fitting;
         private readonly TextBox input=new TextBox{Name="CardMessage",Multiline=true,MaxLength=6000,Dock=DockStyle.Fill,ScrollBars=ScrollBars.Vertical};
         private readonly Timer timer=new Timer{Interval=400};
         private readonly Button send,contextAction,modelButton,discussionButton;
@@ -68,15 +71,15 @@ namespace QuotaDesk
             history.PendingChargeAction=id=>ChargeReview.For(hub,hub.Store.Get(projectId),id);
             tray=new Surface{Name="CardComposer",CornerRadius=23};main.Controls.Add(tray,0,2);
             compose=Ui.Table(1,3);Ui.Col(compose,-1);Ui.Row(compose,44);Ui.Row(compose,-1);Ui.Row(compose,27);tray.Controls.Add(compose);
-            pick=Columns(74,-1,-1,-1,105);pick.Name="CardTargets";
-            pick.Controls.Add(Ui.Label("本輪交給",Ui.Small,Ui.Muted),0,0);
+
+            pick.Add(Ui.Label("本輪交給",Ui.Small,Ui.Muted));
             for(int i=0;i<targets.Length;i++)
             {
-                var option=targets[i];pick.Controls.Add(option,i+1,0);
+                var option=targets[i];pick.Add(option,80,true);
                 option.CheckedChanged+=(s,e)=>{if(option.Checked){target=option.Text;UpdateComposer();}};
             }
             kind.Name="CardKind";kind.AccessibleName="本輪用途";kind.Items.AddRange(new[]{"問一句","修改草稿"});kind.SelectedIndex=0;
-            kind.Anchor=AnchorStyles.Left | AnchorStyles.Right;kind.Dock=DockStyle.None;kind.Margin=new Padding(8,0,1,0);pick.Controls.Add(kind,4,0);compose.Controls.Add(pick,0,0);
+            kind.Anchor=AnchorStyles.Left | AnchorStyles.Right;kind.Dock=DockStyle.None;kind.Margin=new Padding(8,0,1,0);pick.Add(kind,91);compose.Controls.Add(pick,0,0);
             editor=Columns(-1,125);compose.Controls.Add(editor,0,1);
             inputWell=new Surface{BackColor=Ui.Pale,CornerRadius=16,Margin=new Padding(0,3,4,2)};
             input.Font=Ui.Body;input.BackColor=Ui.Pale;input.ForeColor=Ui.Ink;input.AccessibleName="輸入下一步或追問";
@@ -89,38 +92,40 @@ namespace QuotaDesk
             foot.Controls.Add(route,0,0);foot.Controls.Add(modelButton,1,0);foot.Controls.Add(hint,2,0);compose.Controls.Add(foot,0,2);
             contextAction=Button("查看草稿","CardContext",ContextAction);((SoftButton)contextAction).SetColors(ButtonTone.Quiet);
             contextAction.Font=Ui.Small;contextAction.Margin=new Padding(2,0,0,0);foot.Controls.Add(contextAction,3,0);
-            HandleCreated+=(s,e)=>FitLayout();
+            pick.MetricsChanged+=FitLayout;VisibleChanged+=(s,e)=>FitLayout();HandleCreated+=(s,e)=>FitLayout();
             SizeChanged+=(s,e)=>FitLayout();
             input.TextChanged+=(s,e)=>UpdateComposer();kind.SelectedIndexChanged+=(s,e)=>UpdateComposer();
             input.KeyDown+=(s,e)=>{if(e.Control && e.KeyCode==Keys.Enter){e.SuppressKeyPress=true;Submit();}};
             timer.Tick+=(s,e)=>Guard(()=>{RefreshState(false);history.ShowLive(hub.LiveReply(projectId));});VisibleChanged+=(s,e)=>timer.Enabled=Visible && projectId!=null;
         }
+        internal Action<string> FixAction {set{history.FixTurn=value;}}
         private void FitLayout()
         {
             if(IsHandleCreated && !IsDisposed)using(var g=CreateGraphics())Arrange(g.DpiX);
         }
         internal void Arrange(float dpi)
         {
-            if(Width<80 || Height<80 || foot==null)return;
+            if(Width<80 || Height<80 || foot==null || fitting)return;
             float scale=Math.Max(.76f,Math.Min(dpi/96f,Math.Min(Width/710f,Height/450f)));
-            if(Math.Abs(scale-lastScale)<.005f)return;
+            fitting=true;
             lastScale=scale;Func<int,int> px=n=>Math.Max(1,(int)Math.Round(n*scale));
             main.SuspendLayout();compose.SuspendLayout();
             try
             {
                 main.Padding=new Padding(px(16),px(12),px(16),px(12));
-                main.RowStyles[0].Height=px(72);main.RowStyles[2].Height=px(148);
+                main.RowStyles[0].Height=Math.Max(px(72),title.Font.Height+status.Font.Height+px(20));
                 history.Margin=new Padding(px(6),px(6),px(6),px(6));history.SetScale(scale);
                 headerLine.ColumnStyles[0].Width=px(55);headerLine.ColumnStyles[2].Width=px(110);headerLine.ColumnStyles[3].Width=px(92);headerLine.ColumnStyles[4].Width=px(72);
                 tray.Padding=new Padding(px(16),px(8),px(16),px(9));
-                compose.RowStyles[0].Height=px(43);compose.RowStyles[2].Height=px(29);
-                pick.ColumnStyles[0].Width=px(72);
-                pick.ColumnStyles[4].Width=Math.Max(px(106),TextRenderer.MeasureText("修改草稿",kind.Font).Width+SystemInformation.VerticalScrollBarWidth+12);
+                int available=Math.Max(1,Width-main.Padding.Horizontal-tray.Padding.Horizontal-12);
+                int options=pick.RequiredHeight(available)+px(5),actions=Math.Max(px(29),route.Font.Height+px(9));
+                compose.RowStyles[0].Height=options;compose.RowStyles[2].Height=actions;
+                main.RowStyles[2].Height=options+actions+tray.Padding.Vertical+Math.Max(px(54),input.Font.Height*2+px(14))+px(8);
                 editor.ColumnStyles[1].Width=px(126);foot.ColumnStyles[0].Width=px(183);
                 foot.ColumnStyles[1].Width=px(177);foot.ColumnStyles[3].Width=contextAction.Visible?px(101):0;
                 inputWell.Padding=new Padding(px(13),px(8),px(13),px(6));
             }
-            finally{compose.ResumeLayout(true);main.ResumeLayout(true);}
+            finally{compose.ResumeLayout(true);main.ResumeLayout(true);fitting=false;}
         }
         private static ComboBox Choice()
         {return new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList,Dock=DockStyle.Top,IntegralHeight=true,Font=Ui.Body,BackColor=Ui.Card,ForeColor=Ui.Ink};}
@@ -277,7 +282,7 @@ namespace QuotaDesk
                     if(connect==null)throw new RelayRefused("請先在 DeepSeek 額度卡連接金鑰。");
                     await connect(Services.DeepSeek,FindForm());if(!hub.Api.ConnectedRegion(Services.DeepSeek).HasValue)return;
                 }
-                if(!ConfirmPreview(prep))return;
+                if(!await ConfirmPreview(prep) || IsDisposed || projectId!=id || jobId!=job || !Visible)return;
                 var run=hub.SendCard(prep);
                 if(!run.IsFaulted){input.Clear();quote=summaryRef=null;}
                 composing=false;RefreshState(true);

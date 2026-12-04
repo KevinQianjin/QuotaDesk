@@ -42,9 +42,10 @@ namespace QuotaDesk
                 try{
                     lock(store.Gate){
                         var current=store.Get(project.Id);
-                        var pending=store.PendingCharge(current,turn);
+                        var pending=current==null?null:turn!=null?store.PendingCharge(current,turn):
+                            store.RemovalReceipts(current).FirstOrDefault(r=>r.Id==receipt.Id && store.CanReview(r));
                         if(current==null || current.Job!=project.Job || pending==null || pending.Id!=receipt.Id)throw new RelayRefused("這筆費用已更新，請重新開啟帳目。");
-                        store.Resolve(receipt,actual);
+                        store.Resolve(pending,actual);
                     }
                     DialogResult=DialogResult.OK;
                 }catch(Exception ex){hint.Text=RelayFiles.Scrub(ex.Message);}

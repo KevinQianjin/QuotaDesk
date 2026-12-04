@@ -78,7 +78,7 @@ namespace QuotaDesk
             using(var bitmap=new Bitmap(dialog.Width,dialog.Height))
             {
                 dialog.DrawToBitmap(bitmap,new Rectangle(Point.Empty,bitmap.Size));
-                Point origin=dialog.PointToScreen(Point.Empty);
+                Point origin=dialog.TopLevel?dialog.PointToScreen(Point.Empty):dialog.Location;
                 using(var inside=bitmap.Clone(new Rectangle(origin.X-dialog.Left,origin.Y-dialog.Top,dialog.ClientSize.Width,dialog.ClientSize.Height),PixelFormat.Format24bppRgb))
                     inside.Save(Path.Combine(folder,name+".png"),ImageFormat.Png);
             }

@@ -12,8 +12,8 @@ using System.Windows.Forms;
 [assembly: AssemblyTitle("額度總覽")]
 [assembly: AssemblyProduct("QuotaDesk")]
 [assembly: AssemblyDescription("個人桌面額度面板")]
-[assembly: AssemblyVersion("2.25.1.0")]
-[assembly: AssemblyFileVersion("2.25.1.0")]
+[assembly: AssemblyVersion("2.26.0.0")]
+[assembly: AssemblyFileVersion("2.26.0.0")]
 [assembly: TargetFramework(".NETFramework,Version=v4.7.2", FrameworkDisplayName = ".NET Framework 4.7.2")]
 
 namespace QuotaDesk

@@ -1,19 +1,27 @@
-# 剩餘額度 · QuotaDesk 2.25.1
+# 剩餘額度 · QuotaDesk 2.26.0
 
 在同一個視窗查看 Codex、DeepSeek、Antigravity 的 Gemini 與 Kimi 額度，也可以把選定服務的圖示放在工作列時鐘旁。介面採繁體中文，適用於具備 .NET Framework 4.7.2 或更新版本的 Windows 10、11。
 
-[下載 Windows 執行檔](https://github.com/KevinQianjin/QuotaDesk/releases/download/v2.25.1/QuotaDesk-2.25.1.exe) · [下載 ZIP（含程式、說明、MIT 授權與原始碼）](https://github.com/KevinQianjin/QuotaDesk/releases/download/v2.25.1/QuotaDesk-Windows-2.25.1.zip)
+[下載 Windows 執行檔](https://github.com/KevinQianjin/QuotaDesk/releases/download/v2.26.0/QuotaDesk-2.26.0.exe) · [下載 ZIP（含程式、說明、MIT 授權與原始碼）](https://github.com/KevinQianjin/QuotaDesk/releases/download/v2.26.0/QuotaDesk-Windows-2.26.0.zip)
+
+## 工作台
+
+從額度總覽按 **進入工作台**，在頂部選一次專案。**對話、成果、文件、指揮室、交接** 使用同一份工作紀錄。切到其他分頁可以看文件、跟進發言或準備交接，正在執行的席位會繼續工作。單模型或團隊的接手對象改變時，工作台會顯示交接摘要與共享原文，按確認才會送出。
+
+- **刪除工作** 位於 **管理工作**。刪除畫面會列出該工作的每筆待核對費用及修訂草稿。選一筆可以對照帳單，選草稿可以查看差異。清單清空後再按 **確認刪除工作**。存到本機的文件會保留。
+- 若 DeepSeek 回報 **length**，在發言下按 **調整輸出上限**。中斷的指揮室席位可選 **儲存並重試此步**。Codex 已接受的回合可按 **核對原回覆** 讀取同一輪紀錄。
+- **指揮室 → 選擇人物** 可逐席預覽六款 3D 人物。更換外觀會保留角色任務及輪次。點發言氣泡可在旁邊閱讀全文，窄視窗會切到閱讀頁，點 **返回場景** 即可。
 
 ## 協作指揮室
 
-在額度總覽按 **協作指揮室 → 分工設定**。選擇 2 到 6 個席位，替每個模型填寫角色及任務，並指定誰可寫入本機。角色可自訂，例如由 Antigravity 提出觀點、Codex 建立月報、DeepSeek 核對數字。每個席位可另選型號和推理強度。開始前可以核對成員、共享內容、可寫資料夾及付費預算。
+在額度總覽按 **進入工作台 → 指揮室 → 分工設定**。選擇 2 到 6 個席位，替每個模型填寫角色及任務，並指定誰可寫入本機。角色可自訂，例如由 Antigravity 提出觀點、Codex 建立月報、DeepSeek 核對數字。每個席位可另選型號和推理強度。開始前可以核對成員、共享內容、可寫資料夾及付費預算。
 
 - **場景與視角**　從 **視角** 切換全室、正面、側面或俯視。可勾選 **拉近工作區** 近看人物，或收起 **顯示場景標籤**。也可以上下左右拖曳旋轉、用滾輪縮放。牆上的工作板顯示專案目標、輪次與當前任務。點人物看分工，點對話氣泡讀完整回覆。
 - **人物與歸檔**　思考時托腮，編輯時朝鍵盤打字，驗核時捧著文件，發言時轉向主管。文件存妥後，交付者起身，沿走道到櫃前放入資料夾，再空手回座。連續交付會依序歸檔。取消勾選 **動態** 可靜態查看場景。最小化會暫停動畫，團隊可繼續處理任務。
 - **持續協作**。每輪依席位順序工作。可指定輪數，也可持續到你停止。輸入 **主管指導** 後，下一位模型就會收到。**本步後暫停** 允許正在處理的席位完成，**立即停止** 會取消目前請求與後續排程。達到預算提醒額時會提示並繼續。服務拒絕或呼叫失敗時可查看中斷席位，已送出的付費請求以平台實際用量為準。關閉指揮室視窗可回到主頁，持續模式會在程式開啟期間繼續工作。結束整個程式後，重新開啟可核對上一步，再決定是否繼續。
 - **檔案櫃**。點選場景裡的櫃子，可閱讀本機 Word、Markdown、TXT 文件、開啟所在位置、重新命名或刪除。透過 **工作資料夾** 可選擇你自己的專案路徑。程式會登記自行儲存的文件，也會在適合掃描的本機資料夾列出本輪偵測到的原生工具文件變更。其他格式可從本機資料夾查看。
 
-[15 秒三視角歸檔影片](https://github.com/KevinQianjin/QuotaDesk/releases/download/v2.25.1/QuotaDesk-2.25.1-studio.mp4) · [六席場景](https://github.com/KevinQianjin/QuotaDesk/releases/download/v2.25.1/QuotaDesk-2.25.1-studio-six.png) · [動態預覽](https://github.com/KevinQianjin/QuotaDesk/releases/download/v2.25.1/QuotaDesk-2.25.1-crew.gif) · [分工設定](https://github.com/KevinQianjin/QuotaDesk/releases/download/v2.25.1/QuotaDesk-2.25.1-crew-setup.png) · [檔案櫃](https://github.com/KevinQianjin/QuotaDesk/releases/download/v2.25.1/QuotaDesk-2.25.1-crew-files.png)
+[15 秒三視角歸檔影片](https://github.com/KevinQianjin/QuotaDesk/releases/download/v2.26.0/QuotaDesk-2.26.0-studio.mp4) · [六席場景](https://github.com/KevinQianjin/QuotaDesk/releases/download/v2.26.0/QuotaDesk-2.26.0-studio-six.png) · [動態預覽](https://github.com/KevinQianjin/QuotaDesk/releases/download/v2.26.0/QuotaDesk-2.26.0-crew.gif) · [分工設定](https://github.com/KevinQianjin/QuotaDesk/releases/download/v2.26.0/QuotaDesk-2.26.0-crew-setup.png) · [檔案櫃](https://github.com/KevinQianjin/QuotaDesk/releases/download/v2.26.0/QuotaDesk-2.26.0-crew-files.png)
 
 ### 協作停在某一輪時
 
@@ -29,7 +37,7 @@ Codex 有回傳公開答覆片段時，模型工作區和任務卡會先顯示�
 
 ## 開啟面板
 
-直接開啟 `QuotaDesk-2.25.1.exe`，或將 ZIP 解壓縮至新資料夾後開啟其中的同名程式。標題列與系統匣圖示會顯示「額度總覽 2.25.1」。如已在執行另一版本，啟動視窗會等候切換。先儲存舊版正在編輯的記錄，再到 Windows 系統匣對舊版圖示按右鍵，選「結束程式」，新版就會自動開啟。兩版共用本機記錄及 Windows 認證管理員中的 DeepSeek 與 Kimi 連線。
+直接開啟 `QuotaDesk-2.26.0.exe`，或將 ZIP 解壓縮至新資料夾後開啟其中的同名程式。標題列與系統匣圖示會顯示「額度總覽 2.26.0」。如已在執行另一版本，啟動視窗會等候切換。先儲存舊版正在編輯的記錄，再到 Windows 系統匣對舊版圖示按右鍵，選「結束程式」，新版就會自動開啟。兩版共用本機記錄及 Windows 認證管理員中的 DeepSeek 與 Kimi 連線。
 
 在 **顯示設定 → 外觀與提示 → 外觀** 可開關 **霧面玻璃外觀**。主頁頂欄、工作區模式切換和輸入區會透出柔和底色。淺色和深色主題各有配色，Windows 高對比或關閉透明效果時會使用實色。
 
@@ -39,23 +47,23 @@ Codex 有回傳公開答覆片段時，模型工作區和任務卡會先顯示�
 
 在模型工作區輸入「幫我把上面的日記存成『12月3日日記』.docx」，或在輸入框左下選 **建立本機文件**。每項工作預設有專用的本機資料夾。按 **管理工作 → 選擇本機工作資料夾** 可改用自己的資料夾。在普通工作區，Codex 使用官方 workspace-write 沙箱，Antigravity 使用官方 accept-edits 與沙箱，兩者都在持久的工作資料夾執行。DeepSeek 可交付文件動作，由 QuotaDesk 核對檔名並寫入 Word、Markdown 或 TXT。要用純文字討論，可在 **管理工作** 勾選 **僅文字討論**。多模型協作會把最後的定稿寫入檔案。遇到同名檔時會使用新的名稱。輸入「建立空白 Word」、在詢問 Word 內容時回「空白的」，或選 **文件 → 新增空白文件**，都會直接建檔，模型呼叫次數為零。已有正文可用 **閱讀全文 → 存成文件**，或輸入「把上一則回覆存成 Word」。
 
-- **文件** 列出這項工作存到本機的成果。雙擊可閱讀全文，**開啟文件** 會使用 Windows 預設應用程式，**顯示位置** 會在檔案總管選中該檔。**更多** 可重新命名或移至資源回收筒。[文件清單](https://github.com/KevinQianjin/QuotaDesk/releases/download/v2.25.1/QuotaDesk-2.25.1-documents.png)
+- **文件** 列出這項工作存到本機的成果。雙擊可閱讀全文，**開啟文件** 會使用 Windows 預設應用程式，**顯示位置** 會在檔案總管選中該檔。**更多** 可重新命名或移至資源回收筒。[文件清單](https://github.com/KevinQianjin/QuotaDesk/releases/download/v2.26.0/QuotaDesk-2.26.0-documents.png)
 - 要修改已有的文件，選 **管理工作 → 編輯既有本機文件**，或在文件的 **更多** 選 **用模型編輯這份文件**。輸入修改要求並送出，收到草稿後可檢查差異再套用到原檔。若目前工作的來源或待處理草稿不同，會另開一項文件工作，保留原工作進度。
 - 工作名稱旁的 **管理工作** 可以查看工作詳情與位置、重新命名或刪除工作。刪除工作會清掉對話及程式記錄，另外存出的本機文件會留在原處。
-- 工作區先載入最近八輪，較早的對話可按需載入。寬視窗會並排顯示工作資料夾與最近文件。按 **閱讀全文** 可放大閱讀完整原文、跳到文末、複製全文或另存。有表格或等寬圖文的回覆可開啟 **查看圖表**，在獨立的表格或可橫向捲動的圖文檢視器閱讀。[閱讀畫面](https://github.com/KevinQianjin/QuotaDesk/releases/download/v2.25.1/QuotaDesk-2.25.1-article.png)
+- 工作區先載入最近八輪，較早的對話可按需載入。寬視窗會並排顯示工作資料夾與最近文件。按 **閱讀全文** 可放大閱讀完整原文、跳到文末、複製全文或另存。有表格或等寬圖文的回覆可開啟 **查看圖表**，在獨立的表格或可橫向捲動的圖文檢視器閱讀。[閱讀畫面](https://github.com/KevinQianjin/QuotaDesk/releases/download/v2.26.0/QuotaDesk-2.26.0-article.png)
 
 ## 主頁與多模型工作區
 
-開啟程式會直接顯示 **額度總覽**。從底部按 **多模型工作區** 可以建立新工作，按 **工作交接** 可以接續已有的對話或專案。[主頁畫面](https://github.com/KevinQianjin/QuotaDesk/releases/download/v2.25.1/QuotaDesk-2.25.1-overview.png)
+開啟程式會直接顯示 **額度總覽**。按 **進入工作台 → 新增工作** 建立工作，或選 **交接** 接續已有的對話或專案。[主頁畫面](https://github.com/KevinQianjin/QuotaDesk/releases/download/v2.26.0/QuotaDesk-2.26.0-overview.png)
 
-1. 在 **多模型工作區** 選 **單模型** 或 **多模型**，寫下目標。例如「幫我寫一份三天的試用計畫」。單模型可在上方直接選工具，按 **型號與推理** 選擇型號。多模型可選 **討論問題** 或 **一起做出成果**，由第一位模型起草、接下來的模型審閱，再由選定的模型定稿。
+1. 在 **工作台 → 對話** 選 **單模型** 或 **多模型**，寫下目標。例如「幫我寫一份三天的試用計畫」。單模型可在上方直接選工具，按 **型號與推理** 選擇型號。多模型可選 **討論問題** 或 **一起做出成果**，由第一位模型起草、接下來的模型審閱，再由選定的模型定稿。
 2. 按 **參與模型** 可選擇發言順序、輪數、型號、推理強度和總結模型。「推理強度」會依所選型號顯示可用選項。Codex 採用本機 CLI 回報的層級，Antigravity 採用 CLI 清單中同系列的變體。DeepSeek Flash 與 V4 Pro 支援關閉、低、高、最高，其他型號可沿用平台預設。[Codex 官方介面](https://developers.openai.com/codex/app-server/) · [Antigravity 官方 CLI](https://antigravity.google/docs/cli/headless/) · [DeepSeek 官方推理參數](https://api-docs.deepseek.com/guides/thinking_mode/)
 3. 按 **送出** 即可開始。沿用同一模型或同一團隊時可直接追問。單、多模型互換，更換型號、參與者或總結模型時，會先顯示前後接手對象與共享原文。取消會保留輸入內容。每次送出前都能按 **看原文**，並在輸入框上方查看預計呼叫次數與付費預算。需要用檔案時按 **工作檔案** 選取。
-4. 在同一個輸入框繼續追問，或按回覆旁的 **追問** 帶入引用。對話中保留長文預覽，**閱讀全文** 可看完整文章並捲動到最後一段。標題、粗體、清單與程式碼會自動排版。另存 `.txt` 可取得排好的純文字，`.md` 保留原始 Markdown。**成果** 可打開或另存文字成稿。選擇工作檔案協作時，可在 **查看差異** 比較草稿，按 **檢查並套用** 後決定是否寫回原檔。[多模型工作區畫面](https://github.com/KevinQianjin/QuotaDesk/releases/download/v2.25.1/QuotaDesk-2.25.1-workspace.png)
+4. 在同一個輸入框繼續追問，或按回覆旁的 **追問** 帶入引用。對話中保留長文預覽，**閱讀全文** 可看完整文章並捲動到最後一段。標題、粗體、清單與程式碼會自動排版。另存 `.txt` 可取得排好的純文字，`.md` 保留原始 Markdown。**成果** 可打開或另存文字成稿。選擇工作檔案協作時，可在 **查看差異** 比較草稿，按 **檢查並套用** 後決定是否寫回原檔。[多模型工作區畫面](https://github.com/KevinQianjin/QuotaDesk/releases/download/v2.26.0/QuotaDesk-2.26.0-workspace.png)
 
 ## 工作交接
 
-1. 在主畫面按 **工作交接**。從 Codex 開始可選 **選 Codex 對話** 並搜尋標題。從 Antigravity 開始可選 **選 Antigravity 專案** 並指定工作資料夾。已有工作時可從 **切換來源** 開啟這兩個入口。
+1. 在主畫面按 **進入工作台 → 交接**。從 Codex 開始可選 **選 Codex 對話** 並搜尋標題。從 Antigravity 開始可選 **選 Antigravity 專案** 並指定工作資料夾。已有工作時可從 **切換來源** 開啟這兩個入口。
 2. 在 **交給** 選擇接手工具。上方會顯示來源、接手模型和檔案數。**交接預覽** 的目錄可點開工作目標、隨附對話、驗證紀錄、每個檔案的全文或差異，以及模型指示。點 **工作內容原文** 可核對整段交接文字。
 3. 在 **選擇檔案** 可增減要傳送的檔案，也可關掉 **附上最近的對話文字**。程式先勾選有修改、讀取或明確引用紀錄的檔案。變更選擇會同步更新預覽。
 4. 按 **免費匯出** 即可把交接單存為 Markdown。要讓模型接手，在同一畫面選 DeepSeek 或 Kimi，確認檔案與預算，再按 **確認付費交接**。需要連接帳戶時可直接在這裡操作。
@@ -77,17 +85,17 @@ Codex 有回傳公開答覆片段時，模型工作區和任務卡會先顯示�
 
 在 **工作交接 → 任務對話**，專案名稱旁的圖示和標題下方的文字會顯示目前的處理工具。你的指示靠右，工具的回覆靠左，同一天的訊息共用一個日期。輸入框上方的「本輪交給」並列 **Codex、Antigravity、DeepSeek** 三個按鈕。點選目的地後，輸入框上方會顯示交接方向，例如 **Codex → Antigravity**。按 **預覽交接** 核對檔案、下一步與帳戶額度，再按 **送給 Antigravity**。交回時點 **Codex** 即可。三組工具都支援雙向交接。
 
-任務卡可在發行版預覽。[淺色對話](https://github.com/KevinQianjin/QuotaDesk/releases/download/v2.25.1/QuotaDesk-2.25.1-task.png) · [深色對話](https://github.com/KevinQianjin/QuotaDesk/releases/download/v2.25.1/QuotaDesk-2.25.1-task-dark.png) · [交接確認](https://github.com/KevinQianjin/QuotaDesk/releases/download/v2.25.1/QuotaDesk-2.25.1-approval.png)
+任務卡可在發行版預覽。[淺色對話](https://github.com/KevinQianjin/QuotaDesk/releases/download/v2.26.0/QuotaDesk-2.26.0-task.png) · [深色對話](https://github.com/KevinQianjin/QuotaDesk/releases/download/v2.26.0/QuotaDesk-2.26.0-task-dark.png) · [交接確認](https://github.com/KevinQianjin/QuotaDesk/releases/download/v2.26.0/QuotaDesk-2.26.0-approval.png)
 
 ### 自選型號
 
-在第一次交接按 **選型號**，或在任務卡選工具後按 **型號**。Codex 從本機 CLI 的 `model/list` 讀取可見型號，Antigravity 使用 `agy models`。你可選清單、填入 CLI 型號代號，或沿用預設。DeepSeek 提供專案已設費率的型號，以及 `deepseek-flash` 和 `deepseek-v4-pro`。**採用建議** 會依問答或修訂用途選出一個候選，顯示理由。付費問答會用同一組輸入、輸出 token 比較費用。確認後記住這項工作在該工具選的型號。[型號選擇畫面](https://github.com/KevinQianjin/QuotaDesk/releases/download/v2.25.1/QuotaDesk-2.25.1-models.png) · [DeepSeek 官方費率](https://api-docs.deepseek.com/quick_start/pricing/)
+在第一次交接按 **選型號**，或在任務卡選工具後按 **型號**。Codex 從本機 CLI 的 `model/list` 讀取可見型號，Antigravity 使用 `agy models`。你可選清單、填入 CLI 型號代號，或沿用預設。DeepSeek 提供專案已設費率的型號，以及 `deepseek-flash` 和 `deepseek-v4-pro`。**採用建議** 會依問答或修訂用途選出一個候選，顯示理由。付費問答會用同一組輸入、輸出 token 比較費用。確認後記住這項工作在該工具選的型號。[型號選擇畫面](https://github.com/KevinQianjin/QuotaDesk/releases/download/v2.26.0/QuotaDesk-2.26.0-models.png) · [DeepSeek 官方費率](https://api-docs.deepseek.com/quick_start/pricing/)
 
 ### 讓模型一起討論
 
 1. 開啟 **任務卡 → 模型討論**，輸入一個議題。選 2 至 3 位參與者，可選不同工具，也可在同一工具指定不同型號。
 2. 選 1 至 3 輪。每輪依畫面順序發言，下一位會看到前面的意見。「總結」預設沿用第 1 位，也可以另選工具與具體型號，包括未參加前面討論的模型。總結會整理共識、分歧和下一步。例如，兩位模型討論一輪，包含總結共呼叫三次。
-3. **預覽討論** 顯示順序、最多呼叫次數、DeepSeek 預算及共享原文。預設只分享議題與本場發言。在單模型對話中可另勾選 **引用上則回覆**。對任一則已完成的單模型回覆按右鍵，選 **引用這則回覆開討論**，會直接勾選該段。勾選 **附上此任務的交接內容** 才加入工作資料。可在原文頁先核對所選檔案、草稿及歷史。按 **開始討論** 後，任務卡逐則顯示發言；按 **停止討論** 會取消當前請求及後續輪次。已送出的 API 請求依平台實際用量計費。[討論設定畫面](https://github.com/KevinQianjin/QuotaDesk/releases/download/v2.25.1/QuotaDesk-2.25.1-discussion.png)
+3. **預覽討論** 顯示順序、最多呼叫次數、DeepSeek 預算及共享原文。預設只分享議題與本場發言。在單模型對話中可另勾選 **引用上則回覆**。對任一則已完成的單模型回覆按右鍵，選 **引用這則回覆開討論**，會直接勾選該段。勾選 **附上此任務的交接內容** 才加入工作資料。可在原文頁先核對所選檔案、草稿及歷史。按 **開始討論** 後，任務卡逐則顯示發言；按 **停止討論** 會取消當前請求及後續輪次。已送出的 API 請求依平台實際用量計費。[討論設定畫面](https://github.com/KevinQianjin/QuotaDesk/releases/download/v2.26.0/QuotaDesk-2.26.0-discussion.png)
 
 總結下方的 **帶入交接對話** 會在同一張任務卡帶入這份總結全文，預選發起討論時的工具與型號。可以改選其他模型、寫追問或選「修改草稿」，預覽後再送出。也可從 **更多 → 移除帶入的討論總結** 撤回引用。
 

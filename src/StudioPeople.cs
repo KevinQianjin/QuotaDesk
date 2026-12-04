@@ -5,13 +5,13 @@ namespace QuotaDesk
     internal static class StudioPeople
     {
         private static readonly int[] Skins={0xe3af85,0xc58b68,0xf0c5a0,0xb97d5f,0xe7b68e,0xd4a687,0xdeb58f};
-        private static readonly int[] Hair={0x463832,0x4c322a,0x453f43,0x332a2d,0x996544,0x5b4a39,0x8d8b7f};
+        private static readonly int[] Hair={0xdcd8c8,0x8f7261,0xb7afa0,0x332a2d,0x514a46,0x4a3830,0x8d8b7f};
         private static readonly int[] Slacks={0x344b59,0x455362,0x464956,0x514957,0x4d534c,0x47515c,0x544c48};
         private const int Ink=0x343b40,Shirt=0xf0e4cc,Gold=0xe1b876;
 
-        internal static void Draw(StudioRenderer r,StudioPose p,int index,double clock,StudioPoint boss)
+        internal static void Draw(StudioRenderer r,StudioPose p,int index,double clock,StudioPoint boss,int appearance=-1)
         {
-            bool chief=index<0;int variant=chief?6:index,coat=chief?0xb59058:StudioFurniture.Coats[index],skin=Skins[variant],hair=Hair[variant],pants=Slacks[variant];
+            bool chief=index<0;int variant=chief?6:appearance<0?index:appearance,coat=chief?0xb59058:StudioFurniture.Coats[index],skin=Skins[variant],hair=Hair[variant],pants=Slacks[variant];
             var body=new StudioFrame(p.Position,p.Yaw);
             string a=p.Action;bool typing=a=="打字",talking=a=="發言" || a=="主管";
             double stand=p.Stand,stride=p.Stride,step=Math.Abs(stride),breath=Math.Sin(clock*1.65+variant);
@@ -54,6 +54,16 @@ namespace QuotaDesk
             double headY=shoulder+.258+(a=="思考"?-.015:0)+p.Reach*-.035;
             var face=new StudioFrame(torso.At(a=="思考"?.018:0,headY,.014+lean*.22),p.Yaw+look+(a=="驗核"?-.11:0));
             Head(r,face,variant,skin,hair,talking,clock);
+            if(!chief){
+                int tie=variant==3?0x9b3435:variant==5?0x365d60:0x84745b;
+                if(variant==1 || variant==2){
+                    r.Oval(torso,0,shoulder-.025,.14,.082,.065,.034,Shirt);
+                    for(int j=0;j<3;j++)r.Oval(torso,0,shoulder-.061-j*.029,.145,.103-j*.012,.042,.030,Shirt);
+                }else{
+                    r.Oval(torso,0,shoulder-.04,.143,.043,.036,.026,tie);
+                    r.Leaf(torso.At(0,shoulder-.05,.14),torso.At(.005,hip+.15,.143),.051,.029,tie);
+                }
+            }
             double wave=typing?Math.Sin(clock*12.6):Math.Sin(clock*3.3);
             for(int sign=-1;sign<=1;sign+=2){
                 double wx=sign*.181,wy=hip-.042,wz=.122,ex=sign*.203,ey=hip+.133,ez=.010;
@@ -116,7 +126,31 @@ namespace QuotaDesk
             }
             r.Oval(f,0,-.017,.168,.053,.067,.062,skin);
             r.Oval(f,0,-.093,.136,speaking?.067:.057,speaking?.027+.012*Math.Abs(Math.Sin(t*4)):.015,.023,0x945e51);
-            if(style==0 || style==3 || style==6){
+            if(style==0){
+                // White swept locks and a two-part moustache keep the silhouette readable across the room.
+                for(int side=-1;side<=1;side+=2){
+                    for(int j=0;j<5;j++)r.Leaf(f.At(side*.135,.14-j*.028,-.04+j*.013),f.At(side*(.247+.012*Math.Sin(j)),.19-j*.052,-.08),.092,.064,hair);
+                    r.Leaf(f.At(side*.008,-.055,.172),f.At(side*.086,-.078,.153),.041,.034,0xb5afa1);
+                }
+            }else if(style==1){
+                for(int side=-1;side<=1;side+=2)for(int j=0;j<5;j++){
+                    double y=.098-j*.066;r.Oval(f,side*(.160+.019*Math.Sin(j)),y,-.043,.119,.108,.139,hair);
+                    r.Oval(f,side*.19,y+.016,.014,.058,.054,.045,StudioRenderer.Blend(hair,Shirt,.21));
+                }
+            }else if(style==2){
+                r.Oval(f,0,.157,-.015,.400,.160,.353,0x394c50);
+                r.Oval(f,0,.115,.040,.407,.055,.366,0x263b42);
+            }else if(style==3){
+                for(int s=-1;s<=1;s+=2)r.Link(f.At(s*.035,.069,.158),f.At(s*.119,.084,.131),.032,.027,hair,false);
+                r.Oval(f,0,-.035,.188,.071,.077,.062,skin);
+            }else if(style==4){
+                r.Oval(f,0,.144,.009,.517,.039,.451,0xa28b70);r.Oval(f,0,.213,-.01,.328,.176,.308,0xae997e);
+                r.Cylinder(f,0,.169,-.01,.327,.047,.301,0x5e5149);
+            }else if(style==5){
+                r.Leaf(f.At(-.126,.090,.100),f.At(.091,.195,.042),.131,.069,hair);
+                for(int j=0;j<3;j++)r.Link(f.At(-.12+j*.03,.135,.111),f.At(.023+j*.03,.185,.079),.009,.011,StudioRenderer.Blend(hair,Shirt,.25),true);
+            }
+            if(style==6){
                 for(int s=-1;s<=1;s+=2){
                     double cx=s*.069;
                     for(int n=0;n<10;n++){

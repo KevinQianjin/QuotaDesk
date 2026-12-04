@@ -125,7 +125,7 @@ namespace QuotaDesk
         private void DrawActor(int i,StudioPose pose,double time)
         {
             renderer.ObjectId=i;StudioFurniture.Chair(renderer,floor.Home(i),pose.Chair,i<0?0x8a7554:StudioRenderer.Blend(StudioFurniture.Coats[i],0x49565b,.36));
-            StudioPeople.Draw(renderer,pose,i,time,floor.Boss.Origin);
+            StudioPeople.Draw(renderer,pose,i,time,floor.Boss.Origin,i<0?-1:state.Members[i].Appearance(i));
         }
         protected override void OnPaint(PaintEventArgs e)
         {
@@ -157,8 +157,8 @@ namespace QuotaDesk
         {
             hits.Clear();if(!labels)return;var taken=new List<RectangleF>();var replies=new List<CrewReport>();
             var chosen=state.Reports.LastOrDefault(r=>r.Seat==selection);
-            var latest=running && live!=null && live.Discussion!=null && live.Discussion==state.InFlight?new CrewReport{Seat=state.Next,Text=live.Text}:state.Reports.LastOrDefault();
-            if(chosen!=null && chosen!=latest && (latest==null || chosen.Seat!=latest.Seat) && Width>620)replies.Add(chosen);
+            var latest=running && live!=null && live.Discussion!=null && live.Discussion==state.InFlight?new CrewReport{Seat=state.Next,Text=live.Text,Turn=live.Turn}:state.Reports.LastOrDefault();
+            if(chosen!=null && chosen!=latest && (latest==null || chosen.Seat!=latest.Seat) && Width>900*g.DpiX/96f)replies.Add(chosen);
             if(latest!=null)replies.Add(latest);
             // Reserve the reading area first so that badges can never cover a speech bubble.
             for(int i=0;i<replies.Count;i++){
@@ -198,16 +198,34 @@ namespace QuotaDesk
         }
         private void Bubble(Graphics g,PointF point,PointF speaker,CrewReport report,Color c,List<RectangleF> taken)
         {
-            var font=Ui.Small;string body=RelayJson.Short((report.Text??"").Replace("\n"," ").Trim(),64);if(body.Length==0)return;
-            float w=Math.Min(220,Math.Max(104,Width*.29f));var r=Place(point,w,font.Height*2+13,taken);
-            if(r.IsEmpty)return;
+            var font=Ui.Body;string body=(report.Text??"").Trim();if(body.Length==0)return;
+            float unit=g.DpiX/96f;bool narrow=Width<530*unit || Height<200*unit;
+            float width=narrow?Width-14*unit:Math.Min(Width-16*unit,Math.Max(210*unit,Width*.35f));
+            int padding=(int)Math.Ceiling(9*unit);
+            int fontHeight=TextRenderer.MeasureText(g,"額度 Ag",font).Height;
+            int lines=narrow?2:Height>470*unit?5:3;
+            int headHeight=TextRenderer.MeasureText(g,"模型",Ui.Bold).Height;
+            int textWidth=Math.Max(1,(int)width-2*padding);
+            const TextFormatFlags flags=TextFormatFlags.WordBreak|TextFormatFlags.EndEllipsis|TextFormatFlags.NoPrefix|TextFormatFlags.TextBoxControl;
+            string excerpt=RelayJson.Short(body,600);
+            int natural=TextRenderer.MeasureText(g,excerpt,font,new Size(textWidth,int.MaxValue),flags).Height;
+            int content=Math.Min(lines*fontHeight,natural);
+            float height=Math.Min(Height-9,headHeight+content+2*padding+3);
+            if(height<headHeight+padding)return;
+            PointF anchor=narrow?new PointF(Width*.5f,Height-height*.5f-5):new PointF(point.X,height*.5f+6);
+            var r=Place(anchor,width,height,taken);if(r.IsEmpty)return;
             float tailX=Math.Max(r.Left+16,Math.Min(r.Right-16,speaker.X));
-            using(var connector=new Pen(Color.FromArgb(78,c),1.3f)){connector.DashStyle=DashStyle.Dot;g.DrawLine(connector,new PointF(tailX,r.Bottom+5),speaker);}
-            using(var fill=new SolidBrush(Ui.Dark?Color.FromArgb(64,72,87):Color.White))
-            using(var path=Rounded(r,13))using(var pen=new Pen(Color.FromArgb(160,c),1.3f)){
+            using(var fill=new SolidBrush(Ui.Dark?Color.FromArgb(52,61,72):Color.FromArgb(255,254,249)))
+            using(var path=Rounded(r,12*unit))using(var pen=new Pen(Color.FromArgb(160,c),1.3f*unit)){
+                if(!narrow)using(var connector=new Pen(Color.FromArgb(90,c),1.2f*unit)){connector.DashStyle=DashStyle.Dot;g.DrawLine(connector,new PointF(tailX,r.Bottom+7),speaker);}
                 g.FillPath(fill,path);g.DrawPath(pen,path);
-                var tail=new[]{new PointF(tailX-8,r.Bottom-1),new PointF(tailX,r.Bottom+6),new PointF(tailX+8,r.Bottom-1)};g.FillPolygon(fill,tail);g.DrawLines(pen,tail);}
-            var area=Rectangle.Round(r);area.Inflate(-9,-4);TextRenderer.DrawText(g,body,font,area,Ui.Dark?Color.White:Color.FromArgb(43,55,62),TextFormatFlags.WordBreak|TextFormatFlags.EndEllipsis|TextFormatFlags.NoPrefix);
+                if(!narrow){var tail=new[]{new PointF(tailX-7,r.Bottom-1),new PointF(tailX,r.Bottom+6),new PointF(tailX+7,r.Bottom-1)};g.FillPolygon(fill,tail);g.DrawLines(pen,tail);}
+            }
+            var area=Rectangle.Round(r);area.Inflate(-padding,-padding);
+            var title=new Rectangle(area.X,area.Y,area.Width,headHeight);
+            TextRenderer.DrawText(g,state.Members[report.Seat].Service+" · "+state.Members[report.Seat].Role,Ui.Bold,title,Ui.Dark?Color.White:StudioRenderer.ColorOf(0x344b52),TextFormatFlags.EndEllipsis|TextFormatFlags.SingleLine|TextFormatFlags.NoPrefix);
+            area.Y+=headHeight+3;area.Height=Math.Max(1,area.Height-headHeight-3);
+            TextRenderer.DrawText(g,excerpt,font,area,Ui.Dark?Color.White:Color.FromArgb(43,55,62),flags);
             hits.Add(new Hit{Area=r,Seat=report.Seat,Turn=report.Turn});
         }
         private static GraphicsPath Rounded(RectangleF r,float n)

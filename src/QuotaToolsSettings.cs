@@ -36,7 +36,7 @@ namespace QuotaDesk
             update();
             if(workbench!=null)
             {
-                var open=Ui.Button("工作交接與 API 設定…",false,(s,e)=>{ var form=FindForm(); if(form!=null) form.BeginInvoke(workbench); });
+                var open=Ui.Button("套用並開啟工作台…",false,(s,e)=>{ var form=FindForm(); if(form!=null) form.BeginInvoke(workbench); });
                 open.Dock=DockStyle.Top; grid.Controls.Add(open,1,6);
             }
             Controls.Add(grid);

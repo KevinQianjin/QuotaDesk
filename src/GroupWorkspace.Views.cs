@@ -1,0 +1,133 @@
+using System;
+using System.Drawing;
+using System.Linq;
+using System.Threading.Tasks;
+using System.Windows.Forms;
+
+namespace QuotaDesk
+{
+    internal sealed partial class GroupWorkspace
+    {
+        private TableLayoutPanel chatRows;
+        private Panel viewHost;
+        private CrewRoom crewPage;
+        private RelayWorkbench handoffPage;
+        private readonly bool sceneMotion;
+        private TaskCompletionSource<bool> pendingPreview;
+        private bool selectingView;
+
+        internal void ShowHandoff(){pages.SelectedIndex=4;}
+
+        private static void Embed(Control host,Form view)
+        {
+            view.TopLevel=false;view.FormBorderStyle=FormBorderStyle.None;view.MinimumSize=Size.Empty;
+            view.Dock=DockStyle.Fill;host.Controls.Add(view);
+        }
+
+        private void FromChild(string id)
+        {
+            if(selectingView || id==projectId)return;
+            if(preparing || crewPage!=null && crewPage.InSession){
+                selectingView=true;try{if(handoffPage!=null)handoffPage.SelectWork(Current);}finally{selectingView=false;}
+                throw new RelayRefused("目前的席位正在執行。暫停協作後即可切換專案。");
+            }
+            Choose(id==null?null:hub.Store.Get(id));
+        }
+
+        private void OpenView(int page)
+        {
+            if(selectingView)return;
+            selectingView=true;
+            try{
+                if(page==3){
+                    if(crewPage==null || crewPage.IsDisposed){
+                        crewPage=new CrewRoom(hub,(project,path)=>{pages.SelectedIndex=0;EditProjectDocument(project,path);},sceneMotion,true);
+                        Embed(viewHost,crewPage);crewPage.ProjectChanged+=FromChild;
+                    }
+                    if(handoffPage!=null)handoffPage.Hide();
+                    crewPage.SelectWork(Current);crewPage.Show();crewPage.BringToFront();
+                }else if(page==4){
+                    if(handoffPage==null || handoffPage.IsDisposed){
+                        handoffPage=new RelayWorkbench(hub,connect,true);
+                        handoffPage.FixTurn=id=>Guard(()=>FixTurn(id));Embed(viewHost,handoffPage);handoffPage.ProjectChanged+=FromChild;
+                    }
+                    if(crewPage!=null)crewPage.Hide();
+                    handoffPage.SelectWork(Current);handoffPage.Show();handoffPage.BringToFront();
+                }
+            }finally{selectingView=false;}
+        }
+
+        private void TakeResult(string project,string turn)
+        {
+            if(project!=projectId)return;
+            ShowHandoff();handoffPage.TakeGroupResult(project,turn);
+        }
+
+        private void OpenSeat(string project,string turn)
+        {
+            if(project!=projectId)return;
+            pages.SelectedIndex=3;crewPage.OpenPendingSeat(project,turn);
+        }
+
+        private void FixTurn(string id)
+        {
+            var p=Current;if(p==null)return;
+            var record=hub.Cards.Read(p,false);
+            var turn=record.Turns.Find(t=>t.Id==id);if(turn==null)return;
+            bool crew=record.Crew!=null && record.Crew.InFlight!=null && record.Crew.InFlight==turn.Discussion;
+            if(turn.BlockingReceipt!=null){
+                var charge=ChargeReview.For(hub,p,id);if(charge!=null){charge(this);RefreshWork(true);return;}
+            }
+            if(turn.FinishReason=="length"){
+                using(var d=new OutputLimit(hub,p,turn,crew)){
+                    var result=d.ShowDialog(this);
+                    if(result==DialogResult.Retry && crew){OpenSeat(p.Id,turn.Discussion);crewPage.RetrySeat(p.Id,p.Job,turn.Discussion);}
+                }
+                RefreshWork(true);return;
+            }
+            if(crew){OpenSeat(p.Id,turn.Discussion);if(turn.Target==Services.Codex && turn.CodexTurnId!=null)crewPage.VerifySeat();return;}
+            if(turn.Target==Services.Codex && turn.CodexTurnId!=null){ReadOriginal(p,turn);return;}
+            if(!TaskRoutes.ServicesList.Contains(turn.Target))return;
+            using(var d=new CardModelDialog(hub,p,turn.Target,turn.Edit,turn.Model,turn.Effort)){
+                if(d.ShowDialog(this)!=DialogResult.OK)return;
+                lock(hub.Store.Gate){
+                    var latest=Current;if(latest==null || latest.Job!=p.Job || hub.Busy(p.Id))throw new RelayRefused("這項工作正在更新。");
+                    var next=hub.Cards.Read(latest,false);next.ModelChoices[turn.Target]=d.SelectedId;next.EffortChoices[turn.Target]=d.SelectedEffort;
+                    foreach(var seat in settings.Seats.Concat(new[]{settings.Solo,settings.Summary}).Where(s=>s!=null && s.Service==turn.Target)){
+                        seat.Model=d.SelectedId;seat.Effort=d.SelectedEffort;
+                    }
+                    next.Group=settings;hub.Cards.Save(next);
+                }
+            }
+            RefreshWork(true);
+        }
+        private async void ReadOriginal(RelayProject p,CardTurn turn)
+        {
+            if(!hub.BeginReview(p.Id))return;
+            try{
+                status.Text="正在讀取 Codex 已接受的原回覆…";
+                string reply=await Task.Run(()=>hub.OriginalReply(p,turn));
+                if(!IsDisposed && projectId==p.Id && job==p.Job)using(var reader=new DocumentReader("Codex 原回覆",reply,false,null,null))reader.ShowDialog(this);
+            }catch(Exception ex){if(!IsDisposed)status.Text=RelayFiles.Scrub(ex.Message);}
+            finally{hub.EndReview(p.Id);}
+        }
+        private async Task<bool> PreviewTransfer(DiscussionPlan plan,bool inspect)
+        {
+            if(pendingPreview!=null)return false;
+            var result=new TaskCompletionSource<bool>();pendingPreview=result;
+            try{
+                using(var sheet=new DiscussionConfirmDialog(plan,hub.Store,inspect)){
+                    Embed(this,sheet);
+                    foreach(string id in new[]{"DiscussionStart","DiscussionBack"}){
+                        var button=(Button)sheet.Controls.Find(id,true)[0];
+                        bool confirm=button.DialogResult==DialogResult.OK;
+                        button.DialogResult=DialogResult.None;button.Click+=(s,e)=>result.TrySetResult(confirm);
+                    }
+                    sheet.FormClosed+=(s,e)=>result.TrySetResult(false);
+                    sheet.BringToFront();sheet.Show();sheet.Focus();
+                    return await result.Task;
+                }
+            }finally{pendingPreview=null;}
+        }
+    }
+}

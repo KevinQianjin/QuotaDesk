@@ -126,11 +126,13 @@ namespace QuotaDesk
             if(plan.LocalTarget!=null){lines.Add("");lines.Add("本機文件位置");lines.Add(plan.LocalTarget);}
             schedule.Controls.Add(Reader("DiscussionSchedule",string.Join("\n",lines)));
             packet.Controls.Add(Reader("DiscussionPacket",plan.Body));
-            var actions=Ui.Table(3,1);Ui.Col(actions,-1);Ui.Col(actions,104);Ui.Col(actions,133);Ui.Row(actions,-1);
+            var actions=new CommandStrip();
             var back=DiscussionSetupDialog.DiscussionButton("返回修改","DiscussionBack",false);back.DialogResult=DialogResult.Retry;
             var start=DiscussionSetupDialog.DiscussionButton(inspectOnly?"返回工作區":transfer?(plan.PaidCalls>0?"確認付費交接":"確認交接並送出"):plan.Produce?"開始協作":"開始討論","DiscussionStart",true);start.DialogResult=inspectOnly?DialogResult.Cancel:DialogResult.OK;
             back.Visible=!inspectOnly;if(transfer){back.Text="取消";back.DialogResult=DialogResult.Cancel;CancelButton=back;}
-            actions.Controls.Add(back,1,0);actions.Controls.Add(start,2,0);grid.Controls.Add(actions,0,2);
+            actions.Add(back,0,false,true);actions.Add(start);grid.Controls.Add(actions,0,2);
+            Action fit=()=>{if(IsHandleCreated)grid.RowStyles[2].Height=actions.RequiredHeight(Math.Max(1,grid.ClientSize.Width-grid.Padding.Horizontal))+6;};
+            Load+=(s,e)=>fit();VisibleChanged+=(s,e)=>fit();grid.SizeChanged+=(s,e)=>fit();
         }
         private static Control Reader(string name,string text)
         {

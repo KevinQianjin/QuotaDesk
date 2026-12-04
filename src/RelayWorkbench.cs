@@ -8,6 +8,8 @@ using System.Windows.Forms;
 
 namespace QuotaDesk
 {
+    internal sealed class RevisionReviewForm : Form { }
+
     internal sealed partial class RelayWorkbench : Form
     {
         private readonly RelayController hub;
@@ -60,7 +62,7 @@ namespace QuotaDesk
         {
             var l=Ui.Table(2,1);Ui.Col(l,140);Ui.Col(l,-1);Ui.Row(l,-1);l.Controls.Add(Ui.Label(title,Ui.Body,Ui.Ink),0,0);l.Controls.Add(c,1,0);return l;
         }
-        internal RelayWorkbench(RelayController controller,Func<string,IWin32Window,Task> connectAccount=null)
+        internal RelayWorkbench(RelayController controller,Func<string,IWin32Window,Task> connectAccount=null,bool embedded=false)
         {
             hub=controller;connect=connectAccount;
             Ui.ConfigureForm(this,"工作交接",new Size(640,370),true);
@@ -83,7 +85,16 @@ namespace QuotaDesk
                 if(advanced.Visible)Safe(RefreshStatus);
                 else if(home.Visible && !reading && Current!=null && Current.Updated!=lastHomeUpdate)Safe(ShowHomeJob);
             };
-            LayoutHome(main);Reload(null);timer.Start();
+            LayoutHome(main);Reload(null);
+            if(embedded){jobs.Visible=false;closeHome.Visible=false;timer.Enabled=false;VisibleChanged+=(s,e)=>timer.Enabled=Visible;}
+            else timer.Start();
+        }
+        internal event Action<string> ProjectChanged;
+        internal void SelectWork(RelayProject project)
+        {
+            string selected=project==null?null:project.Id;
+            if(id==selected && (project==null || loadedJob==project.Job))return;
+            SelectProject(selected);ShowAdvanced(false);
         }
         private void Reload(string preferred)
         {
@@ -128,6 +139,7 @@ namespace QuotaDesk
             source.SelectedIndex=p.OriginalProvider==Services.Codex?0:p.OriginalProvider==Services.Antigravity?1:2;
             watch.Checked=p.Watch;share.Checked=p.ShareContext;diffs.Checked=p.DiffOnly;verify.Text=p.Verify;reproduce.Text=p.Reproduce;
             LoadRates(p);LoadStorage(p);RefreshStatus();ShowHomeJob();
+            if(ProjectChanged!=null)ProjectChanged(selected);
         }
         private void Save(bool prepareReview=false)
         {
@@ -233,7 +245,7 @@ namespace QuotaDesk
             var manifest=hub.Runner.Manifest(p);var d=RelayJson.Load<RelayDraft>(manifest);
             if(d==null)throw new IOException("尚無修訂草稿。");
             if(d.Applying!=null) RelayFiles.Recover(p,d,manifest);
-            using(var dialog=new Form())
+            using(var dialog=new RevisionReviewForm())
             {
                 var grid=QuotaToolUi.Layout(dialog,"修訂草稿",new Size(720,480),42,-1,43);
                 grid.Controls.Add(Ui.Label(d.Verified?"本機驗證通過":"待驗證",Ui.Bold,Ui.Ink),0,0);

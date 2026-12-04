@@ -40,9 +40,16 @@ namespace QuotaDesk
             var surface=new Surface{Padding=new Padding(12),CornerRadius=16};split.Controls.Add(surface,1,0);
             var panel=Ui.Table(1,7);Ui.Col(panel,-1);foreach(int h in new[]{24,35,36,26,33,-1,38})Ui.Row(panel,h);surface.Controls.Add(panel);
             panel.Controls.Add(Ui.Label("模型",Ui.Small,Ui.Muted),0,0);
-            var tools=Ui.Table(2,1);Ui.Col(tools,-1);Ui.Col(tools,115);Ui.Row(tools,-1);panel.Controls.Add(tools,0,1);
-            service.Items.AddRange(TaskRoutes.ServicesList);tools.Controls.Add(service,0,0);
-            tools.Controls.Add(WorkspaceFileUi.Button("CrewModel","型號與推理",false,ChooseModel),1,0);panel.Controls.Add(model,0,2);
+            var tools=new CommandStrip();panel.Controls.Add(tools,0,1);
+            service.Items.AddRange(TaskRoutes.ServicesList);tools.Add(service,100,true);
+            tools.Add(WorkspaceFileUi.Button("CrewModel","型號與推理",false,ChooseModel));
+            tools.Add(WorkspaceFileUi.Button("CrewSeatAppearance","人物",false,()=>{
+                if(current<0)return;using(var picker=new SeatAppearance(members.ToArray(),current,true))
+                    if(picker.ShowDialog(this)==DialogResult.OK)members[current].Avatar=picker.Avatar;
+            }));
+            Action fitTools=()=>{if(tools.IsHandleCreated)panel.RowStyles[1].Height=tools.RequiredHeight(Math.Max(1,tools.Width));};
+            tools.SizeChanged+=(s,e)=>fitTools();VisibleChanged+=(s,e)=>fitTools();
+            panel.Controls.Add(model,0,2);
             panel.Controls.Add(Ui.Label("角色與任務",Ui.Small,Ui.Muted),0,3);
             role.Items.AddRange(new object[]{"觀點提出者","執行者","驗核者","資料整理者","反方審閱者","編輯"});panel.Controls.Add(role,0,4);panel.Controls.Add(task,0,5);panel.Controls.Add(writes,0,6);
             var limit=new FlowLayoutPanel{Dock=DockStyle.Fill,Padding=new Padding(0,7,0,0),WrapContents=false};grid.Controls.Add(limit,0,3);

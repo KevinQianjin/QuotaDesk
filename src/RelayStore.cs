@@ -136,7 +136,18 @@ namespace QuotaDesk
     internal sealed class RelayRefused : Exception
     {
         internal readonly int Code;
-        internal string BlockingReceipt;
+        internal string BlockingReceipt,FinishReason;
+        internal static string Completion(Exception ex)
+        {var refused=ex as RelayRefused;return refused==null?null:refused.FinishReason;}
+        internal static RelayRefused Incomplete(string reason)
+        {
+            string code=string.IsNullOrWhiteSpace(reason)?"missing":RelayJson.Short(RelayFiles.Scrub(reason),64);
+            string message=code=="length"?"DeepSeek 已達本輪輸出上限（length）。可調整上限後重試這一步。":
+                code=="content_filter"?"平台已依內容政策停止本輪（content_filter）。請調整議題。":
+                code=="missing"?"平台沒有提供本輪的完成原因，目前無法判定回覆是否完整。":
+                "平台未完成本輪回覆。平台回報的完成原因為 "+code+"。";
+            return new RelayRefused(message){FinishReason=code};
+        }
         internal static string PendingReceipt(Exception ex)
         {
             var blocked=ex as RelayRefused;
@@ -242,6 +253,14 @@ namespace QuotaDesk
 
         private bool BlocksLane(RelayReceipt r)
         {return r.Status=="待核對" || r.Status=="已送出" && !inFlight.Contains(r.Id);}
+
+        internal List<RelayReceipt> RemovalReceipts(RelayProject project)
+        {
+            lock(Gate)return Entries(project.Job).Where(r=>r.Project==project.Id &&
+                (r.Status=="已送出" || r.Status=="待核對")).ToList();
+        }
+        internal bool CanReview(RelayReceipt receipt)
+        {lock(Gate)return !inFlight.Contains(receipt.Id) && BlocksLane(receipt);}
 
         internal RelayReceipt PendingCharge(RelayProject project,CardTurn turn)
         {
