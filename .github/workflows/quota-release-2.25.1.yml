@@ -165,7 +165,7 @@ jobs:
           id=$(gh api "$repo_api/releases?per_page=50" --jq '.[] | select(.draft and .tag_name=="v2.25.1") | .id')
           test -n "$id"
           draft_api="$repo_api/releases/$id"
-          test "$(gh api "$draft_api" --jq '.target_commitish')" = "2fcd9811c36345c94c2ec227d0edb1c5b47bd48a"
+          test "$(gh api "$draft_api" --jq '.target_commitish')" = "3ff9abd6a6d31dcb379e56866992360fecee5b96"
           git init --quiet "$RUNNER_TEMP/quotadesk-release"
           cd "$RUNNER_TEMP/quotadesk-release"
           git fetch --quiet --depth=1 "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
@@ -175,9 +175,9 @@ jobs:
           files=(QuotaDesk-Windows-2.25.1.zip QuotaDesk-2.25.1.exe LICENSE.txt SHA256SUMS.txt)
           sha256sum --check --strict <<'SUMS'
           986efd97fecc38d8356c7c33efc07b6ebc5f14d898a496eec481124da2cf124b  LICENSE.txt
-          ca07c5f150d77dfa23ebb6d6bddb8efbc587d0c2c3cbfbf52d8cc625343313f4  QuotaDesk-2.25.1.exe
-          30b05a51fd6af1930b4f51ce2d931c6870d9958a31a9b45085ff98c2bb8ed957  QuotaDesk-Windows-2.25.1.zip
-          e17e85f62c088a6026857271795c7478c9b9e1ab36df85a6eae5962fc3c9ca47  SHA256SUMS.txt
+          a0badb278935db3bc6efada282f642a7ff2c509cd8968b005ccbc8fc67460404  QuotaDesk-2.25.1.exe
+          4753229982430a54805757e6920d1b0712628c7f913b99811ec1c50fe2601d6b  QuotaDesk-Windows-2.25.1.zip
+          cfc2456de3d4f786f6456c197cb212b9e81fbfd09a3ccd5294b74e0d8ddf3a3f  SHA256SUMS.txt
           SUMS
           for file in "${files[@]}"; do
             digest=$(gh api "$draft_api/assets" --jq ".[] | select(.name == \"$file\") | .digest")
