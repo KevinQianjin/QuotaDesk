@@ -112,7 +112,7 @@ namespace QuotaDesk
             if(plan.PaidCalls>0)
             {
                 decimal held=RelayStore.Held(store.Entries(plan.Project.Job).Where(r=>r.Currency==plan.Project.Currency));
-                lines.Add("DeepSeek 最多 "+plan.PaidCalls+" 次。專案剩餘預算 "+Math.Max(0,plan.Project.Budget-held).ToString("0.00")+" / "+plan.Project.Budget.ToString("0.00")+" "+plan.Project.Currency+"。");
+                lines.Add("DeepSeek 最多 "+plan.PaidCalls+" 次。距離工作預算提醒額 "+Math.Max(0,plan.Project.Budget-held).ToString("0.00")+" / "+plan.Project.Budget.ToString("0.00")+" "+plan.Project.Currency+"。");
                 foreach(var rate in plan.Seats.Concat(new[]{plan.Summarizer}).Where(s=>s.Rate!=null).Select(s=>s.Rate).GroupBy(r=>r.Model).Select(g=>g.First()))
                     lines.Add(rate.Model+" · 每百萬 token 未快取輸入 "+rate.Input+"／輸出 "+rate.Output+" "+rate.Currency);
             }

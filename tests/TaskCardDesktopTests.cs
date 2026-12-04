@@ -180,8 +180,11 @@ namespace QuotaDesk
                     Check(history.Controls.Find("ConversationDay",true).Length==1 && history.Controls.Find("ReplyDraft",true).Length==1 && !card.Controls.Find("CardContext",true)[0].Visible,
                         "one day marker, a draft on its own reply and no duplicate global action");
                     var draftLink=history.Controls.Find("ReplyDraft",true).Single();var timeLabel=draftLink.Parent.Controls["Time"];
-                    Check(timeLabel.Width>=TextRenderer.MeasureText(timeLabel.Text,timeLabel.Font).Width && timeLabel.Right<=draftLink.Left,
-                        "the full time fits next to the draft action on Windows");
+                    var replyBody=draftLink.Parent.Controls["MessageText"];
+                    var timeSize=TextRenderer.MeasureText(timeLabel.Text,timeLabel.Font,new System.Drawing.Size(timeLabel.Width,int.MaxValue),TextFormatFlags.WordBreak|TextFormatFlags.NoPrefix|TextFormatFlags.TextBoxControl);
+                    Check(timeLabel.Size.Height>=timeSize.Height && timeLabel.Bottom<=replyBody.Top && replyBody.Bottom<=draftLink.Top &&
+                        draftLink.Parent.ClientRectangle.Contains(draftLink.Bounds) && draftLink.Width>=TextRenderer.MeasureText(draftLink.Text,draftLink.Font).Width,
+                        "timestamp and body are fully above the readable draft footer on Windows");
                     SaveDialogShot(view,shots,"QuotaDesk-2.25.1-task");
                     CaptureDarkCard(hub,shots,composer.Text,history.Transcript);
                     File.WriteAllText(nativeFile,EditText(p.Files[0],"數字待核對。","產品 12 件、營運 9 件。"));

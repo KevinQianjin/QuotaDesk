@@ -31,6 +31,7 @@ namespace QuotaDesk
         private long version=-1;
         private string fileStamp;
         private CardTurn chargeTurn;
+        private bool unsent;
         private readonly string titleName="協作指揮室";
         private static TableLayoutPanel Row(params int[] columns){var table=Ui.Table(columns.Length,1);foreach(int c in columns)Ui.Col(table,c);Ui.Row(table,-1);return table;}
         private static Button B(string id,string label,bool primary,Action action){var b=WorkspaceFileUi.Button(id,label,primary,action);b.Dock=DockStyle.Fill;b.AutoSize=false;b.Padding=new Padding(3);b.Margin=new Padding(3);return b;}
@@ -127,7 +128,7 @@ namespace QuotaDesk
             using(var d=new CrewSetup(hub,p,initial)){
                 if(d.ShowDialog(this)!=DialogResult.OK)return false;
                 if(existing==null){p.Name=RelayJson.Short(d.Settings.Goal.Split('\n')[0],45);StoreProject(p);}
-                director.Configure(p,d.Settings);RefreshState(true);return true;
+                director.Configure(p,d.Settings);hub.SetAutoReview(p,d.AutomaticReview);current=hub.Store.Get(p.Id);RefreshState(true);return true;
             }
         }
         private void ChooseFolder()
@@ -142,7 +143,7 @@ namespace QuotaDesk
             if(director.Running && (current==null || current.Id!=projectId))throw new RelayRefused("另一項協作正在執行。");
             var p=hub.Store.Get(projectId);if(p==null || p.Closed || p.HiddenFromList)return;
             if(current==null || current.Id!=projectId)LoadProjects(projectId);else RefreshState(true);
-            if(state!=null && state.InFlight==expected && state.Next<seats.Items.Count){pages.SelectedIndex=0;seats.SelectedIndex=state.Next;if(verify.Visible)verify.Focus();else retry.Focus();}
+            if(state!=null && state.InFlight==expected && state.Next<seats.Items.Count){pages.SelectedIndex=0;seats.SelectedIndex=state.Next;if(verify.Visible && !unsent)verify.Focus();else retry.Focus();}
         }
         private async void VerifyPending()
         {
@@ -155,7 +156,8 @@ namespace QuotaDesk
         private void Resolve(bool skipStep)
         {
             if(current==null || state==null || state.InFlight==null)return;
-            director.Resolve(current,skipStep);RefreshState(false);
+            bool resume=unsent && !skipStep;director.Resolve(current,skipStep);RefreshState(false);
+            if(resume && state.Status=="待接續"){StartApproved(current);return;}
             if(state.Status=="待接續"){status.Text=skipStep?"已略過。按「繼續協作」接續。":"已選擇重試。按「繼續協作」執行這一步。";start.Focus();}
         }
         private void Begin()
@@ -163,7 +165,7 @@ namespace QuotaDesk
             var lineup=string.Join("\n",s.Members.Select(m=>m.Role+" · "+m.Service+"／"+CardModels.Label(m.Model)+(m.Writes?"（可寫入）":"（只讀）")));
             string scope=s.Continuous?"持續逐輪推進，直到你暫停或停止":"共 "+s.Rounds+" 輪";
             string prompt=s.Goal+"\n\n"+lineup+"\n\n"+scope+"。團隊共享本專案最近的對話及成果節錄。\n工作資料夾："+hub.Documents.WorkFolder(p,false);
-            if(s.Members.Any(m=>m.Service==Services.DeepSeek))prompt+="\nDeepSeek 會使用專案預算，上限 "+p.Budget.ToString("0.00")+" "+p.Currency+"。";
+            if(s.Members.Any(m=>m.Service==Services.DeepSeek))prompt+="\nDeepSeek 使用 API 計費，工作預算提醒額為 "+p.Budget.ToString("0.00")+" "+p.Currency+"。";
             if(MessageBox.Show(this,prompt,"開始這次協作",MessageBoxButtons.OKCancel,MessageBoxIcon.Information)!=DialogResult.OK)return;
             StartApproved(p);}
         internal Task StartApproved(RelayProject p){var run=director.Start(p);RefreshState(false);Observe(run);return run;}
@@ -189,13 +191,18 @@ namespace QuotaDesk
             start.Enabled=!active && !pending;start.Text=state.Status=="已完成"?"新一輪協作":state.Round>1 || state.Next>0 || state.Status=="已暫停" || state.Status=="待接續"?"繼續協作":"開始協作";
             pause.Enabled=stop.Enabled=active;configure.Enabled=projects.Enabled=folder.Enabled=create.Enabled=!active;skip.Visible=retry.Visible=pending;
             var receipt=pending?hub.Cards.Read(current,false).Turns.LastOrDefault(t=>t.Discussion==state.InFlight):null;
+            string note=receipt==null?"":receipt.Note??"";
+            unsent=pending && (note.Contains("上次請求尚待核對") || note.Contains("目前預算不足以預留下一筆費用"));
+            retry.Text=unsent?"繼續此步":"重試此步";
             chargeTurn=hub.Store.PendingCharge(current,receipt)!=null?receipt:null;
-            verify.Text=chargeTurn==null?"核對原回覆":"核對上筆費用";retry.Enabled=chargeTurn==null;
+            verify.Text=chargeTurn==null?"核對原回覆":"核對上筆費用";retry.Enabled=true;
             verify.Visible=chargeTurn!=null || pending && receipt!=null && receipt.Target==Services.Codex && !string.IsNullOrEmpty(receipt.CodexTurnId);
             start.Visible=!pending;pause.Visible=stop.Visible=active;files.CanCreate=!active;
             if(pending && !verify.Visible && (string.IsNullOrWhiteSpace(state.Detail) || state.Detail.Contains("未確認完成")))lastGuide.Text="先查看檔案櫃。仍缺少成果可選「重試此步」，再按「繼續協作」。";
-            if(chargeTurn!=null)lastGuide.Text="先核對上筆費用，再決定是否重試驗核工作。";
-            else if(pending && receipt!=null && (receipt.Note??"").Contains("上次請求尚待核對"))lastGuide.Text="如已核對費用，可選「重試此步」，再按「繼續協作」。";
+            if(unsent)lastGuide.Text="這一步先前尚未送出。按「繼續此步」接著工作，費用可稍後核對。";
+            else if(chargeTurn!=null)lastGuide.Text="上筆費用可稍後核對。要接續請選「重試此步」，再按「繼續協作」。";
+            else if(pending && receipt!=null && (receipt.Note??"").Contains("上次請求尚待核對"))lastGuide.Text="可選「重試此步」，再按「繼續協作」。";
+            if(!pending && current!=null){var saved=hub.Store.Get(current.Id);if(saved!=null && !string.IsNullOrEmpty(saved.QuotaNotice))lastGuide.Text=saved.QuotaNotice+(string.IsNullOrWhiteSpace(state.Directive)?"":"  ·  "+state.Directive);}
             read.Enabled=reports.SelectedItem!=null;ShowAssignment();
         }
         protected override void Dispose(bool disposing){if(disposing && !disposed){disposed=true;hub.RoomActivity-=Activity;director.Stop();clock.Dispose();}base.Dispose(disposing);}

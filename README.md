@@ -10,7 +10,7 @@
 
 - **場景與視角**　從 **視角** 切換全室、正面、側面或俯視。可勾選 **拉近工作區** 近看人物，或收起 **顯示場景標籤**。也可以上下左右拖曳旋轉、用滾輪縮放。牆上的工作板顯示專案目標、輪次與當前任務。點人物看分工，點對話氣泡讀完整回覆。
 - **人物與歸檔**　思考時托腮，編輯時朝鍵盤打字，驗核時捧著文件，發言時轉向主管。文件存妥後，交付者起身，沿走道到櫃前放入資料夾，再空手回座。連續交付會依序歸檔。取消勾選 **動態** 可靜態查看場景。最小化會暫停動畫，團隊可繼續處理任務。
-- **持續協作**。每輪依席位順序工作。可指定輪數，也可持續到你停止。輸入 **主管指導** 後，下一位模型就會收到。**本步後暫停** 允許正在處理的席位完成，**立即停止** 會取消目前請求與後續排程。預算用盡、服務回報額度不足或呼叫失敗時會停下，已送出的付費請求以平台實際用量為準。關閉指揮室視窗可回到主頁，持續模式會在程式開啟期間繼續工作。結束整個程式後，重新開啟可核對上一步，再決定是否繼續。
+- **持續協作**。每輪依席位順序工作。可指定輪數，也可持續到你停止。輸入 **主管指導** 後，下一位模型就會收到。**本步後暫停** 允許正在處理的席位完成，**立即停止** 會取消目前請求與後續排程。達到預算提醒額時會提示並繼續。服務拒絕或呼叫失敗時可查看中斷席位，已送出的付費請求以平台實際用量為準。關閉指揮室視窗可回到主頁，持續模式會在程式開啟期間繼續工作。結束整個程式後，重新開啟可核對上一步，再決定是否繼續。
 - **檔案櫃**。點選場景裡的櫃子，可閱讀本機 Word、Markdown、TXT 文件、開啟所在位置、重新命名或刪除。透過 **工作資料夾** 可選擇你自己的專案路徑。程式會登記自行儲存的文件，也會在適合掃描的本機資料夾列出本輪偵測到的原生工具文件變更。其他格式可從本機資料夾查看。
 
 [15 秒三視角歸檔影片](https://github.com/KevinQianjin/QuotaDesk/releases/download/v2.25.1/QuotaDesk-2.25.1-studio.mp4) · [六席場景](https://github.com/KevinQianjin/QuotaDesk/releases/download/v2.25.1/QuotaDesk-2.25.1-studio-six.png) · [動態預覽](https://github.com/KevinQianjin/QuotaDesk/releases/download/v2.25.1/QuotaDesk-2.25.1-crew.gif) · [分工設定](https://github.com/KevinQianjin/QuotaDesk/releases/download/v2.25.1/QuotaDesk-2.25.1-crew-setup.png) · [檔案櫃](https://github.com/KevinQianjin/QuotaDesk/releases/download/v2.25.1/QuotaDesk-2.25.1-crew-files.png)
@@ -21,7 +21,9 @@
 
 Codex 有回傳公開答覆片段時，模型工作區和任務卡會先顯示正在生成的文字。協作指揮室也會在發言席位顯示氣泡。完整答覆抵達後才存入對話或文件。
 
-DeepSeek 顯示「上次請求尚待核對」時，開啟 **查看完整錯誤 → 核對上筆費用**。對照原請求的時間、模型與官方帳單，輸入實際金額並確認。要接續驗核，可按 **前往中斷席位 → 重試此步 → 繼續協作**。
+舊版 DeepSeek 驗核席若顯示「上次請求尚待核對」，開啟 **查看完整錯誤 → 前往中斷席位 → 繼續此步**。可稍後按 **核對上筆費用** 查閱帳目。工作區、任務卡、協作和內建交接達到預算提醒額或有舊帳待核對時，會顯示提醒並繼續。平台明確拒絕請求時會顯示原因。
+
+在 **模型工作區 → 管理工作 → 自動審核操作** 或 **協作指揮室 → 分工設定** 可為該專案開啟自動審核。產生的文件會先讀回核對。選定檔案的修訂會檢查原檔版本、差異與驗證結果。可直接核對正文的 Word、Markdown 或文字文件支援免設驗證命令。通過的草稿自動套用，其他草稿留給你檢查。
 
 舊版留下的「未確認完成」可能沒有本輪識別碼。先到 **檔案櫃** 查看文件。仍缺成果時，選 **重試此步 → 繼續協作**，確認後才會再次呼叫模型。先前完成的輪次與報告可在 **紀錄** 查看。
 
@@ -65,7 +67,7 @@ DeepSeek 顯示「上次請求尚待核對」時，開啟 **查看完整錯誤 �
 | Codex 桌面版或 Windows CLI | 從目前帳戶選本機對話。程式向官方 CLI 逐頁讀取對話，辨識該工作目錄內的檔案。可附上最近五輪的對話文字。「進階設定 → 進度」也可貼上本機對話連結。另一個環境的對話可從原處匯出 Markdown 後匯入。[官方 App Server](https://developers.openai.com/codex/app-server/) |
 | Antigravity 或其他桌面工具 | 從「選 Antigravity 專案」開啟資料夾。也可在「進階設定」選擇或新增專案，把官方 CLI 選取的回覆貼進「進度」，或拖入 Markdown。在 Antigravity 結束這次寫入後，可按「確認 Antigravity 已停筆」。此確認只適用於這一次進度，工作檔案變動後須重新確認。[Antigravity 對話管理](https://antigravity.google/docs/cli/conversations/) |
 
-**從 Codex 新對話開啟的交接預覽預設免費匯出，從 Antigravity 專案開啟的首次預覽預選 Codex。** 選用 API 時會顯示這項工作的累計預算上限。已有自訂模型的工作會沿用其費率，新工作提供 DeepSeek Flash 與 Kimi K3.1 Pro 的發佈時參考費率。在「進階設定 → 模型與預算」可依帳戶調整模型、費率與接手順序。從對話自動找檔的工作，達到交接條件時會提醒你核對檔案再傳送。[DeepSeek 官方費率](https://api-docs.deepseek.com/quick_start/pricing/) · [Kimi 中國站費率](https://platform.kimi.com/docs/pricing/chat) · [Kimi 國際站費率](https://platform.kimi.ai/docs/pricing/chat)
+**從 Codex 新對話開啟的交接預覽預設免費匯出，從 Antigravity 專案開啟的首次預覽預選 Codex。** 選用 API 時會顯示這項工作的累計預算提醒額。已有自訂模型的工作會沿用其費率，新工作提供 DeepSeek Flash 與 Kimi K3.1 Pro 的發佈時參考費率。在「進階設定 → 模型與預算」可依帳戶調整模型、費率與接手順序。從對話自動找檔的工作，達到交接條件時會提醒你核對檔案再傳送。[DeepSeek 官方費率](https://api-docs.deepseek.com/quick_start/pricing/) · [Kimi 中國站費率](https://platform.kimi.com/docs/pricing/chat) · [Kimi 國際站費率](https://platform.kimi.ai/docs/pricing/chat)
 
 - 開啟監看與自動接手後，Codex 需要有近期結束的一輪，以及官方額度用盡錯誤或新的零額度回報。Antigravity 需要有本次停筆確認和新的零額度回報。低額度、等待回報或單純到達重設時間時會繼續等候。付費模型若明確回報帳戶額度不足，才會嘗試下一個已授權的模型。
 - 一般文字及 DOCX 產生修訂草稿，DOCX 以既有段落為單位。「查看修訂草稿」可看差異、另存或套用。程式專案可配置重現與驗收命令，在工作副本以目前 Windows 帳戶執行。請使用可信任的專案與命令。版控資料、憑證檔和常見相依套件目錄會略過，需要的工具可以由專案驗證命令自行準備。
@@ -89,7 +91,7 @@ DeepSeek 顯示「上次請求尚待核對」時，開啟 **查看完整錯誤 �
 
 總結下方的 **帶入交接對話** 會在同一張任務卡帶入這份總結全文，預選發起討論時的工具與型號。可以改選其他模型、寫追問或選「修改草稿」，預覽後再送出。也可從 **更多 → 移除帶入的討論總結** 撤回引用。
 
-討論只產生文字。CLI 使用這場討論專屬的工作目錄與對話，任務原本綁定的對話可繼續交接。參與者要求停止、平台回報錯誤或預算不足時，討論即結束，已完成的發言可繼續查看。跨模型只轉交可見回覆。模型的私有推理內容不會加入討論紀錄。
+討論只產生文字。CLI 使用這場討論專屬的工作目錄與對話，任務原本綁定的對話可繼續交接。參與者要求停止、平台回報錯誤時，討論即結束，已完成的發言可繼續查看。跨模型只轉交可見回覆。模型的私有推理內容不會加入討論紀錄。
 
 **舊對話需要處理時**，按訊息下方的 **查看完整錯誤**。Codex 現在只取得最近一輪的狀態及恢復對話所需的資料。若 CLI 指出原對話不可用，可到 **更多 → 接手設定 → Codex → 改用新對話 → 儲存**，再預覽下一輪。
 
@@ -102,7 +104,7 @@ DeepSeek 顯示「上次請求尚待核對」時，開啟 **查看完整錯誤 �
 - 執行期間可排入一條給同一工具的下一步。**排隊指示** 可以取回修改或撤回。上一輪成功、原檔與授權範圍相符才會送出。重開程式、中斷、暫停或內容變動後，待辦保留供你確認。
 - **接手設定** 可綁定本機 CLI 對話。Antigravity 桌面版的對話可先在官方 CLI 的 `/resume` 選單切到 Other 並匯入，再貼上對話識別碼。用 **從指定對話帶入摘要** 可先讓該 CLI 整理一份摘要，在任務卡確認後再選下一個工具。清空識別碼後，下次由該工具建立新對話。DeepSeek 使用官方 API，後續內容保存在這張任務卡。[Antigravity 官方對話管理](https://antigravity.google/docs/cli/commands/resume) · [Codex App Server](https://developers.openai.com/codex/app-server/) · [DeepSeek 多輪對話](https://api-docs.deepseek.com/guides/multi_round_chat/)
 - **自動交接** 預設關閉，每個來源可指定一個下一棒。確認範圍後，明確的額度耗盡回報可觸發一次接手。已綁定的外部 Codex 對話須有近期停筆紀錄，外部 Antigravity 工作須有本次停筆確認及近期額度回報。401、403、一般 429、逾時、帳目未明及專案預算不足會停止。排隊指示只送往當時確認的工具。範圍或預算變更後需要重新啟用。
-- DeepSeek 沿用 Windows 認證管理員中的 API 金鑰，執行前再次檢查專案預算。Codex 和 Antigravity 使用各自官方 CLI 的登入狀態與額度，金額由各平台帳戶規則決定。Antigravity 經原版 headless 介面工作。模型工作區的執行者可在工作資料夾編輯檔案，討論的其他參與者及交接預覽使用唯讀模式。本機腳本入口僅支援原有的 API 平台。專案的回覆與版本可在 **清理程式檔案** 中一併檢查及刪除。
+- DeepSeek 沿用 Windows 認證管理員中的 API 金鑰，達到工作預算時提醒。Codex 和 Antigravity 使用各自官方 CLI 的登入狀態與額度，金額由各平台帳戶規則決定。Antigravity 經原版 headless 介面工作。模型工作區的執行者可在工作資料夾編輯檔案，討論的其他參與者及交接預覽使用唯讀模式。本機腳本入口僅支援原有的 API 平台。專案的回覆與版本可在 **清理程式檔案** 中一併檢查及刪除。
 - 使用者應有權把選取的資料交給目的平台，並遵守帳戶與所屬組織的使用條件。Google 公開條款明列原版 CLI 整合的允許方式。各平台可更新條款與額度規則。[Google Antigravity 條款](https://antigravity.google/terms) · [OpenAI 使用條款](https://openai.com/policies/terms-of-use/) · [DeepSeek 開放平台條款](https://cdn.deepseek.com/policies/en-US/deepseek-open-platform-terms-of-service.html)
 
 ### 交接流程
@@ -335,7 +337,7 @@ DeepSeek 查詢使用官方 `GET https://api.deepseek.com/user/balance`。金鑰
 | Codex | 使用本機官方 App Server。帳戶驗證由 CLI 處理。OpenAI 允許既有本機或開源應用繼續使用這種驗證方式，商業或託管服務須使用適用的授權途徑。平台條款限制批量擷取、規避限額及以輸出開發競爭模型。[App Server 驗證](https://developers.openai.com/codex/app-server/#authentication) · [使用條款](https://openai.com/policies/terms-of-use/) |
 | Antigravity | 使用原版 CLI 及公開的狀態列、模型清單和 headless 介面。討論時委派具體的審閱或總結工作。帳戶憑證留在官方執行環境。第 6 條允許透過支援介面呼叫原版 CLI 或子代理，並禁止帳戶共用及把它改作外部的原始模型代理。本機腳本入口僅接受 API 平台。[服務條款](https://antigravity.google/terms) · [官方 FAQ](https://antigravity.google/docs/faq/) · [Headless 模式](https://antigravity.google/docs/cli/headless/) |
 | DeepSeek | 以使用者自己的 API 金鑰查餘額和傳送確認的文字。金鑰儲存在 Windows 認證管理員。討論中的登入失敗、拒絕、限流及額度錯誤會停止後續呼叫。[開放平台條款](https://cdn.deepseek.com/policies/en-US/deepseek-open-platform-terms-of-service.html) · [官方 API](https://api-docs.deepseek.com/) |
-| Kimi | 所選地區的 Moonshot API 金鑰只送往對應官方端點，既有工作流程的付費呼叫受工作預算約束。聊天訂閱和開放平台餘額分開處理。[中國站餘額 API](https://platform.kimi.com/docs/api/balance) · [國際站餘額 API](https://platform.kimi.ai/docs/api/balance) |
+| Kimi | 所選地區的 Moonshot API 金鑰只送往對應官方端點，內建工作流程依專案預算提醒。聊天訂閱和開放平台餘額分開處理。[中國站餘額 API](https://platform.kimi.com/docs/api/balance) · [國際站餘額 API](https://platform.kimi.ai/docs/api/balance) |
 
 工作內容及討論紀錄可在 **清理程式檔案** 查看及清除。刪除本機檔案只影響這台電腦；各平台自行管理已收到的資料。MIT 涵蓋的範圍見下節。
 

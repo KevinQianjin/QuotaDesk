@@ -272,7 +272,8 @@ namespace QuotaDesk
             string revision=null,note="已回覆";bool final=index==plan.Calls-1;
             if(plan.FileDraft && final)
             {
-                answer=StageCardDraft(plan.FilePreview,flow,answer,cancel,out revision);
+                bool applied;answer=StageCardDraft(plan.FilePreview,flow,answer,cancel,out revision,out applied);
+                if(applied)note="自動審核通過，已套用到原檔。";
                 Store.Flows.Step(flow,FlowStage.Result,FlowState.Review,"工作副本已就緒，可比較後套用。",true);
             }
             else if(onDisk && plan.LocalTarget==null && answer.StartsWith("[CREATE_LOCAL_DOCUMENT]",StringComparison.Ordinal))

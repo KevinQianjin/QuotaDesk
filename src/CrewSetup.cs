@@ -21,6 +21,8 @@ namespace QuotaDesk
         private readonly Label model=Ui.Label("",Ui.Small,Ui.Muted);
         private bool loading;
         private int current=-1;
+        private readonly CheckBox autoReview=new CheckBox{Name="CrewAutoReview",Text="自動審核操作",AutoSize=true,Anchor=AnchorStyles.Left};
+        internal bool AutomaticReview{get{return autoReview.Checked;}}
         internal CrewState Settings{get;private set;}
         private static TextBox Field(string name,int max,bool multi)
         {return new TextBox{Name=name,Multiline=multi,MaxLength=max,Dock=DockStyle.Fill,ScrollBars=multi?ScrollBars.Vertical:ScrollBars.None};}
@@ -28,7 +30,7 @@ namespace QuotaDesk
         {
             hub=controller;project=p;members=RelayJson.Decode<CrewMember[]>(RelayJson.Encode(initial.Members)).ToList();
             Name="CrewSetup";FormBorderStyle=FormBorderStyle.Sizable;MinimumSize=new Size(530,495);
-            var grid=QuotaToolUi.Layout(this,"分工設定",new Size(760,580),32,66,-1,42,45,48);
+            var grid=QuotaToolUi.Layout(this,"分工設定",new Size(760,610),32,66,-1,42,36,45,48);
             grid.Controls.Add(Ui.Label("專案目標",Ui.Bold,Ui.Ink),0,0);goal.Text=initial.Goal;grid.Controls.Add(goal,0,1);
             var split=Ui.Table(2,1);Ui.Col(split,-34);Ui.Col(split,-66);Ui.Row(split,-1);grid.Controls.Add(split,0,2);
             var left=Ui.Table(1,3);Ui.Col(left,-1);Ui.Row(left,33);Ui.Row(left,-1);Ui.Row(left,43);left.Padding=new Padding(5,0,11,0);split.Controls.Add(left,0,0);
@@ -47,10 +49,11 @@ namespace QuotaDesk
             limit.Controls.Add(new Label{Text="執行輪數",AutoSize=true,Padding=new Padding(0,4,4,0)});limit.Controls.Add(rounds);limit.Controls.Add(continuous);
             rounds.Value=Math.Max(1,Math.Min(100,initial.Rounds));continuous.Checked=initial.Continuous;rounds.Enabled=!continuous.Checked;
             continuous.CheckedChanged+=(s,e)=>rounds.Enabled=!continuous.Checked;
-            var hints=Ui.Label("付費席位共用專案預算 "+p.Budget.ToString("0.00")+" "+p.Currency+"。各席位依序取得專案討論及工作成果節錄。",Ui.Small,Ui.Muted);grid.Controls.Add(hints,0,4);
+            autoReview.Checked=p.AutoReview;grid.Controls.Add(autoReview,0,4);
+            var hints=Ui.Label("工作預算提醒額 "+p.Budget.ToString("0.00")+" "+p.Currency+"。開啟自動審核後會核對本機文件，並套用通過檢查的選定草稿。",Ui.Small,Ui.Muted);grid.Controls.Add(hints,0,5);
             var bar=new FlowLayoutPanel{Dock=DockStyle.Fill,FlowDirection=FlowDirection.RightToLeft};
             var ok=WorkspaceFileUi.Button("CrewSetupSave","儲存分工",true,Save);bar.Controls.Add(ok);
-            var back=WorkspaceFileUi.Button("CrewSetupCancel","取消",false,Close);bar.Controls.Add(back);grid.Controls.Add(bar,0,5);CancelButton=back;
+            var back=WorkspaceFileUi.Button("CrewSetupCancel","取消",false,Close);bar.Controls.Add(back);grid.Controls.Add(bar,0,6);CancelButton=back;
             service.SelectedIndexChanged+=(s,e)=>{if(!loading && current>=0){members[current].Model=members[current].Effort=null;model.Text="沿用工具預設";}};
             roster.SelectedIndexChanged+=(s,e)=>{if(!loading){Commit();LoadSeat(roster.SelectedIndex);}};
             Populate(0);

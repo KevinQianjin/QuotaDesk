@@ -47,7 +47,7 @@ namespace QuotaDesk
                 director.Resolve(p,false);Check(director.Read(p).InFlight==null && director.Read(p).Next==0,"user can explicitly approve a retry after reviewing the result");
                 var tiny=h.Store.Get(p.Id).Copy();tiny.Budget=0;h.Store.Put(tiny);api.Code=System.Net.HttpStatusCode.OK;
                 before=api.Packets.Count;director.Start(tiny).GetAwaiter().GetResult();
-                Check(api.Packets.Count==before && director.Read(p).Status=="需處理","project budget exhaustion halts before another paid request");
+                Check(api.Packets.Count>before && director.Read(p).Status=="已完成" && h.Store.Get(p.Id).QuotaNotice.Contains("預算"),"local budget never halts an authorized crew");
             }
         }
 

@@ -94,10 +94,10 @@ namespace QuotaDesk
         {
             return ((XmlElement)p).GetElementsByTagName("t","http://schemas.openxmlformats.org/wordprocessingml/2006/main").Cast<XmlNode>().ToArray();
         }
-        internal static string Content(string path,bool forReading=false)
+        internal static string Content(string path,bool forReading=false,string extension=null)
         {
             if (!File.Exists(path)) return "";
-            if (Path.GetExtension(path).Equals(".docx",StringComparison.OrdinalIgnoreCase))
+            if ((extension??Path.GetExtension(path)).Equals(".docx",StringComparison.OrdinalIgnoreCase))
             {
                 try
                 {

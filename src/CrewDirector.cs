@@ -126,6 +126,7 @@ namespace QuotaDesk
                 if(target!=null)s.Delivered=target;
                 int sent=Math.Min(s.InFlightGuidance,s.PendingGuidance.Count);if(sent>0)s.PendingGuidance.RemoveRange(0,sent);
                 string summary=RelayJson.Short(ReplyDocument.Normalize(turn.Reply),150),phase=s.Phase(),role=s.Members[s.Next].Role;
+                if(files.Any(f=>f.Reviewed))summary="文件自動審核通過。"+summary;
                 if(files.Count==0)s.Reports.Add(new CrewReport{Seat=s.Next,Turn=turn.Id,Phase=phase,Text=summary});
                 else foreach(var file in files)s.Reports.Add(new CrewReport{Seat=s.Next,Turn=turn.Id,Phase=phase,Text=summary,File=file.Path});
                 if(s.Reports.Count>48)s.Reports.RemoveRange(0,s.Reports.Count-48);
@@ -209,7 +210,6 @@ namespace QuotaDesk
                     string id=Guid.NewGuid().ToString("N");string phase=state.Phase();
                     var intent=member.Writes && state.Delivered==null?WorkspaceDocumentIntent.Resolve(state.Goal,current.Name,false,null):null;
                     bool direct=intent!=null && (intent.Blank || intent.Body!=null) && string.IsNullOrWhiteSpace(state.Directive);
-                    if(!direct)hub.CheckCrewQuota(member.Service);
                     string target=intent==null?null:WorkspaceDocuments.Available(folder,intent.Name);
                     string topic="專案目標\n"+state.Goal+"\n\n你的角色\n"+member.Role+"\n\n指派給你的任務\n"+member.Task;
                     int sent;string directions=Directions(state,out sent);
@@ -279,7 +279,10 @@ namespace QuotaDesk
     {
         internal event Action<string,string,string> RoomActivity;
         internal void PublishRoomActivity(string project,string run,string kind){var notify=RoomActivity;if(notify!=null)notify(project,run,kind);}
-        internal void CheckCrewQuota(string service)
-        {if(depleted!=null && depleted(service).HasValue)throw new CardQuotaEmpty(service);}
+        internal void RemindQuota(RelayProject p,string service)
+        {
+            var sample=depleted==null?null:depleted(service);
+            if(sample.HasValue)Store.Remind(p,"quota/"+service+"/"+sample.Value.Ticks,service+" 最近回報額度用盡，仍會送出本輪工作。");
+        }
     }
 }

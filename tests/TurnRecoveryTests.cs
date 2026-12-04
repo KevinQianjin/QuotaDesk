@@ -12,6 +12,7 @@ namespace QuotaDesk
     {
         private static void TurnRecovery(string temp)
         {
+            AutoReviewWork(temp);
             string home=Directory.CreateDirectory(Path.Combine(temp,"turn-recovery")).FullName;var p=FlowProject(home);
             string exe=ExampleCli(home,p.Root,"card"),folder=Path.GetDirectoryName(exe),mode=Path.Combine(folder,"turn-stream-mode");
             const string reply="本輪正式結果。";
@@ -61,6 +62,26 @@ namespace QuotaDesk
             }
         }
 
+        private static void AutoReviewWork(string temp)
+        {
+            var home=Directory.CreateDirectory(Path.Combine(temp,"automatic-review")).FullName;var p=FlowProject(home);
+            var exe=ExampleCli(home,p.Root,"card");File.WriteAllText(Path.Combine(Path.GetDirectoryName(exe),"card-reply"),"正常回覆。");
+            var api=new CardApiFixture();var depleted=DateTime.UtcNow;
+            using(var hub=new RelayController(Path.Combine(home,"state"),s=>new Connection("fixture","local"),()=>exe,()=>null,s=>s==Services.Codex?(DateTime?)depleted:null,api,null,null,()=>exe)){
+                hub.Store.Put(p);hub.SetAutoReview(p,true);p=hub.Store.Get(p.Id).Copy();
+                SendTestCard(hub,p,Services.Codex,"核對文件");
+                Check(hub.Cards.Read(p).Turns.Last().State=="已完成" && hub.Store.Get(p.Id).QuotaNotice.Contains("額度"),"a cached zero quota warns and still calls Codex");
+                api.Answer=EditText(p.Files[0],"數字待核對。","數字已核對。");SendTestCard(hub,p,Services.DeepSeek,"修訂已選定的月報",true);
+                var path=Path.Combine(p.Root,p.Files[0]);var turn=hub.Cards.Read(p).Turns.Last();
+                Check(File.ReadAllText(path).Contains("數字已核對。"),"reviewed change is applied to selected original: "+turn.Note+" · "+hub.Store.Get(p.Id).Progress);
+                Check(hub.Cards.Read(p).Turns.Any(t=>t.Note!=null && t.Note.Contains("自動審核")) && hub.Store.Get(p.Id).Draft==null,"applied edit is recorded and its draft is closed: "+turn.Note);
+                var file=hub.Documents.Create(p,Path.Combine(hub.Documents.WorkFolder(p,true),"核對報告.docx"),"本輪已完成。","reviewed");
+                Check(hub.Documents.List(p).Any(f=>f.Path==file && f.Reviewed) && RelayFiles.Content(file,true).Contains("本輪已完成。"),"generated Word file is reopened and reviewed before it is published");
+                hub.SetAutoReview(p,false);api.Answer=EditText(p.Files[0],"數字已核對。","第二次修訂。");SendTestCard(hub,p,Services.DeepSeek,"只保留草稿",true);
+                Check(hub.Store.Get(p.Id).Draft!=null && !File.ReadAllText(path).Contains("第二次修訂。"),"disabling automatic review preserves the original for manual approval");
+            }
+        }
+
         private static void CommandCaptions(CommandStrip strip)
         {
             using(var g=strip.CreateGraphics()){
@@ -105,9 +126,10 @@ namespace QuotaDesk
                 var record=hub.Cards.Read(p,false);record.Crew.Next=2;hub.Cards.Save(record);
                 var rate=p.Rates.Single();var original=hub.Store.Reserve(p,rate,"QuotaDesk","單模型工作",400,400);hub.Store.Finish(original,"待核對","回覆未確認");
                 var other=hub.Store.Reserve(p,rate,"other","單模型工作",400,400);hub.Store.Finish(other,"待核對","回覆未確認");
-                director.Start(p).GetAwaiter().GetResult();var t=hub.Cards.Read(p,false).Turns.Last();
-                Check(t.BlockingReceipt==original.Id && hub.Store.PendingCharge(p,t).Id==original.Id && transport.Packets.Count==0,"a blocked verifier points at the original charge without issuing a new paid request");
-                t.BlockingReceipt=null;Check(hub.Store.PendingCharge(p,t).Id==original.Id,"legacy message locates the matching prior lane and job");
+                record=hub.Cards.Read(p,false);string marker=Guid.NewGuid().ToString("N");record.Crew.InFlight=marker;record.Crew.Status="需處理";
+                var t=new CardTurn{Id=Guid.NewGuid().ToString("N"),Time=DateTime.UtcNow.Ticks,Target=Services.DeepSeek,Phase="第 1 輪 · 驗核者",Message=cfg.Goal,OpensDiscussion=true,Solo=true,Discussion=marker,State="需處理",Note="討論停在第 1 輪 · 驗核者。\n上次請求尚待核對。"};
+                record.Turns.Add(t);hub.Cards.Save(record);
+                Check(hub.Store.PendingCharge(p,t).Id==original.Id && transport.Packets.Count==0,"legacy ledger warning points at the original charge without issuing a new request");
                 hub.Store.Index.LastGroupProject=p.Id;form.Show();Application.DoEvents();
                 var error=(Button)form.Controls.Find("ReadFull",true).Single();
                 InDialog<Form>(error.PerformClick,details=>{
@@ -124,8 +146,13 @@ namespace QuotaDesk
                 var retry=(Button)room.Controls.Find("CrewRetry",true).Single();Check(retry.Visible && retry.Enabled && transport.Packets.Count==0,"settling the bill enables an explicit retry without dispatch");
                 var rows=new RelayStore(hub.Store.Home).Entries(p.Job);
                 Check(rows.Single(r=>r.Id==original.Id).Cost==.0213m && rows.Single(r=>r.Id==other.Id).Status=="待核對","only the held receipt is updated across restart");
-                retry.PerformClick();director.Start(p).GetAwaiter().GetResult();
+                Check(retry.Text=="繼續此步","one click continues an unsent legacy step");retry.PerformClick();Until(()=>director.Read(p).Status=="已完成","legacy verifier resumes");
                 Check(transport.Packets.Count==1 && director.Read(p).Status=="已完成","one new verifier request completes only after the retry is approved");
+                var held=hub.Store.Reserve(p,rate,"QuotaDesk","單模型工作",400,400);hub.Store.Finish(held,"待核對","串流中斷");
+                var tiny=hub.Store.Get(p.Id).Copy();tiny.Budget=0;hub.Store.Put(tiny);
+                director.Configure(tiny,cfg);record=hub.Cards.Read(tiny,false);record.Crew.Next=2;hub.Cards.Save(record);
+                director.Start(tiny).GetAwaiter().GetResult();
+                Check(transport.Packets.Count==2 && director.Read(tiny).Status=="已完成" && hub.Store.Get(p.Id).QuotaNotice.Contains("待核對") && hub.Store.Entries(p.Job).Single(r=>r.Id==held.Id).Status=="待核對","later work completes with a pending previous charge and exhausted local budget, with no invented cost");
                 form.Close();room.Close();
             }
         }
