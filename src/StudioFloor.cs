@@ -1,0 +1,176 @@
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Linq;
+
+namespace QuotaDesk
+{
+    // X points right, Y up, Z toward the open front of the studio. All rigs face local +Z.
+    internal struct StudioPoint
+    {
+        internal readonly double X,Y,Z;
+        internal StudioPoint(double x,double y,double z){X=x;Y=y;Z=z;}
+        internal StudioPoint Add(double x,double y,double z){return new StudioPoint(X+x,Y+y,Z+z);}
+        internal StudioPoint Minus(StudioPoint p){return Add(-p.X,-p.Y,-p.Z);}
+        internal StudioPoint Times(double k){return new StudioPoint(X*k,Y*k,Z*k);}
+        internal double Length {get{return Math.Sqrt(X*X+Y*Y+Z*Z);}}
+        internal StudioPoint Unit(){double n=Length;return n>1e-9?Times(1/n):new StudioPoint();}
+        internal static StudioPoint Between(StudioPoint a,StudioPoint b,double t){return a.Add((b.X-a.X)*t,(b.Y-a.Y)*t,(b.Z-a.Z)*t);}
+    }
+
+    internal struct StudioFrame
+    {
+        internal readonly StudioPoint Origin;
+        internal readonly double Yaw,Sin,Cos;
+        internal StudioFrame(StudioPoint o,double yaw){Origin=o;Yaw=yaw;Sin=Math.Sin(yaw);Cos=Math.Cos(yaw);}
+        internal StudioPoint At(double x,double y,double z){return Origin.Add(Cos*x+Sin*z,y,-Sin*x+Cos*z);}
+        internal StudioFrame Offset(double x,double y,double z){return new StudioFrame(At(x,y,z),Yaw);}
+    }
+
+    internal sealed class StudioFloor
+    {
+        internal readonly StudioFrame[] Seats;
+        internal readonly StudioFrame Boss,Cabinet;
+        internal readonly double Left,Right;
+        internal const double Back=-3.23,Front=3.18,Clearance=.36,ChairTravel=.69,DockOffset=1.25;
+        internal const double DeskWidth=1.66,DeskDepth=.71,DeskOffset=.85;
+        internal StudioFloor(int count)
+        {
+            Seats=new StudioFrame[count];int columns=(count+1)/2;
+            for(int i=0;i<count;i++){
+                double x=(i/2-(columns-1)*.5)*2.10;
+                Seats[i]=new StudioFrame(new StudioPoint(x,0,i%2==0?-1.30:1.30),i%2==0?0:Math.PI);
+            }
+            double reach=(columns-1)*1.05;
+            Left=-reach-(count==1?2.05:3.75);Right=reach+3.04;
+            Cabinet=new StudioFrame(new StudioPoint(Right-.79,0,-1.38),0);
+            Boss=new StudioFrame(new StudioPoint(Left+1.23,0,1.30),Math.PI);
+        }
+        internal StudioFrame Home(int seat){return seat<0?Boss:Seats[seat];}
+        internal StudioPoint Dock{get{return Cabinet.At(0,0,DockOffset);}}
+        private static RectangleF Rect(StudioPoint at,double width,double depth)
+        {return new RectangleF((float)(at.X-width/2),(float)(at.Z-depth/2),(float)width,(float)depth);}
+        internal List<RectangleF> Barriers(int walker)
+        {
+            var list=new List<RectangleF>();
+            for(int i=Seats.Length==1?0:-1;i<Seats.Length;i++){
+                var f=Home(i);list.Add(Rect(f.At(0,0,DeskOffset),DeskWidth,DeskDepth));
+                list.Add(Rect(f.At(0,0,-.07-(i==walker?ChairTravel:0)),.68,.65));
+            }
+            list.Add(Rect(Cabinet.At(0,0,.19),1.30,1.26)); // includes the fully extended drawer
+            list.Add(Rect(new StudioPoint(Right-.51,0,2.42),.66,.66));
+            for(int i=0;i<list.Count;i++){var r=list[i];r.Inflate((float)Clearance,(float)Clearance);list[i]=r;}
+            return list;
+        }
+        private static bool Slab(double origin,double delta,double low,double high,ref double enter,ref double leave)
+        {
+            if(Math.Abs(delta)<.000001)return origin>=low && origin<=high;
+            double a=(low-origin)/delta,b=(high-origin)/delta;
+            enter=Math.Max(enter,Math.Min(a,b));leave=Math.Min(leave,Math.Max(a,b));return enter<=leave;
+        }
+        internal static bool Clear(StudioPoint a,StudioPoint b,List<RectangleF> barriers)
+        {
+            foreach(var r in barriers){
+                double enter=0,leave=1;
+                if(Slab(a.X,b.X-a.X,r.Left,r.Right,ref enter,ref leave) && Slab(a.Z,b.Z-a.Z,r.Top,r.Bottom,ref enter,ref leave))return false;
+            }
+            return true;
+        }
+        // Visibility graph over corners of the furniture after inflation by a person's radius.
+        internal List<StudioPoint> Route(int seat)
+        {
+            var barriers=Barriers(seat);var nodes=new List<StudioPoint>{Home(seat).Origin,Dock};
+            foreach(var r in barriers)foreach(double x in new[]{r.Left-.026,r.Right+.026})foreach(double z in new[]{r.Top-.026,r.Bottom+.026}){
+                var p=new StudioPoint(x,0,z);
+                if(x>Left+Clearance && x<Right-Clearance && z>Back+Clearance && z<Front-Clearance && Clear(p,p,barriers))nodes.Add(p);
+            }
+            var distance=Enumerable.Repeat(double.PositiveInfinity,nodes.Count).ToArray();distance[0]=0;
+            var parent=new int[nodes.Count];var visited=new bool[nodes.Count];
+            while(true){
+                int best=-1;for(int i=0;i<nodes.Count;i++)if(!visited[i] && (best<0 || distance[i]<distance[best]))best=i;
+                if(best<0 || double.IsInfinity(distance[best]))return new List<StudioPoint>();
+                if(best==1)break;
+                visited[best]=true;
+                for(int i=0;i<nodes.Count;i++){
+                    double d=distance[best]+nodes[i].Minus(nodes[best]).Length;
+                    if(!visited[i] && d<distance[i] && Clear(nodes[best],nodes[i],barriers)){parent[i]=best;distance[i]=d;}
+                }
+            }
+            var path=new List<StudioPoint>();for(int i=1;;i=parent[i]){path.Add(nodes[i]);if(i==0)break;}path.Reverse();return path;
+        }
+    }
+
+    internal struct StudioPose
+    {
+        internal StudioPoint Position;
+        internal double Yaw,Stand,Chair,Stride,Drawer,Reach,Placed,Insert,Lower;
+        internal bool Folder;
+        internal string Action;
+        internal static StudioPose Seated(StudioFrame seat,string action){return new StudioPose{Position=seat.Origin,Yaw=seat.Yaw,Action=action};}
+    }
+
+    internal sealed class StudioTrip
+    {
+        private sealed class Beat
+        {
+            internal string Action;
+            internal double Start,Duration,FromYaw,ToYaw,Walked;
+            internal StudioPoint From,To;
+            internal bool Outbound;
+        }
+        private readonly List<Beat> beats=new List<Beat>();
+        private StudioPoint position;
+        private double yaw,distance;
+        internal double Duration{get;private set;}
+        internal static double Angle(double a){return Math.Atan2(Math.Sin(a),Math.Cos(a));}
+        internal StudioTrip(StudioFrame home,List<StudioPoint> path)
+        {
+            if(path.Count<2)throw new ArgumentException("No walkable route.");
+            position=home.Origin;yaw=home.Yaw;
+            Hold("打字",1.1,true);Hold("起身",.85,true);Walk(path,true);
+            Turn(Math.PI,true);Hold("開櫃",.63,true);Hold("放入檔案",.84,true);Hold("關櫃",.56,false);
+            var back=new List<StudioPoint>(path);back.Reverse();Walk(back,false);
+            Turn(home.Yaw,false);Hold("入座",.85,false);Hold("打字",.90,false);
+        }
+        private void Add(string action,double seconds,StudioPoint end,double target,bool outbound)
+        {
+            beats.Add(new Beat{Action=action,Start=Duration,Duration=seconds,From=position,To=end,FromYaw=yaw,ToYaw=target,Walked=distance,Outbound=outbound});
+            Duration+=seconds;distance+=end.Minus(position).Length;position=end;yaw=target;
+        }
+        private void Hold(string action,double seconds,bool outbound){Add(action,seconds,position,yaw,outbound);}
+        private void Turn(double target,bool outbound)
+        {
+            double change=Angle(target-yaw);if(Math.Abs(change)<.015){yaw=target;return;}
+            Add("轉身",.15+Math.Abs(change)*.24,position,yaw+change,outbound);
+        }
+        private void Walk(List<StudioPoint> path,bool outbound)
+        {
+            for(int i=1;i<path.Count;i++){
+                var end=path[i];var v=end.Minus(position);Turn(Math.Atan2(v.X,v.Z),outbound);
+                Add("步行",v.Length/1.45,end,yaw,outbound);
+            }
+        }
+        private static double Ease(double t){return t*t*(3-2*t);}
+        internal StudioPose Sample(double seconds)
+        {
+            var b=beats[beats.Count-1];
+            foreach(var candidate in beats)if(seconds<candidate.Start+candidate.Duration){b=candidate;break;}
+            double u=Math.Max(0,Math.Min(1,(seconds-b.Start)/b.Duration)),s=Ease(u);
+            var p=new StudioPose{Action=b.Action,Position=StudioPoint.Between(b.From,b.To,u),Yaw=b.FromYaw+(b.ToYaw-b.FromYaw)*s,Stand=1,Chair=1,
+                Folder=b.Outbound,Placed=b.Outbound?0:1};
+            switch(b.Action){
+                case "打字":p.Stand=p.Chair=0;p.Folder=false;break;
+                case "起身":p.Stand=s;p.Chair=Ease(Math.Min(1,u*1.30));p.Folder=u>.72;break;
+                case "入座":p.Stand=1-s;p.Chair=1-Ease(Math.Max(0,(u-.18)/.82));break;
+                case "步行":p.Stride=Math.Sin((b.Walked+b.To.Minus(b.From).Length*u)*9.8)*Math.Min(1,Math.Min(u,1-u)*b.Duration*11);break;
+                case "開櫃":p.Reach=Ease(Math.Min(1,u/.37));p.Drawer=Ease(Math.Max(0,(u-.30)/.70));break;
+                case "放入檔案":
+                    p.Drawer=p.Reach=1;p.Insert=Ease(Math.Min(1,u/.52));p.Lower=Ease(Math.Max(0,Math.Min(1,(u-.46)/.30)));
+                    p.Folder=u<.76;p.Placed=p.Folder?0:1;
+                    if(u>.76)p.Insert=1-Ease((u-.76)/.24);break;
+                case "關櫃":p.Drawer=1-Ease(Math.Min(1,u/.70));p.Reach=1-Ease(Math.Max(0,(u-.68)/.32));break;
+            }
+            return p;
+        }
+    }
+}

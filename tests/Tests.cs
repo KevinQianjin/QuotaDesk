@@ -70,13 +70,14 @@ namespace QuotaDesk
             Directory.CreateDirectory(temp);
             try
             {
-                bool desktop=args.Contains("--crew") || args.Contains("--ui") || args.Contains("--preview") || args.Contains("--work-protocol") ||
+                bool desktop=args.Contains("--studio-frames") || args.Contains("--studio-stills") || args.Contains("--crew") || args.Contains("--ui") || args.Contains("--preview") || args.Contains("--work-protocol") ||
                     (args.Length==2 && (args[0]=="--task-cards" || args[0]=="--workflow-preview" || args[0]=="--handoff-preview"));
                 if(desktop)
                 {
                     Application.EnableVisualStyles();
                     Application.SetCompatibleTextRenderingDefault(false);
                 }
+                if(args.Length==2 && (args[0]=="--studio-frames" || args[0]=="--studio-stills")){StudioRoutes();RunDesktop(()=>StudioViews(temp,args[1],args[0]=="--studio-stills"));Console.WriteLine("PASS "+checks+" studio checks");return 0;}
                 if(args.Length>=1 && args[0]=="--crew"){CrewRules(temp);RunDesktop(()=>CrewDesktop(temp,args.Length==2?args[1]:null));Console.WriteLine("PASS "+checks+" collaboration checks");return 0;}
                 if(args.Length>=1 && args[0]=="--task-cards")
                 {

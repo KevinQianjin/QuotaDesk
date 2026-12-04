@@ -104,7 +104,7 @@ namespace QuotaDesk
                 Until(()=>pages.SelectedIndex==2 && !hub.Busy(p.Id),"creating a local document opens the files page automatically");
                 var list=(ListView)group.Controls.Find("LocalDocumentList",true).Single();
                 Check(list.Items.Count==1 && list.SelectedItems[0].Text=="12月3日日記.docx","document displayed next to local file actions");
-                SaveDialogShot(group,shots,"QuotaDesk-2.24.0-documents");
+                SaveDialogShot(group,shots,"QuotaDesk-2.25.0-documents");
                 if(!string.IsNullOrEmpty(shots))File.Copy(hub.Documents.List(p).Single().Path,Path.Combine(shots,"format-check.docx"),true);
                 InDialog<DocumentReader>(((Button)group.Controls.Find("LocalRead",true).Single()).PerformClick,r=>{
                     var text=r.Controls.Find("ReadingArticle",true).Single();Check(text.Text.Contains("明天的計畫") && r.Controls.Find("ReaderLocation",true).Single().Text.EndsWith(".docx"),"details expose complete local contents and the actual path");r.Close();});
@@ -112,7 +112,7 @@ namespace QuotaDesk
                 Until(()=>group.Controls.Find("ReadArticle",true).Length>0,"completed local answer has a full reading action on returning from files");
                 var read=(Button)group.Controls.Find("ReadArticle",true).Last();
                 InDialog<DocumentReader>(read.PerformClick,r=>{Check(r.Controls.Find("ReaderSave",true).Length==1 && r.Controls.Find("ReaderOpen",true).Single().Visible,"existing answer opens with export and its matching disk document");
-                    SaveDialogShot(r,shots,"QuotaDesk-2.24.0-article");r.Close();});
+                    SaveDialogShot(r,shots,"QuotaDesk-2.25.0-article");r.Close();});
                 var bounds=group.Size;
                 group.Width=1400;Application.DoEvents();
                 var body=group.Controls.Find("MessageText",true).OfType<RichTextBox>().Last();
@@ -120,8 +120,8 @@ namespace QuotaDesk
                 Check(body.Width<=930*dpi+1 && body.Width>=420*dpi,"maximized answers use the available reading column");
                 if(shots!=null){
                     var layout=group.Controls.OfType<TableLayoutPanel>().Single();
-                    if(Environment.OSVersion.Platform==PlatformID.Win32NT){layout.Dock=DockStyle.None;layout.Size=new Size(1400,800);Application.DoEvents();using(var bitmap=new Bitmap(layout.Width,layout.Height)){layout.DrawToBitmap(bitmap,layout.ClientRectangle);bitmap.Save(Path.Combine(shots,"QuotaDesk-2.24.0-wide.png"),System.Drawing.Imaging.ImageFormat.Png);}layout.Dock=DockStyle.Fill;}
-                    else{group.Location=Screen.FromControl(group).WorkingArea.Location;Application.DoEvents();SaveDialogShot(group,shots,"QuotaDesk-2.24.0-wide");}
+                    if(Environment.OSVersion.Platform==PlatformID.Win32NT){layout.Dock=DockStyle.None;layout.Size=new Size(1400,800);Application.DoEvents();using(var bitmap=new Bitmap(layout.Width,layout.Height)){layout.DrawToBitmap(bitmap,layout.ClientRectangle);bitmap.Save(Path.Combine(shots,"QuotaDesk-2.25.0-wide.png"),System.Drawing.Imaging.ImageFormat.Png);}layout.Dock=DockStyle.Fill;}
+                    else{group.Location=Screen.FromControl(group).WorkingArea.Location;Application.DoEvents();SaveDialogShot(group,shots,"QuotaDesk-2.25.0-wide");}
                 }group.Size=bounds;Application.DoEvents();
                 var manage=(Button)group.Controls.Find("GroupManage",true).Single();var newWork=(Button)group.Controls.Find("GroupNew",true).Single();
                 Check(newWork.Width>newWork.Height && manage.Width>manage.Height,"workspace actions keep their button shape at current scale");

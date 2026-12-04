@@ -41,7 +41,15 @@ namespace QuotaDesk
             var head=Row(157,-1,90,100);head.Controls.Add(Ui.Label(titleName,Ui.Heading,Ui.Ink),0,0);head.Controls.Add(projects,1,0);
             create=B("CrewNewProject","新增專案",false,()=>Guard(NewProject));head.Controls.Add(create,2,0);configure=B("CrewConfigure","分工設定",false,()=>Guard(Setup));head.Controls.Add(configure,3,0);grid.Controls.Add(head,0,0);
             var toolbar=Row(220,-1,65,84);toolbar.Controls.Add(pages,0,0);toolbar.Controls.Add(status,1,0);status.AutoEllipsis=true;
-            motion.Checked=allowMotion;scene.Motion=allowMotion;motion.Anchor=AnchorStyles.None;toolbar.Controls.Add(motion,2,0);toolbar.Controls.Add(B("CrewCamera","復位視角",false,scene.Home),3,0);grid.Controls.Add(toolbar,0,1);
+            motion.Checked=allowMotion;scene.Motion=allowMotion;motion.Anchor=AnchorStyles.None;toolbar.Controls.Add(motion,2,0);var views=new ContextMenuStrip();
+            string[] angles={"全室","側面","俯視","正面"};
+            for(int i=0;i<angles.Length;i++){int index=i;views.Items.Add(angles[i],null,(s,e)=>scene.Camera(index));}
+            views.Items.Add(new ToolStripSeparator());
+            var focusView=new ToolStripMenuItem("拉近工作區"){CheckOnClick=true};focusView.CheckedChanged+=(s,e)=>scene.FocusWork=focusView.Checked;views.Items.Add(focusView);
+            var labels=new ToolStripMenuItem("顯示場景標籤"){CheckOnClick=true,Checked=true};labels.CheckedChanged+=(s,e)=>scene.Labels=labels.Checked;views.Items.Add(labels);
+            views.Opening+=(s,e)=>{focusView.Checked=scene.FocusWork;labels.Checked=scene.Labels;};
+            Button camera=null;camera=B("CrewCamera","視角 ▾",false,()=>views.Show(camera,new Point(0,camera.Height)));
+            camera.Disposed+=(s,e)=>views.Dispose();toolbar.Controls.Add(camera,3,0);grid.Controls.Add(toolbar,0,1);
             var body=Row(-1,238);body.Margin=Padding.Empty;grid.Controls.Add(body,0,2);
             var stage=new Surface{Padding=new Padding(5),Margin=new Padding(0,3,8,2),CornerRadius=18};body.Controls.Add(stage,0,0);stage.Controls.Add(scene);
             var log=Ui.Table(1,3);Ui.Col(log,-1);Ui.Row(log,40);Ui.Row(log,-1);Ui.Row(log,43);log.Padding=new Padding(12);log.Controls.Add(Ui.Label("協作紀錄",Ui.Heading,Ui.Ink),0,0);log.Controls.Add(reports,0,1);
@@ -72,7 +80,8 @@ namespace QuotaDesk
             motion.CheckedChanged+=(s,e)=>{scene.Motion=motion.Checked;if(!binding && current!=null)director.SetMotion(current,motion.Checked);};
             instruction.KeyDown+=(s,e)=>{if(e.KeyCode==Keys.Enter){e.SuppressKeyPress=true;Guard(Guide);}};
             projects.SelectedIndexChanged+=(s,e)=>{if(!binding && !director.Running)Choose(projects.SelectedItem as RelayProject);};
-            hub.RoomActivity+=Activity;clock.Tick+=(s,e)=>Guard(()=>RefreshState(false));VisibleChanged+=(s,e)=>clock.Enabled=Visible;
+            hub.RoomActivity+=Activity;clock.Tick+=(s,e)=>Guard(()=>RefreshState(false));Action visibility=()=>{bool paused=!Visible || WindowState==FormWindowState.Minimized;clock.Enabled=!paused;scene.Suspended=paused;};
+            VisibleChanged+=(s,e)=>visibility();Resize+=(s,e)=>visibility();
             log.Visible=files.Visible=false;Shown+=(s,e)=>{LoadProjects(hub.Store.Index.LastCrewProject);fit();};
             FormClosing+=(s,e)=>{if(director.Running && e.CloseReason==CloseReason.UserClosing){e.Cancel=true;Hide();}else director.Stop();};
         }
