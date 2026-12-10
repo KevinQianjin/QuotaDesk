@@ -12,7 +12,7 @@ namespace QuotaDesk
         public string Service,Model,Effort,Role,Task,Avatar;
         internal int Appearance(int seat)
         {
-            int index=Array.IndexOf(Enum.GetNames(typeof(Scholar)),Avatar);
+            int index=StudioCast.Index(Avatar);
             return index<0?Math.Max(0,Math.Min(5,seat)):index;
         }
         public bool Writes;
@@ -35,6 +35,7 @@ namespace QuotaDesk
         public int Next,Rounds=1,InFlightGuidance;
         public bool Continuous;
         public bool? Motion;
+        public int Quality {get;set;}
         public List<string> Instructions=new List<string>(),PendingGuidance=new List<string>();
         public List<CrewReport> Reports=new List<CrewReport>(),History=new List<CrewReport>();
 
@@ -112,14 +113,18 @@ namespace QuotaDesk
             }
         }
 
-        internal void SetAppearance(RelayProject project,int index,CrewMember expected,string avatar)
+        internal void SetAppearances(RelayProject project,CrewMember[] expected,Dictionary<int,string> changes)
         {
+            if(changes.Count==0)return;
             Update(project,s=>{
-                if(index<0 || index>=s.Members.Length || s.Members[index].Service!=expected.Service || s.Members[index].Role!=expected.Role)
-                    throw new RelayRefused("席位分工已變更，請重新選擇人物。");
-                s.Members[index].Avatar=avatar;
+                foreach(var index in changes.Keys){
+                    if(index>=s.Members.Length || s.Members[index].Service!=expected[index].Service || s.Members[index].Role!=expected[index].Role || s.Members[index].Model!=expected[index].Model)
+                        throw new RelayRefused("席位分工已變更，請重新選擇人物。");
+                }
+                foreach(var pair in changes)s.Members[pair.Key].Avatar=pair.Value;
             });
         }
+        internal void SetQuality(RelayProject p,int quality){Update(p,s=>s.Quality=Math.Max(0,Math.Min(2,quality)));}
         internal void SetMotion(RelayProject p,bool value){Update(p,s=>s.Motion=value);}
 
         internal void Guide(RelayProject p,string text)

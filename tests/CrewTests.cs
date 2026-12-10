@@ -66,7 +66,7 @@ namespace QuotaDesk
                 var editor=(Button)room.Controls.Find("CrewConfigure",true).Single();
                 InDialog<CrewSetup>(editor.PerformClick,d=>{
                     Check(d.Controls.Find("CrewRoster",true).Single() is ListBox && ((ListBox)d.Controls.Find("CrewRoster",true).Single()).Items.Count==3,"each configured role has a model seat in the room setup");
-                    SaveDialogShot(d,shots,"QuotaDesk-2.26.0-crew-setup");d.Close();});
+                    SaveDialogShot(d,shots,"QuotaDesk-2.27.0-crew-setup");d.Close();});
                 var held=new TaskCompletionSource<bool>();api.Wait=held;var run=room.StartApproved(p);
                 Until(()=>{lock(api.Packets)return api.Packets.Count==1;},"verifier is in progress after the document has been written");
                 var live=director.Read(p);Check(live.Reports.Any(x=>x.File!=null && File.Exists(x.File)),"the archival animation follows a committed document");
@@ -77,7 +77,7 @@ namespace QuotaDesk
                 held.SetResult(true);Until(()=>run.IsCompleted,"scene run completes");Until(()=>room.Controls.Find("CrewStart",true).Single().Text=="新一輪協作","completed room updates its actions");
                 var reports=(ListBox)room.Controls.Find("CrewReports",true).Single();Check(reports.Items.Count==3,"three role responses are recorded");
                 var motion=(CheckBox)room.Controls.Find("CrewMotion",true).Single();motion.Checked=false;Check(!scene.Motion && director.Read(p).Motion==false,"motion can be disabled independently of event updates");
-                SaveDialogShot(room,shots,"QuotaDesk-2.26.0-crew");
+                SaveDialogShot(room,shots,"QuotaDesk-2.27.0-crew");
                 Action<int,bool> clickScene=(seat,bubble)=>{
                     scene.Refresh();Application.DoEvents();var flags=BindingFlags.NonPublic|BindingFlags.Instance;
                     var all=(System.Collections.IEnumerable)typeof(CrewScene).GetField("hits",flags).GetValue(scene);
@@ -89,7 +89,7 @@ namespace QuotaDesk
                 Check(reading.Visible && reading.Text.Contains("主管審閱"),"speech bubble opens the complete model response beside the scene");
                 ((Button)room.Controls.Find("CloseCrewReading",true).Single()).PerformClick();
                 clickScene(-2,false);Check(pages.SelectedIndex==2 && ((ListView)room.Controls.Find("LocalDocumentList",true).Single()).Items.Count==1,"the 3D cabinet opens the real document list");
-                SaveDialogShot(room,shots,"QuotaDesk-2.26.0-crew-files");
+                SaveDialogShot(room,shots,"QuotaDesk-2.27.0-crew-files");
                 var entry=(TextBox)room.Controls.Find("CrewDirective",true).Single();entry.Text="請在下輪補上日期";
                 ((Button)room.Controls.Find("CrewGuide",true).Single()).PerformClick();Check(director.Read(p).Directive=="請在下輪補上日期","the supervisor can steer from the cabinet page");
                 room.Close();

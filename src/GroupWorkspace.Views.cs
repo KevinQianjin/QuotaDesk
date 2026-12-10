@@ -6,6 +6,8 @@ using System.Windows.Forms;
 
 namespace QuotaDesk
 {
+    internal enum WorkspaceView { Conversation, Files, Drafts, Studio, Handoff }
+
     internal sealed partial class GroupWorkspace
     {
         private TableLayoutPanel chatRows;
@@ -16,7 +18,27 @@ namespace QuotaDesk
         private TaskCompletionSource<bool> pendingPreview;
         private bool selectingView;
 
-        internal void ShowHandoff(){pages.SelectedIndex=4;}
+        internal void Navigate(WorkspaceView view)
+        {
+            if(routing)return;
+            bool assets=view==WorkspaceView.Drafts || view==WorkspaceView.Files;
+            routing=true;
+            try{
+                if(pendingPreview!=null)pendingPreview.TrySetResult(false);
+                activeView=view;pages.SelectedIndex=assets?1:0;
+                if(assets)resultView.SelectedIndex=view==WorkspaceView.Drafts?1:0;
+                else if(view!=WorkspaceView.Handoff)workView.SelectedIndex=view==WorkspaceView.Studio?1:0;
+                showView();
+            }finally{routing=false;}
+        }
+        internal void ShowHandoff(){Navigate(WorkspaceView.Handoff);}
+        private void OpenTurnFile(string id)
+        {
+            var p=Current;if(p==null)return;
+            var file=hub.Documents.List(p).FirstOrDefault(f=>f.Turn==id);
+            if(file==null)throw new System.IO.IOException("這份文件已移除。");
+            WorkspaceDocuments.Open(hub.Documents.PathFor(p,file.Path));
+        }
 
         private static void Embed(Control host,Form view)
         {
@@ -34,19 +56,21 @@ namespace QuotaDesk
             Choose(id==null?null:hub.Store.Get(id));
         }
 
-        private void OpenView(int page)
+        private void OpenView(WorkspaceView page)
         {
             if(selectingView)return;
             selectingView=true;
             try{
-                if(page==3){
+                if(page==WorkspaceView.Studio){
                     if(crewPage==null || crewPage.IsDisposed){
-                        crewPage=new CrewRoom(hub,(project,path)=>{pages.SelectedIndex=0;EditProjectDocument(project,path);},sceneMotion,true);
+                        crewPage=new CrewRoom(hub,(project,path)=>{Navigate(WorkspaceView.Conversation);EditProjectDocument(project,path);},sceneMotion,true);
+                        crewPage.WorkspaceProjection=WorkspaceScene;crewPage.FocusDirective=()=>input.Focus();
+                        crewPage.OpenFiles=()=>Navigate(WorkspaceView.Files);
                         Embed(viewHost,crewPage);crewPage.ProjectChanged+=FromChild;
                     }
                     if(handoffPage!=null)handoffPage.Hide();
                     crewPage.SelectWork(Current);crewPage.Show();crewPage.BringToFront();
-                }else if(page==4){
+                }else if(page==WorkspaceView.Handoff){
                     if(handoffPage==null || handoffPage.IsDisposed){
                         handoffPage=new RelayWorkbench(hub,connect,true);
                         handoffPage.FixTurn=id=>Guard(()=>FixTurn(id));Embed(viewHost,handoffPage);handoffPage.ProjectChanged+=FromChild;
@@ -66,7 +90,7 @@ namespace QuotaDesk
         private void OpenSeat(string project,string turn)
         {
             if(project!=projectId)return;
-            pages.SelectedIndex=3;crewPage.OpenPendingSeat(project,turn);
+            settings.Single=false;settings.Roles=true;SetMode();Navigate(WorkspaceView.Studio);crewPage.ReloadScene();crewPage.OpenPendingSeat(project,turn);
         }
 
         private void FixTurn(string id)

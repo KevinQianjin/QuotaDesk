@@ -14,7 +14,7 @@ namespace QuotaDesk
         {
             for(int count=1;count<=6;count++){
                 var floor=new StudioFloor(count);
-                for(int seat=count==1?0:-1;seat<count;seat++){
+                for(int seat=-1;seat<count;seat++){
                     var home=floor.Home(seat);var route=floor.Route(seat);string label=count+" seats / "+seat;
                     Check(route.Count>=2 && route[0].Minus(home.Origin).Length<.0001 && route.Last().Minus(floor.Dock).Length<.0001,"valid door-to-drawer route: "+label);
                     var obstacles=floor.Barriers(seat);
@@ -61,6 +61,13 @@ namespace QuotaDesk
                 double duration=scenes[0].TripDuration;Check(duration>7 && scenes.All(s=>s.TripDuration==duration),"the three cameras share one complete delivery");
                 // Deliberately draw a second overlapping box in both orders and use the same depth target as the scene.
                 DepthPick();StudioQueue(path);
+                var fullFloor=new StudioFloor(6);var agenda=StudioTeam(6);
+                using(var rendering=new StudioRenderer(900,560,fullFloor,.43,.55,1)){
+                    StudioFurniture.Room(rendering,fullFloor,agenda,-1,false);
+                    double boardX=fullFloor.Right-3.9*.5-.39;
+                    var projected=rendering.Point(new StudioPoint(boardX,1.60,StudioFloor.Back+.322));
+                    Check(rendering.Pick((int)projected.X,(int)projected.Y)==-3,"presentation screen surface opens the agenda at its projected pixel");
+                }
                 const int frames=225;
                 using(var title=new Font(Ui.Bold.FontFamily,27,FontStyle.Bold,GraphicsUnit.Pixel))
                 using(var body=new Font(Ui.Body.FontFamily,18,FontStyle.Regular,GraphicsUnit.Pixel))
@@ -96,6 +103,14 @@ namespace QuotaDesk
                 using(var full=new CrewScene(()=>now){Size=new Size(1200,690)}){
                     full.Bind(six,1,false,true);full.SelectSeat(2);full.Home();
                     using(var b=new Bitmap(full.Width,full.Height)){full.DrawToBitmap(b,full.ClientRectangle);b.Save(Path.Combine(folder,"six.png"),ImageFormat.Png);}
+                }
+                using(var captain=new CrewScene(()=>now){Size=new Size(920,568)}){
+                    captain.Bind(six,1,false,true);captain.Camera(4);captain.Labels=false;captain.BossDirected();now+=.65;
+                    Check(captain.Pose(-1)=="主管指導","sending guidance raises the supervisor's hand");
+                    using(var b=new Bitmap(captain.Width,captain.Height)){captain.DrawToBitmap(b,captain.ClientRectangle);b.Save(Path.Combine(folder,"captain.png"),ImageFormat.Png);}
+                    now+=2;captain.Refresh();using(var b=new Bitmap(captain.Width,captain.Height))captain.DrawToBitmap(b,captain.ClientRectangle);
+                    Check(captain.Pose(-1)=="主管","supervisor returns to idle when the gesture completes");
+                    captain.Motion=false;captain.BossDirected();Check(captain.Pose(-1)=="主管","motion preference covers the supervisor gesture");
                 }
                 foreach(var scene in scenes){scene.Bind(model,1,false,false);Check(scene.TripDuration==0,"refresh cannot replay an already delivered report");}
             }finally{foreach(var scene in scenes)scene.Dispose();}

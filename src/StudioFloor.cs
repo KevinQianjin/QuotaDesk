@@ -42,10 +42,11 @@ namespace QuotaDesk
                 Seats[i]=new StudioFrame(new StudioPoint(x,0,i%2==0?-1.30:1.30),i%2==0?0:Math.PI);
             }
             double reach=(columns-1)*1.05;
-            Left=-reach-(count==1?2.05:3.75);Right=reach+3.04;
+            Left=-reach-3.75;Right=reach+3.04;
             Cabinet=new StudioFrame(new StudioPoint(Right-.79,0,-1.38),0);
-            Boss=new StudioFrame(new StudioPoint(Left+1.23,0,1.30),Math.PI);
+            Boss=new StudioFrame(new StudioPoint(Left+1.07,0,.30),Math.PI/2);
         }
+        internal double TableSpan{get{return Seats[Seats.Length-1].Origin.X-Seats[0].Origin.X+DeskWidth;}}
         internal StudioFrame Home(int seat){return seat<0?Boss:Seats[seat];}
         internal StudioPoint Dock{get{return Cabinet.At(0,0,DockOffset);}}
         private static RectangleF Rect(StudioPoint at,double width,double depth)
@@ -53,10 +54,12 @@ namespace QuotaDesk
         internal List<RectangleF> Barriers(int walker)
         {
             var list=new List<RectangleF>();
-            for(int i=Seats.Length==1?0:-1;i<Seats.Length;i++){
-                var f=Home(i);list.Add(Rect(f.At(0,0,DeskOffset),DeskWidth,DeskDepth));
+            for(int i=-1;i<Seats.Length;i++){
+                var f=Home(i);list.Add(Rect(f.At(0,0,DeskOffset),i<0?DeskDepth:DeskWidth,i<0?DeskWidth:DeskDepth));
                 list.Add(Rect(f.At(0,0,-.07-(i==walker?ChairTravel:0)),.68,.65));
             }
+            if(Seats.Length>1)list.Add(Rect(new StudioPoint(0,0,0),TableSpan,1.62));
+            list.Add(Rect(new StudioPoint(Left+.85,0,Back+.46),1.32,.59));
             list.Add(Rect(Cabinet.At(0,0,.19),1.30,1.26)); // includes the fully extended drawer
             list.Add(Rect(new StudioPoint(Right-.51,0,2.42),.66,.66));
             for(int i=0;i<list.Count;i++){var r=list[i];r.Inflate((float)Clearance,(float)Clearance);list[i]=r;}
@@ -103,7 +106,7 @@ namespace QuotaDesk
     internal struct StudioPose
     {
         internal StudioPoint Position;
-        internal double Yaw,Stand,Chair,Stride,Drawer,Reach,Placed,Insert,Lower;
+        internal double Yaw,Stand,Chair,Stride,WalkCycle,Drawer,Reach,Placed,Insert,Lower;
         internal bool Folder;
         internal string Action;
         internal static StudioPose Seated(StudioFrame seat,string action){return new StudioPose{Position=seat.Origin,Yaw=seat.Yaw,Action=action};}
@@ -162,7 +165,7 @@ namespace QuotaDesk
                 case "打字":p.Stand=p.Chair=0;p.Folder=false;break;
                 case "起身":p.Stand=s;p.Chair=Ease(Math.Min(1,u*1.30));p.Folder=u>.72;break;
                 case "入座":p.Stand=1-s;p.Chair=1-Ease(Math.Max(0,(u-.18)/.82));break;
-                case "步行":p.Stride=Math.Sin((b.Walked+b.To.Minus(b.From).Length*u)*9.8)*Math.Min(1,Math.Min(u,1-u)*b.Duration*11);break;
+                case "步行":p.WalkCycle=(b.Walked+b.To.Minus(b.From).Length*u)*1.56;p.Stride=Math.Sin(p.WalkCycle*Math.PI*2)*Math.Min(1,Math.Min(u,1-u)*b.Duration*11);break;
                 case "開櫃":p.Reach=Ease(Math.Min(1,u/.37));p.Drawer=Ease(Math.Max(0,(u-.30)/.70));break;
                 case "放入檔案":
                     p.Drawer=p.Reach=1;p.Insert=Ease(Math.Min(1,u/.52));p.Lower=Ease(Math.Max(0,Math.Min(1,(u-.46)/.30)));

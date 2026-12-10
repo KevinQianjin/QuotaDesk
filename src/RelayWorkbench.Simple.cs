@@ -108,6 +108,7 @@ namespace QuotaDesk
             advanced.Visible=home.Visible=false;CancelButton=board.Back;board.Back.DialogResult=DialogResult.None;
             board.Open(p.Id);
         }
+        internal void ShowSettings(int tab){ShowAdvanced(true);tabs.SelectedIndex=tab;}
         private void ShowAdvanced(bool value)
         {
             if(board!=null)board.Visible=false;

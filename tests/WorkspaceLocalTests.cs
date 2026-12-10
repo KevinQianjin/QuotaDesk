@@ -64,12 +64,12 @@ namespace QuotaDesk
                 hub.Cards.Save(state);group.Show();Application.DoEvents();
                 var input=(TextBox)group.Controls.Find("GroupInput",true).Single();var send=(Button)group.Controls.Find("GroupStart",true).Single();
                 input.Text="空白的";Check(send.Enabled && send.Text=="建立空白文件","short follow-up in a legacy read-only conversation bypasses the model and payment confirmation");send.PerformClick();
-                var pages=(SegmentedBar)group.Controls.Find("GroupPages",true).Single();Until(()=>pages.SelectedIndex==2 && hub.Documents.List(p).Count==1,"the normal follow-up opens the actual blank document in Files");
+                var pages=(SegmentedBar)group.Controls.Find("GroupPages",true).Single();Until(()=>pages.SelectedIndex==0 && hub.Documents.List(p).Count==1 && group.Controls.Find("OpenTurnFile",true).Length>0,"the normal follow-up keeps the blank Word accessible from the conversation");
                 var blank=hub.Documents.List(p).Single().Path;
                 Check(blank.EndsWith("空白文件.docx") && RelayFiles.Content(blank,true)=="" && web.Requests.Count==0,"blank Word on disk has no refusal, placeholder or model calls");
                 if(!string.IsNullOrEmpty(shots)){Directory.CreateDirectory(shots);File.Copy(blank,Path.Combine(shots,"blank-check.docx"),true);}
-                var addBlank=(Button)group.Controls.Find("NewBlankDocument",true).Single();Until(()=>addBlank.Enabled,"Files action is ready");addBlank.PerformClick();Until(()=>addBlank.Enabled && hub.Documents.List(p).Count==2,"Files button creates a second unique blank without setup");Application.DoEvents();
-                pages.SelectedIndex=0;input.Text="幫我建立「備忘錄」.txt，內容如下：第一行\n第二行";send.PerformClick();Until(()=>pages.SelectedIndex==2 && hub.Documents.List(p).Count==3,"supplied text can be written directly");
+                pages.SelectedIndex=1;Application.DoEvents();var addBlank=(Button)group.Controls.Find("NewBlankDocument",true).Single();Until(()=>addBlank.Enabled,"Files action is ready");addBlank.PerformClick();Until(()=>addBlank.Enabled && hub.Documents.List(p).Count==2,"Files button creates a second unique blank without setup");Application.DoEvents();
+                pages.SelectedIndex=0;input.Text="幫我建立「備忘錄」.txt，內容如下：第一行\n第二行";send.PerformClick();Until(()=>pages.SelectedIndex==0 && hub.Documents.List(p).Count==3,"supplied text can be written directly");
                 Check(File.ReadAllText(hub.Documents.List(p).First().Path)=="第一行"+Environment.NewLine+"第二行" && web.Requests.Count==0,"verbatim local save never invokes a provider");
                 pages.SelectedIndex=0;var older=(Button)group.Controls.Find("EarlierTurns",true).Single();Check(older.Visible,"a long conversation offers earlier turns");
                 while(older.Visible)older.PerformClick();
@@ -85,16 +85,16 @@ namespace QuotaDesk
                     var body=(RichTextBox)r.Controls.Find("ReadingArticle",true).Single();
                     Check(ReplyDocument.Normalize(body.Text)==source,"independent reader contains every paragraph of the actual long answer");
                     ((Button)r.Controls.Find("ReaderEdge",true).Single()).PerformClick();Check(body.SelectionStart==body.TextLength,"end command reaches the last character");
-                    SaveDialogShot(r,shots,"QuotaDesk-2.26.0-fulltext");
+                    SaveDialogShot(r,shots,"QuotaDesk-2.27.0-fulltext");
                     ((Button)r.Controls.Find("ReaderCopy",true).Single()).PerformClick();Check(ReplyDocument.Normalize(Clipboard.GetText())==source,"copy full includes the final Unicode paragraph");r.Close();
                 });
                 float dpi;using(var g=group.CreateGraphics())dpi=g.DpiX/96f;
                 var layout=group.Controls.OfType<TableLayoutPanel>().Single();var wide=new Size((int)(1260*dpi),(int)(780*dpi));group.ClientSize=wide;Application.DoEvents();
                 if(layout.Width<wide.Width){layout.Dock=DockStyle.None;layout.Size=wide;Application.DoEvents();}
-                Check(group.Controls.Find("WorkSidebar",true).Single().Visible,"wide workspace uses a file sidebar at "+layout.Width+" pixels, scale "+dpi);
+                var paper=group.Controls.Find("WorkspaceCanvas",true).Single();Check(paper.Width>layout.Width*.9,"wide workspace reserves the width for the conversation");
                 layout.Dock=DockStyle.Fill;
                 group.ClientSize=new Size((int)(700*dpi),(int)(560*dpi));Application.DoEvents();
-                Check(!group.Controls.Find("WorkSidebar",true).Single().Visible,"narrow workspace gives its width back to the article");group.Close();
+                Check(paper.Width>layout.Width*.9,"narrow workspace keeps a single reading column");group.Close();
             }
         }
     }

@@ -137,7 +137,7 @@ namespace QuotaDesk
                     InDialog<ChargeReview>(billing.PerformClick,d=>{
                         var amount=(TextBox)d.Controls.Find("BilledAmount",true).Single();var save=(Button)d.Controls.Find("ConfirmCharge",true).Single();
                         Check(!save.Enabled && amount.Text=="" && d.Controls.Find("ChargeDetails",true).Single().Text.Contains(original.Model),"the review identifies the real receipt and requires a verified amount");
-                        if(shots!=null)CaptureRecovery(d,shots,"QuotaDesk-2.26.0-billing");
+                        if(shots!=null)CaptureRecovery(d,shots,"QuotaDesk-2.27.0-billing");
                         amount.Text="-1";Check(!save.Enabled,"cannot enter a negative bill");amount.Text="0.0213";save.PerformClick();
                     });
                     Check(!billing.Enabled && billing.Text=="費用已核對","the original dialog reflects successful reconciliation");
@@ -184,11 +184,11 @@ namespace QuotaDesk
                         Application.DoEvents();CommandCaptions(tools);CommandCaptions(commands);
                     }
                     var details=(Button)group.Controls.Find("ReadFull",true).Single();Check(details.Bounds.IntersectsWith(details.Parent.ClientRectangle),"error action is reachable from the conversation");
-                    if(shots!=null)CaptureRecovery(group,shots,"QuotaDesk-2.26.0-compact");
+                    if(shots!=null)CaptureRecovery(group,shots,"QuotaDesk-2.27.0-compact");
                     InDialog<Form>(details.PerformClick,d=>{
                         var action=(Button)d.Controls.Find("OpenPendingSeat",true).Single();
                         Check(d.Controls.Find("TurnDetails",true).Single().Text.Contains("第 2 輪") && action.Visible,"legacy error explains the pending seat and links to it");
-                        if(shots!=null)CaptureRecovery(d,shots,"QuotaDesk-2.26.0-recovery");
+                        if(shots!=null)CaptureRecovery(d,shots,"QuotaDesk-2.27.0-recovery");
                         action.PerformClick();
                     });
                     Application.DoEvents();

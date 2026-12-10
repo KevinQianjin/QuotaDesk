@@ -115,7 +115,7 @@ namespace QuotaDesk
                             list.SelectedItem=list.Items.Cast<object>().OfType<CardModel>().Single(m=>m.Id=="deepseek-v4-pro");
                             ((Button)picker.Controls.Find("ModelApply",true)[0]).PerformClick();
                         });
-                        SaveDialogShot(d,shots,"QuotaDesk-2.26.0-discussion");((Button)d.Controls.Find("DiscussionPreview",true)[0]).PerformClick();
+                        SaveDialogShot(d,shots,"QuotaDesk-2.27.0-discussion");((Button)d.Controls.Find("DiscussionPreview",true)[0]).PerformClick();
                     });
                     Until(()=>error!=null || (confirmed && !hub.Busy(p.Id) && history.Transcript.Contains("討論總結") && history.Controls.Find("FollowDiscussion",true).Length>0),"live conversation ends with a visible summary");
                     if(error!=null)throw error;

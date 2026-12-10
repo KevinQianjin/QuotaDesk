@@ -15,7 +15,7 @@ namespace QuotaDesk
         private readonly List<Hit> hits=new List<Hit>();
         private readonly Queue<CrewReport> deliveries=new Queue<CrewReport>();
         private readonly HashSet<string> seen=new HashSet<string>();
-        private readonly Timer frames=new Timer{Interval=50};
+        private readonly Timer frames=new Timer{Interval=30};
         private readonly Stopwatch watch=new Stopwatch();
         private readonly Func<double> clock;
         private readonly ToolTip help=new ToolTip();
@@ -24,9 +24,10 @@ namespace QuotaDesk
         private CrewState state;
         private CrewReport delivering;
         private StudioTrip trip;
+        private double guideUntil=-1;
         private double since,yaw=.43,pitch=.55,zoom=1;
         private int selection=-1,documents,canvasW,canvasH;
-        private bool viewDirty=true,focus,labels=true,running,motion=true,suspended,dragging,moved,roomDirty=true;
+        private bool viewDirty=true,bossView,focus,labels=true,running,motion=true,suspended,dragging,moved,roomDirty=true;
         private string pulse,pulseId,staticSignature;
         private CardLiveReply live;
         internal void ShowLive(CardLiveReply value){if(live==value)return;live=value;Invalidate();}
@@ -34,11 +35,13 @@ namespace QuotaDesk
         internal event Action<int> SeatSelected;
         internal event Action CabinetOpened;
         internal event Action<string> ReplyOpened;
-        internal event Action BossSelected;
+        internal event Action BossSelected,AgendaOpened;
+        private int quality;
+        internal int Quality{set{if(quality!=value){quality=value;CameraChanged();}}}
         internal bool Motion
         {
             get{return motion;}
-            set{if(motion==value)return;motion=value;if(!value)ResetDeliveries();Animate();Invalidate();}
+            set{if(motion==value)return;motion=value;if(!value){ResetDeliveries();guideUntil=-1;}Animate();Invalidate();}
         }
         internal bool Suspended
         {
@@ -50,18 +53,19 @@ namespace QuotaDesk
             clock=externalClock;Name="CrewScene";AccessibleName="協作指揮室 3D 場景";AccessibleRole=AccessibleRole.Graphic;Dock=DockStyle.Fill;TabStop=true;
             SetStyle(ControlStyles.UserPaint|ControlStyles.AllPaintingInWmPaint|ControlStyles.OptimizedDoubleBuffer|ControlStyles.ResizeRedraw|ControlStyles.Selectable,true);
             frames.Tick+=(s,e)=>{Advance();Invalidate();};
-            VisibleChanged+=(s,e)=>Animate();help.SetToolTip(this,"水平或上下拖曳旋轉 · 滾輪縮放 · 點人物查看任務 · 點氣泡閱讀全文");
+            VisibleChanged+=(s,e)=>Animate();help.SetToolTip(this,"水平或上下拖曳旋轉 · 滾輪縮放 · 點主管寫指示 · 點會議螢幕看議程 · 點氣泡閱讀全文");
         }
         private double Now{get{return clock!=null?clock():watch.Elapsed.TotalSeconds;}}
         internal double TripDuration{get{return trip==null?0:trip.Duration;}}
         internal string DeliveryAction{get{return trip==null?null:trip.Sample(Now-since).Action;}}
-        internal bool FocusWork{get{return focus;}set{if(focus!=value){focus=value;CameraChanged();}}}
+        internal bool FocusWork{get{return focus;}set{if(focus!=value || bossView && value){focus=value;bossView=false;CameraChanged();}}}
         internal bool Labels{get{return labels;}set{labels=value;Invalidate();}}
         internal void Home(){focus=false;Camera(0);}
         internal void Camera(int view)
         {
-            yaw=view==1?1.27:view==2?.001:view==3?0:.43;
-            pitch=view==1?.27:view==2?1.50:view==3?.33:.55;zoom=1;CameraChanged();
+            bossView=view==4;if(bossView)focus=false;
+            yaw=bossView?.54:view==1?1.27:view==2?.001:view==3?0:.43;
+            pitch=bossView?.38:view==1?.27:view==2?1.50:view==3?.33:.55;zoom=1;CameraChanged();
         }
         private void CameraChanged(){viewDirty=roomDirty=true;Invalidate();}
         internal void SelectSeat(int seat){if(selection!=seat){selection=seat;roomDirty=true;Invalidate();}}
@@ -69,7 +73,7 @@ namespace QuotaDesk
         private void ResetDeliveries(){deliveries.Clear();delivering=null;trip=null;roomDirty=true;}
         internal void Bind(CrewState next,int count,bool active,bool initial)
         {
-            if(initial){ResetDeliveries();seen.Clear();pulse=null;pulseId=null;}
+            if(initial){guideUntil=-1;ResetDeliveries();seen.Clear();pulse=null;pulseId=null;}
             state=next;documents=count;running=active;roomDirty=true;
             if(next!=null && (floor==null || floor.Seats.Length!=next.Members.Length)){ResetDeliveries();floor=new StudioFloor(next.Members.Length);CameraChanged();}
             var current=new HashSet<string>();
@@ -78,6 +82,11 @@ namespace QuotaDesk
                 if(seen.Add(key) && !initial && motion && report.Seat>=0 && report.Seat<floor.Seats.Length && File.Exists(report.File))deliveries.Enqueue(report);
             }
             seen.IntersectWith(current);Animate();Invalidate();
+        }
+        internal void BossDirected()
+        {
+            if(!Motion || suspended || !Visible)return;
+            guideUntil=Now+2.0;roomDirty=true;Animate();Invalidate();
         }
         internal void DeliverBoss(string file)
         {
@@ -94,20 +103,21 @@ namespace QuotaDesk
         }
         private void Advance()
         {
+            if(guideUntil>=0 && Now>=guideUntil){guideUntil=-1;roomDirty=true;Animate();}
             if(trip!=null && Now-since>=trip.Duration){trip=null;delivering=null;roomDirty=true;Animate();}
         }
         private void Animate()
         {
             bool visible=Visible && !suspended && !IsDisposed && motion;
             if(visible)StartDelivery();
-            bool live=visible && (running || trip!=null);
+            bool live=visible && (running || trip!=null || guideUntil>=0);
             if(live)watch.Start();else watch.Stop();
             frames.Enabled=live && clock==null;
         }
         internal string Pose(int i)
         {
             if(delivering!=null && delivering.Seat==i){string a=DeliveryAction;return a=="打字"?a:"歸檔";}
-            if(i<0)return "主管";
+            if(i<0)return guideUntil>=0?"主管指導":"主管";
             if(state==null)return "等候";
             if(i==state.Next && (state.Status=="需處理" || state.Status=="已停止" || state.Status=="已暫停"))return state.Status;
             if(i==state.Next && running && state.InFlight!=null){
@@ -121,7 +131,7 @@ namespace QuotaDesk
         }
         private StudioPose Actor(int i)
         {return delivering!=null && delivering.Seat==i?trip.Sample(Now-since):StudioPose.Seated(floor.Home(i),Pose(i));}
-        private bool Moving(int i){return delivering!=null && delivering.Seat==i || motion && running && i>=0 && i==state.Next;}
+        private bool Moving(int i){return delivering!=null && delivering.Seat==i || i<0 && guideUntil>=0 || motion && running && i>=0 && i==state.Next;}
         private void DrawActor(int i,StudioPose pose,double time)
         {
             renderer.ObjectId=i;StudioFurniture.Chair(renderer,floor.Home(i),pose.Chair,i<0?0x8a7554:StudioRenderer.Blend(StudioFurniture.Coats[i],0x49565b,.36));
@@ -132,13 +142,14 @@ namespace QuotaDesk
             base.OnPaint(e);if(Width<8 || Height<8 || suspended)return;
             if(state==null || floor==null){e.Graphics.Clear(Ui.Dark?Color.FromArgb(37,49,53):Color.FromArgb(238,239,230));return;}
             Advance();
-            double factor=Math.Min(1.32,Math.Min(1220.0/Width,880.0/Height));
+            double factor=quality==1?Math.Min(1.4,Math.Min(1440.0/Width,960.0/Height)):quality==2?Math.Min(.82,Math.Min(710.0/Width,490.0/Height)):Math.Min(1,Math.Min(1060.0/Width,710.0/Height));
             int w=(int)Math.Round(Width*factor),h=(int)Math.Round(Height*factor);
             if(renderer==null || canvasW!=w || canvasH!=h){
                 if(renderer!=null)renderer.Dispose();canvasW=w;canvasH=h;renderer=new StudioRenderer(w,h,floor,yaw,pitch,zoom,focus);roomDirty=true;viewDirty=false;
             }else if(viewDirty){renderer.SetView(floor,yaw,pitch,zoom,focus);viewDirty=false;}
+            if(bossView)renderer.CenterOn(floor.Boss.At(0,.94,.30),zoom);
             string signature=Ui.Dark+"/"+(int)Ui.Body.SizeInPoints+"/"+(delivering==null?-3:delivering.Seat)+"/"+(running && motion?state.Next:-3);
-            int first=floor.Seats.Length==1?0:-1;
+            int first=focus && floor.Seats.Length==1?0:-1;
             if(roomDirty || staticSignature!=signature){
                 StudioFurniture.Room(renderer,floor,state,selection,Ui.Dark);
                 for(int i=first;i<floor.Seats.Length;i++)if(!Moving(i))DrawActor(i,Actor(i),0);
@@ -168,7 +179,7 @@ namespace QuotaDesk
                 Bubble(g,new PointF(x,Ui.Small.Height+14),head,reply,StudioRenderer.ColorOf(StudioFurniture.Coats[reply.Seat]),taken);
             }
             var archive=P(floor.Cabinet.At(0,1.73,0));Nameplate(g,archive,"檔案櫃  "+documents,StudioRenderer.ColorOf(0x417467),-2,taken);
-            if(floor.Seats.Length>1 && Width>=580)Nameplate(g,P(Actor(-1).Position.Add(0,.04,.46)),"你 · 主管",StudioRenderer.ColorOf(0x99713a),-1,taken);
+            if(!(focus && floor.Seats.Length==1) && Width>=500)Nameplate(g,P(Actor(-1).Position.Add(0,.04,.46)),guideUntil>=0?"主管 · 已送出指導":"你 · 主管",StudioRenderer.ColorOf(0x99713a),-1,taken);
             for(int i=0;i<floor.Seats.Length;i++){
                 bool show=i==selection || running && state.Next==i || delivering!=null && delivering.Seat==i;
                 if(!show)continue;
@@ -247,13 +258,14 @@ namespace QuotaDesk
             if(hit!=null && hit.Turn!=null){if(ReplyOpened!=null)ReplyOpened(hit.Turn);}
             else if(id==-2){if(CabinetOpened!=null)CabinetOpened();}
             else if(id==-1){if(BossSelected!=null)BossSelected();}
+            else if(id==-3){if(AgendaOpened!=null)AgendaOpened();}
             else if(id>=0 && SeatSelected!=null)SeatSelected(id);
         }
         protected override void OnMouseWheel(MouseEventArgs e){base.OnMouseWheel(e);zoom=Math.Min(2.25,Math.Max(.70,zoom+Math.Sign(e.Delta)*.12));CameraChanged();}
         protected override bool IsInputKey(Keys key){return key==Keys.Left || key==Keys.Right || key==Keys.Up || key==Keys.Down || base.IsInputKey(key);}
         protected override void OnKeyDown(KeyEventArgs e)
         {
-            base.OnKeyDown(e);switch(e.KeyCode){case Keys.Left:yaw-=.15;break;case Keys.Right:yaw+=.15;break;
+            base.OnKeyDown(e);switch(e.KeyCode){case Keys.B:if(BossSelected!=null)BossSelected();return;case Keys.G:if(AgendaOpened!=null)AgendaOpened();return;case Keys.Left:yaw-=.15;break;case Keys.Right:yaw+=.15;break;
                 case Keys.Up:pitch=Math.Min(1.53,pitch+.12);break;case Keys.Down:pitch=Math.Max(.16,pitch-.12);break;case Keys.Home:Home();return;default:return;}
             CameraChanged();
         }

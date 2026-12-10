@@ -14,6 +14,8 @@ namespace QuotaDesk
         {
             internal string Key, Author, Time, Body, Preview, Revision, FollowId, DiscussId, DetailId, Repair;
             internal int Part,Offset;
+            internal string FileCaption,Stored,Excerpt;
+            internal ReplyDocument FullDocument;
             internal ReplyDocument Document;
             internal bool Answer,Pending;
             internal bool Summary,Expanded,CanFold,Continuation,Slice;
@@ -23,7 +25,7 @@ namespace QuotaDesk
             internal float MeasuredScale;
             internal bool Same(Entry other)
             {
-                return Repair==other.Repair && Key==other.Key && Author==other.Author && Time==other.Time && Body==other.Body && Revision==other.Revision &&
+                return FileCaption==other.FileCaption && Stored==other.Stored && Repair==other.Repair && Key==other.Key && Author==other.Author && Time==other.Time && Body==other.Body && Revision==other.Revision &&
                     FollowId==other.FollowId && DiscussId==other.DiscussId && DetailId==other.DetailId && Answer==other.Answer && Pending==other.Pending && Summary==other.Summary &&
                     User==other.User && Day==other.Day && Empty==other.Empty && Error==other.Error;
             }
@@ -42,6 +44,15 @@ namespace QuotaDesk
         internal Func<string,Action> PendingCrewAction;
         internal Action<string> FixTurn;
         internal Func<string,Action<IWin32Window>> PendingChargeAction;
+        internal Func<string,string> LoadFull;
+        internal Action<string> OpenFile;
+        private Dictionary<string,string> fileLabels=new Dictionary<string,string>();
+        private readonly Button newReply;
+        internal void SetFiles(IEnumerable<RelayExport> files)
+        {
+            fileLabels=files.Where(f=>!string.IsNullOrEmpty(f.Turn)).GroupBy(f=>f.Turn)
+                .ToDictionary(g=>g.Key,g=>g.First().Path.EndsWith(".docx",StringComparison.OrdinalIgnoreCase)?"開啟 Word":"開啟文件");
+        }
         private bool lastBusy;
         private int contentHeight;
         private float scale = 1;
@@ -76,7 +87,10 @@ namespace QuotaDesk
             Controls.Add(viewport);
             Controls.Add(scroll);
             scroll.Visible = false;
-            scroll.ValueChanged += (s, e) => PlaceRows();
+            newReply=WorkspaceFileUi.Button("JumpToReply","有新回覆 ↓",true,()=>{scroll.Value=Limit;});
+            newReply.AccessibleName="移到最新回覆";newReply.Visible=false;Controls.Add(newReply);newReply.BringToFront();
+            Resize+=(s,e)=>newReply.Location=new Point(Math.Max(0,(ClientSize.Width-newReply.Width)/2),Math.Max(0,Height-newReply.Height-8));
+            scroll.ValueChanged += (s, e) => {PlaceRows();if(AtEnd())newReply.Visible=false;};
             MouseWheel += Wheel;
             viewport.MouseWheel += Wheel;
             Ui.StyleMenu(copyMenu);
@@ -135,7 +149,8 @@ namespace QuotaDesk
                 string repair=FixTurn==null || (turn.State!="需處理" && (turn.State!="處理中" || busy))?null:
                     turn.FinishReason=="length"?"調整輸出上限":turn.Target==Services.Codex && turn.CodexTurnId!=null?"核對原回覆":
                     turn.BlockingReceipt!=null?"核對這筆費用":turn.Discussion!=null?"處理這一步":"調整本輪設定";
-                next.Add(new Entry { Key=key,Repair=repair,Pending=busy && turn.Target==Services.Codex && turn.State=="處理中",Answer=state=="已完成" && !string.IsNullOrWhiteSpace(turn.Reply),Summary=turn.GroupFinal || turn.Phase=="討論總結",DetailId=detailReply!=null && state=="已完成" && !string.IsNullOrWhiteSpace(turn.Reply)?turn.Id:null,Error = state == "需處理" || (turn.State=="處理中" && !busy), DiscussId=turn.Discussion==null && turn.State=="已完成" && !string.IsNullOrWhiteSpace(turn.Reply)?turn.Id:null,
+                string label;fileLabels.TryGetValue(key,out label);
+                next.Add(new Entry { Key=key,FileCaption=label,Stored=turn.ReplyHash,Excerpt=turn.Reply,Repair=repair,Pending=busy && turn.Target==Services.Codex && turn.State=="處理中",Answer=state=="已完成" && !string.IsNullOrWhiteSpace(turn.Reply),Summary=turn.GroupFinal || turn.Phase=="討論總結",DetailId=detailReply!=null && state=="已完成" && !string.IsNullOrWhiteSpace(turn.Reply)?turn.Id:null,Error = state == "需處理" || (turn.State=="處理中" && !busy), DiscussId=turn.Discussion==null && turn.State=="已完成" && !string.IsNullOrWhiteSpace(turn.Reply)?turn.Id:null,
                     FollowId = followDiscussion!=null && (turn.GroupFinal || turn.Phase=="討論總結") && turn.State=="已完成" ? turn.Id : null,
                     Author = turn.Target, Time = status, Body = string.Join("\n", parts), Revision = version });
             }
@@ -148,7 +163,7 @@ namespace QuotaDesk
         {
             lastBusy=busy;bool follow=newJob || AtEnd();int offset=scroll.Value;
             var anchor=entries.LastOrDefault(e=>e.Top<=offset);
-            if(newJob)expansion.Clear();
+            if(newJob){expansion.Clear();newReply.Visible=false;}
             var next=Describe(turns,goal,busy,saved,legacyFlow);
             if(!newJob && next.Count==messages.Count && next.Zip(messages,(a,b)=>a.Same(b)).All(same=>same))return;
             var previous=messages.LastOrDefault(e=>e.Answer);
@@ -165,6 +180,7 @@ namespace QuotaDesk
             messages.Clear();messages.AddRange(next);BuildEntries();
             Reflow(follow,offset);
             if(earlier){scroll.Value=0;return;}
+            if(!follow && !newJob && next.Any(e=>e.Answer && (!existing.ContainsKey(e.Key) || !existing[e.Key].Answer)))newReply.Visible=true;
             var latest=messages.LastOrDefault();
             if(follow && latest!=null && latest.Answer && (newJob || previous==null || previous.Key!=latest.Key || previous.Body!=latest.Body))
             {
@@ -183,7 +199,7 @@ namespace QuotaDesk
             if(sample==null || !Visible)return;
             var entry=messages.LastOrDefault(e=>e.Pending && e.Key==sample.Turn);
             if(entry==null || entry.Body==sample.Text)return;
-            bool follow=AtEnd();entry.Body=sample.Text;entry.Document=ReplyDocument.Parse(entry.Body);entry.MeasuredWidth=-1;
+            bool follow=AtEnd();entry.Body=sample.Text;entry.Document=ReplyDocument.Literal(entry.Body);entry.MeasuredWidth=-1;if(!follow)newReply.Visible=true;
             Reflow(follow,scroll.Value);
         }
 
@@ -194,11 +210,12 @@ namespace QuotaDesk
             foreach(var original in messages)
             {
                 bool selected;
-                bool expanded=!onPaper && (original.Key!=null && expansion.TryGetValue(original.Key,out selected)?selected:original.Summary || original==latest);
+                bool expanded=original.Key!=null && expansion.TryGetValue(original.Key,out selected)?selected:!onPaper && (original.Summary || original==latest);
+                var document=expanded && original.FullDocument!=null?original.FullDocument:original.Document;
                 if(original.Expanded!=expanded){original.MeasuredWidth=-1;original.CanFold=false;original.Expanded=expanded;}
-                if(!expanded || original.Day || original.Error || (original.Document.Text.Length<=3200 && original.Document.Text.Count(c=>c=='\n')<100))
+                if(!expanded || original.Day || original.Error || (original.FullDocument==null && document.Text.Length<=3200 && document.Text.Count(c=>c=='\n')<100))
                 {entries.Add(original);continue;}
-                string value=original.Document.Text;int at=0,part=0;
+                string value=document.Text;int at=0,part=0;
                 do
                 {
                     int end=Math.Min(value.Length,at+3200),lines=0;
@@ -209,9 +226,9 @@ namespace QuotaDesk
                         if(boundary>=at)end=boundary+1;
                         if(char.IsHighSurrogate(value[end-1]))end--;
                     }
-                    var piece=new Entry{Key=original.Key,Slice=true,Part=part,Offset=at,Document=original.Document,Answer=original.Answer,Expanded=true,Continuation=part>0,User=original.User,
+                    var piece=new Entry{Key=original.Key,Slice=true,Part=part,Offset=at,Document=document,FileCaption=part==0?original.FileCaption:null,Answer=original.Answer,Expanded=true,Continuation=part>0,User=original.User,
                         Author=original.Author,Time=original.Time,Body=value.Substring(at,end-at),Revision=part==0?original.Revision:null,
-                        CanFold=part==0 && end<value.Length,DetailId=end==value.Length?original.DetailId:null,
+                        CanFold=part==0,DetailId=end==value.Length?original.DetailId:null,
                         FollowId=end==value.Length?original.FollowId:null,DiscussId=original.DiscussId};
                     entries.Add(piece);part++;at=end;
                 }while(at<value.Length);
@@ -220,7 +237,13 @@ namespace QuotaDesk
         private void Toggle(Entry item)
         {
             if(item.Error){ReadFull(item);return;}
-            if(onPaper && CanRead(item)){readReply(item.Key);return;}
+            if(!item.Expanded && item.Stored!=null && LoadFull!=null && item.FullDocument==null){
+                string full=LoadFull(item.Key);
+                if(full!=null){
+                    string tail=item.Excerpt!=null && item.Body.StartsWith(item.Excerpt,StringComparison.Ordinal)?item.Body.Substring(item.Excerpt.Length):"";
+                    item.FullDocument=ReplyDocument.Parse(full+tail);
+                }
+            }
             int offset=scroll.Value;
             bool expand=!item.Expanded;expansion[item.Key]=expand;ClearRows();BuildEntries();Reflow(false,offset);
             var first=entries.First(e=>e.Key==item.Key);
@@ -298,7 +321,7 @@ namespace QuotaDesk
         private int AuthorWidth(string name) { return TextRenderer.MeasureText(name, Ui.Bold).Width + 2; }
         private bool CanRead(Entry e){return readReply!=null && e.Answer && !e.Continuation && e.Key!=null;}
         private int TrackLimit{get{return Px(onPaper?1020:850);}}
-        private bool NeedsExpand(Entry entry){return entry.HasFull && !(onPaper && CanRead(entry));}
+        private bool NeedsExpand(Entry entry){return !entry.Continuation && (entry.HasFull || entry.Stored!=null || entry.Expanded && expansion.ContainsKey(entry.Key??""));}
         private int LineHeight {get{return Math.Max(Px(27),Ui.Bold.Height+Px(7));}}
         private int Footer(Entry entry,Control row,int top)
         {
@@ -310,6 +333,7 @@ namespace QuotaDesk
                 if(row!=null){var button=row.Controls[name];if(button!=null){button.Text=label;button.SetBounds(inset+x,top+y,w,height);}}
                 x+=w+gap;any=true;
             };
+            if(entry.FileCaption!=null)add("OpenTurnFile",entry.FileCaption);
             if(entry.Revision!=null)add("ReplyDraft","查看草稿");
             if(CanRead(entry))add("ReadArticle","閱讀全文");
             if(entry.Repair!=null)add("FixTurn",entry.Repair);
@@ -404,6 +428,9 @@ namespace QuotaDesk
             {
                 var read=(SoftButton)Ui.Button("閱讀全文",false,(s,e)=>readReply(entry.Key));read.Name="ReadArticle";read.Tag=entry.Key;read.AccessibleName="閱讀完整回覆與存成文件";
                 read.AutoSize=false;read.Font=Ui.Small;read.Padding=Padding.Empty;read.SetColors(ButtonTone.Quiet);row.Controls.Add(read);
+            }
+            if(entry.FileCaption!=null && OpenFile!=null){
+                var file=WorkspaceFileUi.Button("OpenTurnFile",entry.FileCaption,true,()=>OpenFile(entry.Key));file.AutoSize=false;file.Font=Ui.Small;file.Padding=Padding.Empty;row.Controls.Add(file);
             }
             if (entry.Revision != null)
             {

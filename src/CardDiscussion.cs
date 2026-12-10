@@ -18,6 +18,8 @@ namespace QuotaDesk
     {
         public DiscussionSeat[] Seats;
         public DiscussionSeat Summary,Solo;
+        public bool? Roles {get;set;}
+        public Dictionary<string,string> Avatars=new Dictionary<string,string>();
         public bool Single;
         public int Rounds;
         public bool Produce,LocalDocument,ChatOnly;
@@ -172,7 +174,8 @@ namespace QuotaDesk
         {
             Guid token;if(!Guid.TryParseExact(approved.Id,"N",out token))throw new RelayRefused("請重新開啟討論預覽。");
             string id=approved.Project.Id;CancellationTokenSource cancel;
-            lock(busy){cancel=Enter(id);discussions.Add(id,approved.Project.Job);}
+            WorkspaceRun controls=approved.InWorkspace && approved.RoomPhase==null?new WorkspaceRun(approved.Calls):null;
+            lock(busy){cancel=Enter(id);discussions.Add(id,approved.Project.Job);if(controls!=null)workspaceRuns[id]=controls;}
             var registration=external.Register(cancel.Cancel);
             try
             {
@@ -208,6 +211,10 @@ namespace QuotaDesk
                         for(int index=0;index<plan.Calls;index++)
                         {
                             cancel.Token.ThrowIfCancellationRequested();
+                            if(controls!=null){
+                                string guidance=await controls.BeforeSeat(index,cancel.Token).ConfigureAwait(false);
+                                if(guidance.Length>0)transcript.AppendLine("使用者補充指示").AppendLine(guidance).AppendLine();
+                            }
                             string reply=await Speak(plan,index,transcript.ToString(),sessions,workspace,cancel.Token).ConfigureAwait(false);
                             string excerpt=RelayJson.Short(reply,plan.ExcerptLimit);
                             if(excerpt.Length>0 && char.IsHighSurrogate(excerpt[excerpt.Length-1]))excerpt=excerpt.Substring(0,excerpt.Length-1);
@@ -217,7 +224,7 @@ namespace QuotaDesk
                     finally{if(workspace!=null)RelayFiles.RemoveOwned(workspace);}
                 },cancel.Token).ConfigureAwait(false);
             }
-            finally{registration.Dispose();lock(busy){discussions.Remove(id);Leave(id,cancel);}}
+            finally{registration.Dispose();lock(busy){workspaceRuns.Remove(id);discussions.Remove(id);Leave(id,cancel);}}
         }
         private async Task<string> Speak(DiscussionPlan plan,int index,string transcript,Dictionary<DiscussionSeat,string> sessions,RelayDraft workspace,CancellationToken cancel)
         {
@@ -231,7 +238,7 @@ namespace QuotaDesk
             string heading=plan.Heading(index);
             var turn=new CardTurn{Id=Guid.NewGuid().ToString("N"),Discussion=plan.Id,Phase=heading,OpensDiscussion=index==0,Time=DateTime.UtcNow.Ticks,
                 DocumentName=plan.LocalTarget!=null && index==plan.Calls-1?Path.GetFileName(plan.LocalTarget):null,
-                Solo=plan.Single,WorkRoute=plan.InWorkspace?plan.Route:null,Artifact=plan.Produce && index==plan.Calls-1,Edit=plan.FileDraft && index==plan.Calls-1,Effort=seat.Effort,GroupFinal=(!plan.Single || plan.Produce) && index==plan.Calls-1,ContinueEffort=index==plan.Calls-1?plan.ReturnTo.Effort:null,
+                WorkspaceTurn=plan.InWorkspace && plan.RoomPhase==null,Solo=plan.Single,WorkRoute=plan.InWorkspace?plan.Route:null,Artifact=plan.Produce && index==plan.Calls-1,Edit=plan.FileDraft && index==plan.Calls-1,Effort=seat.Effort,GroupFinal=(!plan.Single || plan.Produce) && index==plan.Calls-1,ContinueEffort=index==plan.Calls-1?plan.ReturnTo.Effort:null,
                 ContinueTo=index==plan.Calls-1?plan.ReturnTo.Service:null,ContinueModel=index==plan.Calls-1?plan.ReturnTo.Model:null,
                 Target=seat.Service,Model=seat.Rate!=null?seat.Rate.Model:seat.Model,Message=index==0?plan.Topic:heading,State="處理中",Flow=flow.Id};
             try
@@ -248,7 +255,7 @@ namespace QuotaDesk
                 bool onDisk=plan.LocalWriter(index);
                 if(seat.Rate==null){runtime.Root=onDisk || plan.RoomPhase!=null?RelayFiles.Root(plan.WorkFolder):workspace.Folder;if(onDisk || plan.RoomPhase!=null)session=null;}
                 var preview=new CardPreview{WorkspaceWrite=onDisk,Project=runtime,Session=session,Request=new CardRequest{Target=seat.Service,Model=seat.Model,Effort=seat.Effort},Rate=seat.Rate,Body=body,Instruction=plan.Instruction(index),LocalDocumentInstruction=onDisk?plan.Instruction(index,true):null};
-                if(plan.RoomPhase!=null)preview.Activity=kind=>PublishRoomActivity(p.Id,plan.Id,kind);
+                if(plan.InWorkspace)preview.Activity=kind=>PublishRoomActivity(p.Id,plan.Id,kind);
                 RecordNativeReceipt(preview,p,turn.Id,plan.Id);
                 var response=await InvokeCard(preview,flow,work,binding=>sessions[seat]=binding,cancel).ConfigureAwait(false);
                 return FinishDiscussionAnswer(plan,index,p,turn,flow,onDisk,response.Text,cancel);

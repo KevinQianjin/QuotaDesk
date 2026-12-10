@@ -24,6 +24,7 @@ namespace QuotaDesk
     {
         public string Id,Source,Target,Model,Message,Quote,Reply,State,Flow,Note,TransferNote,Revision,Discussion,Phase,ContinueTo,ContinueModel,Effort,ContinueEffort;
         public bool OpensDiscussion,Artifact,GroupFinal,Solo;
+        public bool WorkspaceTurn {get;set;}
         public string WorkRoute,DocumentName,CodexThreadId,CodexTurnId,CodexDirectory,BlockingReceipt,FinishReason;
         public string ReplyHash;
         public int ReplyBytes;
@@ -100,12 +101,18 @@ namespace QuotaDesk
         internal static string Hash(string value){return RelayJson.Hash(Encoding.UTF8.GetBytes(value));}
         internal static bool AnswerFile(string name)
         {return name!=null && name.Length==71 && name.EndsWith(".answer",StringComparison.Ordinal) && name.Substring(0,64).All(c=>(c>='a' && c<='f') || (c>='0' && c<='9'));}
+        internal TaskCardRecord ReadIndex(RelayProject p)
+        {
+            // The writer atomically replaces this file. An untorn read needs no store lock.
+            var state=RelayJson.Load<TaskCardRecord>(Path.Combine(Store.JobDir(p.Job),Record));
+            if(state!=null && state.Job!=p.Job)throw new IOException("任務卡識別不符。");
+            return state;
+        }
         internal TaskCardRecord Read(RelayProject p,bool full=true)
         {
             lock(Store.Gate)
             {
-                var state=RelayJson.Load<TaskCardRecord>(Path.Combine(Store.JobDir(p.Job),Record));
-                if(state!=null && state.Job!=p.Job)throw new IOException("任務卡識別不符。");
+                var state=ReadIndex(p);
                 if(state!=null)
                 {
                     if(full)foreach(var t in state.Turns.Where(t=>t.ReplyHash!=null))t.Reply=FullReply(p,t);
