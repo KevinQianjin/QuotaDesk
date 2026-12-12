@@ -379,7 +379,7 @@ namespace QuotaDesk
             return any?y+height:0;
         }
 
-        private void Reflow(bool follow, int offset)
+        private void Reflow(bool follow, int offset, bool heightCorrection = false)
         {
             if (layingOut || IsDisposed || Width < 30 || Height < 10) return;
             layingOut = true;
@@ -387,8 +387,11 @@ namespace QuotaDesk
             {
                 int room = Math.Max(1, ClientSize.Width - Px(10));
                 int narrow=Math.Max(1,room-scroll.Width);
-                // Every row is at least 30 logical pixels tall. Long histories need only the final scrollbar width.
-                if((long)entries.Count*Px(30)>ClientSize.Height){scroll.Visible=true;MeasureEntries(narrow);}
+                // A RichEdit correction only adds height. If a scrollbar was
+                // needed, probing the wider layout again would discard the new
+                // height and keep posting the very same correction on Windows.
+                if((heightCorrection && scroll.Visible) || (long)entries.Count*Px(30)>ClientSize.Height)
+                {scroll.Visible=true;MeasureEntries(narrow);}
                 else
                 {
                     MeasureEntries(room);scroll.Visible=contentHeight>ClientSize.Height;
@@ -525,7 +528,7 @@ namespace QuotaDesk
                     measureQueued=true;
                     BeginInvoke((Action)(()=>{
                         measureQueued=false;
-                        if(!IsDisposed && Visible)Reflow(AtEnd(),scroll.Value);
+                        if(!IsDisposed && Visible)Reflow(AtEnd(),scroll.Value,true);
                     }));
                 }
             }
