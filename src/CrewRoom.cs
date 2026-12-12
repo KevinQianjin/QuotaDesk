@@ -146,11 +146,16 @@ namespace QuotaDesk
                 try{
                     using(var g=CreateGraphics()){
                         float scale=g.DpiX/96f;bool narrow=grid.Width<790*scale;
+                        // The workspace canvas already frames the room. In a short
+                        // window keep the stage inset, but avoid a second outer gutter.
+                        bool small=embedded && grid.Height<500*scale;
+                        if(embedded)grid.Padding=small?Padding.Empty:new Padding(4);
                         int width=Math.Max(1,grid.ClientSize.Width-grid.Padding.Horizontal);
                         bool reading=readingTurn!=null;
                         command.ColumnStyles[0].Width=CommandStrip.TextWidth(g,command.GetControlFromPosition(0,0).Text,Ui.Bold)+18*scale;
                         command.ColumnStyles[2].Width=CommandStrip.TextWidth(g,guide.Text,guide.Font)+36*scale;
                         side.Visible=reading || teamPanel.Checked && !narrow && pages.SelectedIndex!=2;
+                        if(embedded)stage.Margin=small && !side.Visible?Padding.Empty:new Padding(0,3,8,2);
                         body.ColumnStyles[1].Width=reading?(narrow?Math.Max(1,body.Width):(int)Math.Min(body.Width*.44,510*scale)):side.Visible?(int)(238*scale):0;
                         teamPanel.Enabled=!narrow && pages.SelectedIndex!=2;
                         head.ColumnStyles[0].Width=narrow || embedded?0:(int)(155*scale);head.GetControlFromPosition(0,0).Visible=!narrow && !embedded;
@@ -163,7 +168,6 @@ namespace QuotaDesk
                         }else grid.RowStyles[1].Height=toolbar.RequiredHeight(width)+6*scale;
                         grid.RowStyles[5].Height=bar.RequiredHeight(width)+6*scale;
                         if(embedded){
-                            bool small=grid.Height<500*scale;
                             bool advisory=showNotice || state!=null && (state.Status=="需處理" || state.Status.StartsWith("待") || state.Status=="已完成" || !wasRunning && state.InFlight!=null);
                             bool showGuide=!projected && (!small || advisory);
                             lastGuide.Visible=showGuide;
