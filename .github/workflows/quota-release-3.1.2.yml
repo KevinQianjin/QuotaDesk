@@ -17,14 +17,14 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           git init --quiet .
-          git fetch --quiet --depth=1 "https://github.com/$env:GITHUB_REPOSITORY.git" $env:GITHUB_SHA 206d161e2bceef169e69e278e6ab3a6bf8256339
+          git fetch --quiet --depth=1 "https://github.com/$env:GITHUB_REPOSITORY.git" $env:GITHUB_SHA 4fd49aa271132f54fbc24a5105b5178f7080645a
           if ($LASTEXITCODE) { throw 'Could not fetch the package.' }
           git -c core.autocrlf=false checkout --quiet --detach FETCH_HEAD
           if ($LASTEXITCODE -or (git rev-parse HEAD) -ne $env:GITHUB_SHA) { throw 'Checkout failed.' }
-          git diff --exit-code 206d161e2bceef169e69e278e6ab3a6bf8256339 HEAD -- src tests assets helper tools build.cmd LICENSE README.md
+          git diff --exit-code 4fd49aa271132f54fbc24a5105b5178f7080645a HEAD -- src tests assets helper tools build.cmd LICENSE README.md
           if ($LASTEXITCODE) { throw 'Application sources differ from the release commit.' }
           $zip = 'release-assets/v3.1.2/QuotaDesk-Windows-3.1.2.zip'
-          if ((Get-FileHash $zip).Hash -ne '63434995618310d521f3db8d144622ec9d77630676166b737b994d0a6f1ba491') { throw 'Unexpected archive hash.' }
+          if ((Get-FileHash $zip).Hash -ne 'f65bf480f6696c5301d57a4657ad176c49a9b7b48c561ef320050eb5a69a6c08') { throw 'Unexpected archive hash.' }
           Expand-Archive $zip 'unpacked'
           $sources = @(git ls-files -- .gitignore LICENSE README.md assets build.cmd helper src tests tools)
           if ($LASTEXITCODE -or $sources.Count -ne 214) { throw 'Unexpected file list.' }
@@ -75,6 +75,11 @@ jobs:
           while (-not $test.WaitForExit(30000)) {
             $test.Refresh()
             $status = "$Suite $($test.MainWindowTitle) CPU $([int]$test.CPU)s"
+            if ($Suite -contains '--ui') {
+              $fixtures = Get-ChildItem -Path $env:TEMP -Filter 'quota-test-*' -Directory
+              $recent = $fixtures | Get-ChildItem -Recurse -File -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+              if ($recent) { $status += " · latest fixture $($recent.Name)" }
+            }
             Write-Host "::notice::$status"
             if ((Get-Date) -gt $limit) {
               $test.Kill($true)
@@ -138,13 +143,13 @@ jobs:
         run: |
           set -euo pipefail
           draft="repos/$GITHUB_REPOSITORY/releases/479433917"
-          gh api "$draft" | jq -e '.draft and (.prerelease | not) and .tag_name == "v3.1.2" and .target_commitish == "206d161e2bceef169e69e278e6ab3a6bf8256339"'
+          gh api "$draft" | jq -e '.draft and (.prerelease | not) and .tag_name == "v3.1.2" and .target_commitish == "4fd49aa271132f54fbc24a5105b5178f7080645a"'
           git init --quiet .
           git fetch --quiet --depth=1 "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
           git -c core.autocrlf=false checkout --quiet --detach FETCH_HEAD
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           cd release-assets/v3.1.2
-          echo 'b4cd4b57f392db1650a5cb7d2f0ee2ecc5bba79207f4ead2c2c3f232e40b1c98  SHA256SUMS.txt' | sha256sum --check --strict
+          echo '175436d76392c68d5a74501351530befb8523989f3e5227e57bb9b9b1ef0b592  SHA256SUMS.txt' | sha256sum --check --strict
           sha256sum --check --strict SHA256SUMS.txt
           for file in QuotaDesk-3.1.2.exe QuotaDesk-Windows-3.1.2.zip QuotaDesk-3.1.2-quick-start.txt LICENSE.txt SHA256SUMS.txt; do
             digest="sha256:$(sha256sum "$file" | cut -d' ' -f1)"
