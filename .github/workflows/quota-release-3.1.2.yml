@@ -1,4 +1,4 @@
-name: Verify QuotaDesk 3.1.2
+name: Diagnose QuotaDesk 3.1.2 dashboard sizes
 on:
   push:
     branches: ['release-files/v3.1.2']
@@ -54,6 +54,14 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           # Split the test invocations into steps so a timeout identifies the failing suite.
+          # Collect every failing viewport in one pass on the hosted Windows runner.
+          $file = 'tests/Tests.cs'
+          $tests = Get-Content -Raw $file
+          $tests = $tests.Replace('string longName = "Gemini "', 'var issues = new List<string>(); string longName = "Gemini "')
+          $tests = $tests.Replace('Check(details == null, "viewport "', 'if (details != null) issues.Add("viewport "')
+          $tests = $tests.Replace('            }' + [char]10 + '        }' + [char]10 + [char]10 + '        private static string VerifyOverview(', '            }' + [char]10 + '            foreach (var issue in issues.Distinct()) Console.WriteLine(issue); Check(issues.Count == 0,"one or more viewports failed");' + [char]10 + '        }' + [char]10 + [char]10 + '        private static string VerifyOverview(')
+          if (-not $tests.Contains('Check(issues.Count == 0')) { throw 'Could not attach the diagnostic reporters.' }
+          Set-Content $file $tests -Encoding utf8
           $script = Get-Content -Raw ./build.cmd
           $start = $script.IndexOf('bin\QuotaDesk.Tests.exe --ui')
           $end = $script.IndexOf(':missing', $start)
@@ -87,84 +95,13 @@ jobs:
             }
           }
           $test.WaitForExit()
-          $result = (Get-Content -Path $out,$err | Select-Object -Last 10) -join ' '
+          Get-Content $out,$err | ForEach-Object { Write-Host $_ }
+          $result = (Get-Content -Path $out,$err | Select-Object -First 3) -join ' '
           if ($test.ExitCode -ne 0 -or $result -notmatch 'PASS [0-9]+') { Write-Host "::error::$Suite $result"; throw "Failed $Suite" }
           Write-Host "::notice::$result"
           '@ | Set-Content -Path ./run-suite.ps1 -Encoding utf8
-      - name: Interrupted saves and locked projects
-        shell: pwsh
-        working-directory: unpacked/source
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        run: .\run-suite.ps1 -Suite @('--memory-recovery')
-      - name: English desktop and language selection
-        shell: pwsh
-        working-directory: unpacked/source
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        run: .\run-suite.ps1 -Suite @('--english')
       - name: Responsive dashboard
         shell: pwsh
         working-directory: unpacked/source
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: .\run-suite.ps1 -Suite @('--layout','--english')
-      - name: Saved memory
-        shell: pwsh
-        working-directory: unpacked/source
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        run: .\run-suite.ps1 -Suite @('--memory')
-      - name: Project navigation
-        shell: pwsh
-        working-directory: unpacked/source
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        run: .\run-suite.ps1 -Suite @('--workbench')
-      - name: Team collaboration
-        shell: pwsh
-        working-directory: unpacked/source
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        run: .\run-suite.ps1 -Suite @('--crew')
-      - name: Turn recovery
-        shell: pwsh
-        working-directory: unpacked/source
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        run: .\run-suite.ps1 -Suite @('--recovery')
-      - name: Workflow checks
-        shell: pwsh
-        working-directory: unpacked/source
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        run: .\run-suite.ps1 -Suite @('--automation')
-      - name: Windows Forms integration
-        shell: pwsh
-        working-directory: unpacked/source
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        run: .\run-suite.ps1 -Suite @('--ui')
-
-  upload:
-    needs: windows
-    if: github.repository == 'KevinQianjin/QuotaDesk' && !github.event.deleted
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    timeout-minutes: 8
-    steps:
-      - name: Check digests and attach verified assets to the 3.1.2 draft
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          draft="repos/$GITHUB_REPOSITORY/releases/479433917"
-          gh api "$draft" | jq -e '.draft and (.prerelease | not) and .tag_name == "v3.1.2" and .target_commitish == "63fcaeca4f7b3569dfc5233c11a33d14ce2a64d0"'
-          git init --quiet .
-          git fetch --quiet --depth=1 "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
-          git -c core.autocrlf=false checkout --quiet --detach FETCH_HEAD
-          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          cd release-assets/v3.1.2
-          echo 'f1b4731fa75aeffb19ebdb7f6ef053347527c0c2d2f6aeafc752dc30d43d2b03  SHA256SUMS.txt' | sha256sum --check --strict
-          sha256sum --check --strict SHA256SUMS.txt
-          for file in QuotaDesk-3.1.2.exe QuotaDesk-Windows-3.1.2.zip QuotaDesk-3.1.2-quick-start.txt LICENSE.txt SHA256SUMS.txt; do
-            digest="sha256:$(sha256sum "$file" | cut -d' ' -f1)"
-            asset_digest() { gh api "$draft/assets" | jq -r --arg file "$file" '.[] | select(.name == $file) | .digest'; }
-            if [[ -z "$(asset_digest)" ]]; then
-              gh release upload v3.1.2 "$file" --repo "$GITHUB_REPOSITORY"
-            fi
-            test "$(asset_digest)" = "$digest"
-          done
