@@ -19,7 +19,7 @@ namespace QuotaDesk
             var http=new CardApiFixture{Answer="API 完整發言。"};
             using(var hub=new RelayController(Path.Combine(folder,"state"),s=>new Connection("test-key","local"),()=>exe,()=>null,s=>null,http,null,null,()=>exe))
             {
-                hub.Store.Put(p);var owner=hub.Cards.Read(p).Owner;
+                hub.Store.Put(p);KeepOfficial(hub,p);var owner=hub.Cards.Read(p).Owner;
                 var seats=new[]{new DiscussionSeat{Service=Services.DeepSeek,Model="deepseek-flash"},
                     new DiscussionSeat{Service=Services.Antigravity,Model="gemini-sample-high"},new DiscussionSeat{Service=Services.Codex}};
                 var plan=hub.PreviewDiscussion(p.Id,"是否應先做小規模試行？",seats,2,false);

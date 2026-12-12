@@ -17,7 +17,7 @@ namespace QuotaDesk
             var http=new CardApiFixture();
             using(var hub=new RelayController(Path.Combine(dir,"state"),s=>new Connection("test-key","local"),()=>exe,()=>null,s=>null,http,null,null,()=>exe))
             {
-                hub.Store.Put(p);
+                hub.Store.Put(p);KeepOfficial(hub,p);
                 string why;
                 var codex=hub.ListCardModels(Services.Codex,p,CancellationToken.None);var agy=hub.ListCardModels(Services.Antigravity,p,CancellationToken.None);
                 Check(codex.Count==2 && codex[0].Id=="sample-mini" && codex[0].IsDefault && codex[1].HighEffort,"paged Codex catalogue prefers wire IDs and filters hidden models");

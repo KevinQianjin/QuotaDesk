@@ -9,43 +9,40 @@ namespace QuotaDesk
 {
     internal sealed partial class GroupWorkspace
     {
-        private void ConfigureTeam(bool suggest)
+        private void ConfigureTeam(bool suggest,int index=-1)
         {
+            if(openingHistory || preparing)return;
             var p=EnsureProject();
+            if(hub.Busy(p.Id) && (crewPage==null || !crewPage.InSession))throw new RelayRefused("本輪完成後可調整分工。");
+            var previous=activeView;
             InStudio(room=>{
                 string goal=input.Text.Trim();
-                if(room.EditTeam(goal,suggest)){
+                if(room.EditTeam(goal,suggest,index)){
                     settings.Single=false;settings.Roles=true;quote=quoteId=null;
-                    if(ViewRecord(p).Crew.Goal==goal)input.Clear();
+                    if(ViewRecord(p).Crew!=null && ViewRecord(p).Crew.Goal==goal)input.Clear();
                     SetMode();SaveInput();room.ReloadScene();Navigate(WorkspaceView.Studio);
-                }
+                }else if(previous==WorkspaceView.Conversation)Navigate(previous);
             });
         }
-        private void OpenMemory()
+        private void OpenMemory(){MemoryCenter(null,false);}
+        private void MemoryCenter(string slot,bool privacy)
         {
-            var p=EnsureProject();var data=hub.Cards.Read(p,false);var memory=data.Journal;
-            using(var view=new Form{MinimumSize=new Size(545,480)}){
-                var grid=QuotaToolUi.Layout(view,"專案記憶 · "+p.Name,new Size(730,606),44,-1,32,62,32,66,43,49);
-                grid.Controls.Add(Ui.Label(string.IsNullOrWhiteSpace(memory.Goal)?p.Name:memory.Goal,Ui.Bold,Ui.Ink),0,0);
-                var note=new RichTextBox{ReadOnly=true,DetectUrls=false,BackColor=Ui.Card,ForeColor=Ui.Ink,Font=Ui.Body,Dock=DockStyle.Fill,BorderStyle=BorderStyle.None};
-                note.Text="待辦　"+memory.Open+"\n交付　"+memory.Artifact+"\n\n"+string.Join("\n\n",memory.Notes.AsEnumerable().Reverse());grid.Controls.Add(note,0,1);
-                var prefs=new TextBox{Text=memory.Preferences,Multiline=true,MaxLength=700,ScrollBars=ScrollBars.Vertical,Dock=DockStyle.Fill};
-                var decisions=new TextBox{Text=memory.Decisions,Multiline=true,MaxLength=1200,ScrollBars=ScrollBars.Vertical,Dock=DockStyle.Fill};
-                grid.Controls.Add(Ui.Label("工作偏好",Ui.Body,Ui.Ink),0,2);grid.Controls.Add(prefs,0,3);
-                grid.Controls.Add(Ui.Label("確認保留的決策",Ui.Body,Ui.Ink),0,4);grid.Controls.Add(decisions,0,5);
-                var reuse=new CheckBox{Checked=memory.Share,Name="ShareMemory",Text="附上偏好、決策與最近四則紀要給後續工作模型",Dock=DockStyle.Fill};
-                grid.Controls.Add(reuse,0,6);
-                grid.Controls.Add(WorkspaceFileUi.Button("SaveMemory","儲存記憶",true,()=>Guard(()=>{
-                    if(RelayFiles.HasCredential(prefs.Text+"\n"+decisions.Text))throw new RelayRefused("請先移除疑似憑證。");
-                    lock(hub.Store.Gate){
-                        if(Current==null || Current.Job!=p.Job)throw new RelayRefused("工作已變更。");
-                        var next=hub.Cards.Read(p,false);next.Journal.Preferences=prefs.Text.Trim();
-                        next.Journal.Decisions=decisions.Text.Trim();next.Journal.Share=reuse.Checked;hub.Cards.Save(next);
-                    }
-                    view.Close();
-                })),0,7);
-                view.ShowDialog(this);
+            var p=EnsureProject();
+            if(openingHistory || preparing || hub.Busy(p.Id) || crewPage!=null && crewPage.InSession)
+                throw new RelayRefused("請先暫停工作再管理記憶。");
+            if(privacy)MemoryForm.Privacy(this,hub,p);
+            else using(var book=new MemoryForm(hub,p,slot))book.ShowDialog(this);
+            var bookState=hub.Cards.Read(p,false);
+            if(quoteId!=null && !bookState.Turns.Any(t=>t.Id==quoteId && bookState.Journal.Visible(t))){
+                quote=quoteId=null;SaveInput();
             }
+            pendingDocument=null;priorContent=null;historyStamp=null;preparedReplies=null;
+            RefreshWork(true);
+        }
+        private void PrivateChat()
+        {
+            var p=EnsureProject();
+            using(var view=new PrivateDiscussion(hub,p))view.ShowDialog(this);
         }
         private void ModelReport()
         {

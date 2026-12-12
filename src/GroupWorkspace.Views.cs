@@ -66,6 +66,8 @@ namespace QuotaDesk
                     if(crewPage==null || crewPage.IsDisposed){
                         crewPage=new CrewRoom(hub,(project,path)=>{Navigate(WorkspaceView.Conversation);EditProjectDocument(project,path);},sceneMotion,true);
                         crewPage.WorkspaceRecord=ViewRecord;crewPage.WorkspaceProjection=WorkspaceScene;crewPage.FocusDirective=()=>input.Focus();
+                        crewPage.EditSeat=i=>Guard(()=>ConfigureTeam(false,i));
+                        crewPage.ShowMemory=slot=>Guard(()=>MemoryCenter(slot,false));
                         crewPage.OpenFiles=()=>Navigate(WorkspaceView.Files);
                         crewPage.AttachSelected=()=>share;crewPage.QuotedText=()=>quote;
                         crewPage.Talk=member=>{

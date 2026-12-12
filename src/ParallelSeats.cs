@@ -23,7 +23,7 @@ namespace QuotaDesk
                     foreach(var plan in new[]{a,b}){
                         if(!plan.Single || plan.RoomPhase==null || plan.RoomWriter || plan.LocalTarget!=null ||
                             plan.WorkFolder==null || plan.Share || plan.Produce)throw new RelayRefused("並行工作只接受獨立的唯讀任務。");
-                        var current=PreviewDiscussion(id,plan.Topic,plan.Seats,1,false,null,plan.Excerpt,plan.ReturnTo,true,false,plan.Id,true,null,true,plan.RoomPhase,false,plan.RoomContext);
+                        var current=PreviewDiscussion(id,plan.Topic,plan.Seats,1,false,null,plan.Excerpt,plan.ReturnTo,true,false,plan.Id,true,null,true,plan.RoomPhase,false,plan.RoomContext,plan.RoleKey);
                         if(current.Stamp!=plan.Stamp || Cards.Read(plan.Project,false).Turns.Any(t=>t.Discussion==plan.Id))
                             throw new RelayRefused("工作內容已變更或席位已經送出。");
                         if(plan.PaidCalls>0)AllowDeepSeek(plan.Project);

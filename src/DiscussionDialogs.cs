@@ -107,6 +107,7 @@ namespace QuotaDesk
             var lines=new List<string>();
             if(brief!=null)lines.Add(brief.Schedule);
             else{
+            lines.Add(plan.Sharing);
             if(plan.Switching){lines.Add("上一輪");lines.Add(plan.PreviousRoute);lines.Add("");lines.Add("這一輪");lines.Add(plan.Route);lines.Add("");}
             lines.AddRange(new[]{plan.Topic,"",plan.Single?"本輪模型":plan.Produce?"撰寫、審閱與定稿順序":"每輪發言順序"});
             lines.AddRange(plan.Seats.Select((seat,i)=>(i+1)+".  "+seat.Label+(plan.Produce?(i==0?"  ·  撰寫":"  ·  審閱"):"")));

@@ -106,6 +106,7 @@ namespace QuotaDesk
                 else OpenArticle(report.Turn);
             });
             scene.ProjectScreen+=()=>Guard(ProjectLatest);
+            scene.LibraryOpened+=()=>Guard(()=>OpenMemory(null));
             bool fitting=false;
             Action fit=()=>{
                 if(fitting || !IsHandleCreated)return;fitting=true;grid.SuspendLayout();
@@ -163,6 +164,9 @@ namespace QuotaDesk
         internal Func<RelayProject,TaskCardRecord> WorkspaceRecord;
         internal Func<TaskCardRecord,IList<RelayExport>,CrewState> WorkspaceProjection;
         internal Action OpenFiles,FocusDirective;
+        internal Action<int> EditSeat;
+        internal Action<string> ShowMemory;
+        private Action queuedTeam;
         internal Action<CrewMember> Talk;
         internal Func<bool> AttachSelected;
         internal Func<string> QuotedText;
@@ -193,7 +197,7 @@ namespace QuotaDesk
         private bool projected;
         private Action<bool> simplify;
         internal void ReloadScene(){RefreshState(true);}
-        internal bool EditTeam(string goal=null,bool suggest=false){return EditSettings(current,goal,suggest);}
+        internal bool EditTeam(string goal=null,bool suggest=false,int index=-1){return EditSettings(current,goal,suggest,index);}
         internal bool Projected{get{return projected;}}
         internal void SendGuide(string value){director.Guide(EnsureProject(),value);scene.BossDirected();RefreshState(false);}
         internal bool StartWithGuidance(string value)
@@ -236,15 +240,37 @@ namespace QuotaDesk
         private RelayProject EnsureProject(){if(current==null)StoreProject(NewRecord());return current;}
         private void NewProject(){if(!director.Running)EditSettings(null);}
         private void Setup(){EditSettings(current);}
-        private bool EditSettings(RelayProject existing,string goal=null,bool suggest=false)
+        private bool EditSettings(RelayProject existing,string goal=null,bool suggest=false,int index=-1)
         {
             var p=existing??NewRecord();var initial=existing==null?CrewState.Defaults(hub.Api.ConnectedRegion(Services.DeepSeek).HasValue):director.Read(p);
+            if(string.IsNullOrWhiteSpace(initial.Goal) && projected && state!=null && state.Members.Length>=2){
+                initial.Members=RoleCatalog.Portable(state.Members);
+                for(int i=0;i<initial.Members.Length;i++){
+                    var m=initial.Members[i];
+                    m.Role=i==0?"觀點提出者":i==1?"執行者":i==initial.Members.Length-1?"驗核者":"研究員";
+                    m.Task=RoleCatalog.Tasks[m.Role];m.Writes=RoleCatalog.Writer(m.Role);m.Verify=m.Role=="驗核者";
+                }
+            }
+            if(string.IsNullOrWhiteSpace(initial.Goal) && hub.Cards.Read(p,false).Journal.Privacy==WorkJournal.Strict){
+                foreach(var m in initial.Members.Where(m=>m.Service==Services.Antigravity && !m.Locked)){
+                    m.Service=Services.Codex;m.Model=m.Effort=null;
+                }
+            }
+            if(initial.Goal==CrewState.Unassigned)initial.Goal="";
             if(!string.IsNullOrWhiteSpace(goal) && (string.IsNullOrWhiteSpace(initial.Goal) || suggest))initial.Goal=CrewState.TextCheck(goal,1400,"專案目標");
             using(var d=new CrewSetup(hub,p,initial)){
-                if(suggest)d.Suggest();
+                if(suggest)d.Suggest();d.SelectSeat(index);
                 if(d.ShowDialog(this)!=DialogResult.OK)return false;
                 if(existing==null){p.Name=RelayJson.Short(d.Settings.Goal.Split('\n')[0],45);StoreProject(p);}
-                director.Configure(p,d.Settings,d.Restart,d.Carry,d.ClearInstructions);hub.SetAutoReview(p,d.AutomaticReview);current=hub.Store.Get(p.Id);RefreshState(true);return true;
+                var config=d.Settings;bool restart=d.Restart,carry=d.Carry,clear=d.ClearInstructions,autoReview=d.AutomaticReview;
+                Action apply=()=>{
+                    if(director.Read(p).InFlight!=null && queuedTeam!=null)throw new RelayRefused("工作已中斷，請核對原回覆後再調整分工。");
+                    director.Configure(p,config,restart,carry,clear);hub.SetAutoReview(p,autoReview);current=hub.Store.Get(p.Id);RefreshState(true);
+                };
+                if(director.Running){
+                    queuedTeam=apply;director.Pause();status.Text="本步完成後套用分工並暫停，請核對下一步。";
+                }else apply();
+                return true;
             }
         }
         private void ChooseFolder()
@@ -293,13 +319,19 @@ namespace QuotaDesk
         {
             bool attach=AttachSelected!=null && AttachSelected();
             string quote=QuotedText==null?null:QuotedText();
+            if(director.Read(p).Goal==CrewState.Unassigned && string.IsNullOrWhiteSpace(proposed)){
+                if(!EditSettings(p) || director.Read(p).Goal==CrewState.Unassigned){status.Text="請先輸入工作目標。";return false;}
+            }
             var brief=director.Prepare(p,proposed,attach,quote);
             using(var d=new DiscussionConfirmDialog(null,hub.Store,false,brief))
                 if(d.ShowDialog(this)!=DialogResult.OK)return false;
             var task=director.Start(p,proposed,brief.Fingerprint,attach,quote);RefreshState(false);Observe(task);return true;
         }
         internal Task StartApproved(RelayProject p){var run=director.Start(p);RefreshState(false);Observe(run);return run;}
-        private async void Observe(Task task){try{await task;}catch(Exception ex){if(!disposed)status.Text=RelayFiles.Scrub(ex.Message);}finally{if(!disposed)RefreshState(false);}}
+        private async void Observe(Task task){try{await task;}catch(Exception ex){if(!disposed)status.Text=RelayFiles.Scrub(ex.Message);}finally{if(!disposed){
+                if(queuedTeam!=null){var edit=queuedTeam;try{Guard(edit);}finally{queuedTeam=null;}}
+                RefreshState(false);
+            }}}
         private void ChangeAppearance()
         {
             var p=EnsureProject();var team=director.Read(p).Members;
@@ -309,6 +341,12 @@ namespace QuotaDesk
                     SelectMember(pick.Seat);RefreshState(false);
                 }
         }
+        private void OpenMemory(string slot)
+        {
+            if(ShowMemory!=null){ShowMemory(slot);return;}
+            var p=EnsureProject();if(director.Running || hub.Busy(p.Id))throw new RelayRefused("請先暫停，再查看記憶。");
+            using(var book=new MemoryForm(hub,p,slot))book.ShowDialog(this);
+        }
         private void ShowSeat(int index)
         {
             var member=state.Members[index];
@@ -317,10 +355,12 @@ namespace QuotaDesk
             var latest=state.Reports.LastOrDefault(r=>r.Seat==index);
             if(latest!=null)text+="\n\n最近回報\n"+latest.Text;
             using(var sheet=new Form{MinimumSize=new Size(430,320)}){
-                var grid=QuotaToolUi.Layout(sheet,member.Role,new Size(590,410),44,-1,56);
+                var grid=QuotaToolUi.Layout(sheet,member.Role,new Size(675,445),44,-1,97);
                 grid.Controls.Add(Ui.Label(member.Role,Ui.Heading,Ui.Ink),0,0);
                 grid.Controls.Add(new RichTextBox{ReadOnly=true,BorderStyle=BorderStyle.None,Font=Ui.Body,BackColor=Ui.Card,ForeColor=Ui.Ink,Text=text,DetectUrls=false,Dock=DockStyle.Fill},0,1);
                 var strip=new CommandStrip();grid.Controls.Add(strip,0,2);
+                strip.Add(B("EditSeatRole","編輯分工",true,()=>{sheet.Close();if(EditSeat!=null)EditSeat(index);else EditSettings(current,null,false,index);}));
+                if(!director.Running)strip.Add(B("SeatMemory","查看記憶",false,()=>{sheet.Close();OpenMemory(member.Slot);}));
                 if(latest!=null)strip.Add(B("SeatReply","完整發言",false,()=>{sheet.Close();OpenArticle(latest.Turn);}));
                 if(Talk!=null && !director.Running && current!=null && !hub.Busy(current.Id))
                     strip.Add(B("SeatTalk","切換至單獨交談",true,()=>{sheet.Close();Talk(member);}));

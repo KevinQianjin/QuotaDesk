@@ -48,6 +48,12 @@ namespace QuotaDesk
             relay=new RelayController(store.Sidecar("workspace"),s=>s==Services.Kimi?kimi.Vault.Read():deep.Vault.Read(),
                 ()=>CodexAccountUsage.FindCli(data.CodexCliPath),
                 ()=>string.IsNullOrEmpty(data.CodexFolder)?null:Path.GetDirectoryName(data.CodexFolder),ConfirmedEmpty,null,store,antigravity);
+            relay.TemporaryCodexFinished+=()=>{
+                try{if(!closing && IsHandleCreated)BeginInvoke((Action)(()=>{
+                    if(closing || journal==null || DateTime.UtcNow-lastAutomaticQuota<TimeSpan.FromSeconds(45))return;
+                    lastAutomaticQuota=DateTime.UtcNow;QueryCodexAccount(true);
+                }));}catch(InvalidOperationException){}
+            };
             relay.DataFiles.ForgetConnections=()=>{deep.Vault.Remove();kimi.Vault.Remove();};
             relay.CloseForReset=erase=>{
                 relay.PrepareReset();PendingLocalReset=erase;closing=true;relayTimer.Stop();lifetime.Cancel();

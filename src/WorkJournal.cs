@@ -13,7 +13,7 @@ namespace QuotaDesk
         public int Edits;
         public double Seconds;
     }
-    internal sealed class WorkJournal
+    internal sealed partial class WorkJournal
     {
         public long Since;
         public string Preferences="",Decisions="",Goal="",Open="",Artifact="";
@@ -29,22 +29,22 @@ namespace QuotaDesk
         }
         internal void Reset(string goal)
         {
-            Since=DateTime.UtcNow.Ticks;Goal=goal;Notes.Clear();Decisions=Open=Artifact=Preferences="";Share=false;
+            ForgetSession();UsePersonal=false;Completions=LastDigest=0;Organizer=null;Since=DateTime.UtcNow.Ticks;Goal=goal;Notes.Clear();Decisions=Open=Artifact=Preferences="";Share=false;
         }
         internal void Add(string note)
         {
+            if(!Capture)return;
             note=RelayJson.Short(RelayFiles.Scrub(note??""),280);
             if(note.Length==0 || Notes.LastOrDefault()==note)return;
             Notes.Add(note);if(Notes.Count>120)Notes.RemoveRange(0,Notes.Count-120);
         }
         internal string Brief()
         {
-            return "目標　"+Goal+"\n偏好　"+Preferences+"\n決策　"+Decisions+"\n待辦　"+Open+"\n最新交付　"+Artifact+
-                "\n"+string.Join("\n",Notes.Skip(Math.Max(0,Notes.Count-4)));
+            return "目標　"+Goal+"\n偏好　"+Preferences+"\n決策　"+Decisions+"\n待辦　"+Open+"\n最新交付　"+Artifact;
         }
         internal void Finish(CardTurn turn,bool hasFile)
         {
-            if(!TaskRoutes.ServicesList.Contains(turn.Target) || turn.State=="處理中" || turn.State=="已停止")return;
+            if(!Capture || !TaskRoutes.ServicesList.Contains(turn.Target) || turn.State=="處理中" || turn.State=="已停止")return;
             var sample=Samples.FirstOrDefault(x=>x.Turn==turn.Id);
             if(sample==null){
                 sample=new ModelObservation{Turn=turn.Id,Service=turn.Target,Model=CardModels.Label(turn.Model),Kind=Kind(turn.Message),Phase=turn.Phase,
@@ -53,10 +53,14 @@ namespace QuotaDesk
             }
             sample.Ok=turn.State=="已完成";sample.Document=turn.DocumentName!=null || hasFile;sample.Delivered=hasFile;
             if(turn.WorkspaceTurn && turn.Time>=Since){
-                if(turn.OpensDiscussion)Goal=RelayJson.Short(turn.Message??"",560);
-                if(turn.State!="已完成")Open=RelayJson.Short(turn.Note??turn.State,350);
+                if(turn.OpensDiscussion && string.IsNullOrWhiteSpace(Goal))Goal=RelayJson.Short(turn.Message??"",560);
+                if(turn.State!="已完成"){
+                    Open="請核對"+turn.Target+" 的上次回覆。";
+                    AddItem(new MemoryItem{Kind="經驗",Text=turn.Target+" · "+turn.Phase+"　"+RelayJson.Short(turn.Note??turn.State,350),Source="需處理的回覆",Turn=turn.Id,Private=true});
+                }
                 else if(turn.Solo || turn.GroupFinal){
                     Open="";if(hasFile)Artifact=turn.Note;
+                    Observe(turn,null,"專案",hasFile?turn.DocumentName??turn.Note:null,true,false);
                     Add(turn.Target+" · "+turn.Phase+"　"+RelayJson.Short(turn.Reply??"",190));
                 }
             }

@@ -85,7 +85,7 @@ namespace QuotaDesk
         {
             if(project==null)return;
             var history=new DocumentEditions(hub.Store,project);var items=history.List();
-            var selected=items.LastOrDefault(e=>focus!=null && (e.Key==focus.ToUpperInvariant() || e.Name==Path.GetFileName(focus)));
+            var selected=items.LastOrDefault(e=>focus!=null && (e.Turn==focus || e.Key==focus.ToUpperInvariant() || e.Name==Path.GetFileName(focus)));
             using(var sheet=new Form{MinimumSize=new System.Drawing.Size(520,400)}){
                 var grid=QuotaToolUi.Layout(sheet,"文件版本 · "+project.Name,new System.Drawing.Size(780,560),48,-1,61);
                 var picker=new SettingsChoice{Name="EditionPicker",DropDownStyle=ComboBoxStyle.DropDownList,Dock=DockStyle.Fill};

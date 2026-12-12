@@ -130,6 +130,7 @@ namespace QuotaDesk
             var current=projects.Find(p=>p.Id==project);
             var plan=new DataFilePlan{Scope=scope,Project=project,Job=current==null?null:current.Job};
             string jobs=Path.Combine(Store.Home,"jobs");
+            FileRow(plan,Path.Combine(Store.Home,PersonalBook.FileName),"個人記憶與團隊模板");
             FileRow(plan,Path.Combine(Store.Home,"projects.json"),"專案設定");
             foreach(string temp in Children(Store.Home,false).Where(f=>TempOwner(f)=="projects.json"))FileRow(plan,temp,"暫存",history:true);
             var tracked=new HashSet<string>(StringComparer.OrdinalIgnoreCase);

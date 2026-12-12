@@ -81,7 +81,7 @@ namespace QuotaDesk
                 topic+="\n本次驗核資料　"+job.Coverage;
             }
             if(topic.Length>6000)throw new RelayRefused("本輪任務與主管指導較長，請縮短任務後再確認。");
-            job.Plan=hub.PreviewDiscussion(p.Id,topic,new[]{member.Seat()},1,false,null,excerpts,null,true,target!=null,id,true,target,true,phase,member.Writes,context);
+            job.Plan=hub.PreviewDiscussion(p.Id,topic,new[]{member.Seat()},1,false,null,excerpts,null,true,target!=null,id,true,target,true,phase,member.Writes,context,member.Slot);
             job.Plan.EditionParent=state.Delivered;
             job.Plan.Assignment=member.Role+"　"+member.Task+(job.Sent>0?"\n主管指導　"+directions:"");
             return job;
@@ -94,7 +94,9 @@ namespace QuotaDesk
         }
         internal CrewPreparation Prepare(RelayProject p,string directive,bool attach=false,string quote=null)
         {
-            p=hub.Store.Get(p.Id);var s=Read(p);s.Validate();Enqueue(s,directive);
+            p=hub.Store.Get(p.Id);var s=Read(p);s.Validate();
+            if(s.Goal==CrewState.Unassigned)s.Goal=CrewState.TextCheck(directive,1400,"專案目標");
+            else Enqueue(s,directive);
             if(WorkspaceDocuments.Requested(s.Directive) && !s.Members.Any(m=>m.Writes))throw new RelayRefused("這次需要文件。請先指定可寫入的執行者。");
             string context="";
             if(attach && p.Files.Length>0){
@@ -106,12 +108,14 @@ namespace QuotaDesk
                 context+="\n## 主管引用\n"+RelayFiles.Scrub(RelayJson.Short(quote,4000));
             }
             string folder=hub.Documents.WorkFolder(p,s.Members[s.Next].Writes && (s.NeedsDocument || WorkspaceDocuments.Requested(s.Directive)));
+            var policy=hub.Cards.Read(p,false).Journal;
+            foreach(var member in s.Members)policy.CheckService(member.Service);
             var seats=s.Members.Select((m,i)=>(i+1)+"   "+m.Role+"   ·   "+m.Service+"   "+CardModels.Label(m.Model)+CardModels.EffortLabel(m.Effort)+(m.Writes?"   可寫入":m.Reviewer?"   驗核":"   唯讀")+"\n     "+m.Task);
             string scope=s.Continuous?"持續到你停止":s.AutoAccept?"通過即結束，最多修訂 "+s.Rounds+" 次":"共 "+s.Rounds+" 輪";
             string format=s.NeedsDocument || WorkspaceDocuments.Requested(s.Directive)?"\n預計交付　"+WorkspaceDocuments.Suggested(WorkspaceDocuments.Requested(s.Directive)?s.Directive:s.Goal,p.Name):"";
             string schedule=s.Goal+format+"\n\n"+string.Join("\n\n",seats)+"\n\n"+scope+(s.Parallel?" · 獨立唯讀席並行":" · 逐席執行")+
                 "\n工作資料夾　"+folder+"\n下一步　"+s.Phase()+(p.AutoReview?"\n已啟用本機存檔核對與自動審核。":"")+
-                "\n後續成員可見本專案近期工作與本次回覆。執行、驗核席會收到交付正文。"+
+                "\n"+policy.Sharing+"\n各席會收到本次協作的先前發言，執行、驗核席會收到交付正文。"+
                 (s.ShareNative?"包含本輪 CLI 產生的受支援文件。":"CLI 直接寫出的文件只提供摘要。");
             if(s.Members.Any(m=>m.Service==Services.DeepSeek)){
                 int paid=s.Members.Count(m=>m.Service==Services.DeepSeek);
@@ -185,9 +189,19 @@ namespace QuotaDesk
         private static void Remember(TaskCardRecord card,CardTurn turn,RelayExport file)
         {
             var s=card.Crew;var journal=card.Journal;
+            if(!journal.Capture)return;
+            var report=s.Reports.LastOrDefault(r=>r.Turn==turn.Id);
             if(file!=null)journal.Artifact=Path.GetFileName(file.Path)+" · "+file.Hash.Substring(0,10);
-            journal.Goal=s.Goal;journal.Open=s.Status=="已完成"?"":s.Detail+"　"+s.Phase();
+            journal.Goal=s.Goal;journal.Open=s.Status=="已完成"?"":s.Status+"　"+s.Phase();
+            if(report!=null){
+                var m=s.Members[report.Seat];
+                journal.Observe(turn,m.Slot,m.Role,file==null?null:Path.GetFileName(file.Path)+" · "+file.Hash.Substring(0,10),
+                    s.Next==0 || s.Status=="已完成",s.Status=="已完成");
+            }
             journal.Add(turn.Phase+" · "+turn.Target+"　"+RelayJson.Short(turn.Reply??"",170));
+            if(report!=null && report.Decision!=null)journal.AddItem(new MemoryItem{Kind="驗收紀錄",Turn=turn.Id,
+                Source=report.Phase,Text=report.Phase+" · "+report.Decision+" · "+report.Coverage+" "+journal.Artifact});
+            if(report!=null && report.Decision=="退回")journal.AddItem(new MemoryItem{Kind="經驗",Turn=turn.Id,Private=true,Source=report.Phase+" · 退回原因",Text=WorkJournal.Extract(s.Feedback)});
             if(s.Verdict=="通過" || s.Verdict=="退回")journal.Mark(s.WriterTurn,s.Verdict=="通過",s.Edits);
         }
     }

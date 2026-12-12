@@ -26,11 +26,17 @@ namespace QuotaDesk
         }
         internal string OpenCardThread(CardPreview preview,out bool writable)
         {
-            string session=preview.Session;
+            string session=preview.Ephemeral?null:preview.Session;
             var config=new Dictionary<string,object>{{"features.shell_tool",false},{"features.unified_exec",false},
                 {"features.apps",false},{"features.browser_use",false},{"web_search","disabled"},{"mcp_servers",new Dictionary<string,object>()}};
             if(preview.WorkspaceWrite){config.Remove("features.shell_tool");config.Remove("features.unified_exec");}
             var start=new Dictionary<string,object>{{"cwd",preview.Project.Root},{"sandbox",preview.WorkspaceWrite?"workspace-write":"read-only"},{"approvalPolicy","never"},{"config",config}};
+            if(preview.Ephemeral){
+                start.Add("ephemeral",true);
+                config["features.memories"]=false;
+                config["memories.use_memories"]=false;
+                config["memories.generate_memories"]=false;
+            }
             bool resume=!string.IsNullOrEmpty(session);
             if(resume)
             {
@@ -41,6 +47,8 @@ namespace QuotaDesk
             }
             if(preview.Request.Model!=null)start.Add("model",preview.Request.Model);
             var result=Call(resume?"thread/resume":"thread/start",start);
+            if(preview.Ephemeral && !object.Equals(RelayJson.Get(RelayJson.Get(result,"thread"),"ephemeral"),true))
+                throw new RelayRefused("Codex CLI 未確認臨時模式，尚未傳送指示。請更新 CLI 或在「對話與隱私」選擇保留官方對話。");
             var policy=RelayJson.Get(result,"sandbox");
             string effective=RelayJson.Str(policy,"type");
             writable=preview.WorkspaceWrite && effective=="workspaceWrite";
@@ -75,8 +83,10 @@ namespace QuotaDesk
             string turn=RelayJson.Str(RelayJson.Get(result,"turn"),"id");
             if(turn.Length==0)throw new IOException("Codex 未確認本輪識別碼。");
             accepted(actual);activity("Codex 已接手，等待本輪回覆。");
-            if(preview.NativeReceipt!=null)preview.NativeReceipt(actual,turn,preview.Project.Root);
-            return AwaitAnswer(preview,actual,turn,new Queue<object>(early),activity,token);
+            if(!preview.Ephemeral && preview.NativeReceipt!=null)preview.NativeReceipt(actual,turn,preview.Project.Root);
+            var answer=AwaitAnswer(preview,actual,turn,new Queue<object>(early),activity,token);
+            if(preview.Ephemeral)answer.Session=null;
+            return answer;
         }
     }
 

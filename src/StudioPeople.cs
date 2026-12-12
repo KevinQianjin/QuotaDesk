@@ -15,7 +15,7 @@ namespace QuotaDesk
             int who=chief?6:appearance<0?index:appearance;
             int coat=chief?Navy:Tunics[who],trim=chief?Gold:Scarves[who];
             bool robot=who>=5,walking=pose.Action=="步行",talk=pose.Action=="發言" || pose.Action=="傳遞文件",guide=pose.Action=="主管指導";
-            bool pleased=pose.Action=="已回報",error=pose.Action=="需處理" || pose.Action=="提出異議",thinking=pose.Action=="思考",read=pose.Action=="驗核";
+            bool pleased=pose.Action=="已回報",error=pose.Action=="需處理" || pose.Action=="提出異議",thinking=pose.Action=="思考",read=pose.Action=="驗核" || pose.Action=="查閱筆記";
             bool typing=pose.Action=="打字",agree=pose.Action=="收到指導";
             double sip=pose.Action=="等候" && clock>0?Math.Max(0,Math.Min(1,(1.39-Math.Abs((clock+who*.51)%11-4.2))*1.38)):0;
             sip=sip*sip*(3-2*sip);

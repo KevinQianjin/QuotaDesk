@@ -58,6 +58,7 @@ namespace QuotaDesk
                 panel.Visible=false;summary.BringToFront();grid.Controls.Add(pages,0,2);
                 form.Load+=(s,e)=>{
                     raw.BackColor=Ui.Card;raw.ForeColor=Ui.Ink;
+                    WriteSection(raw,"對話與隱私",view.Policy);
                     WriteSection(raw,"傳送原文",view.Body);
                     WriteSection(raw,"模型指示",view.Instruction);
                     WriteSection(raw,"本輪型號",(view.Rate==null?CardModels.Label(view.Request.Model):view.Rate.Model)+CardModels.EffortLabel(view.Request.Effort));
@@ -106,7 +107,7 @@ namespace QuotaDesk
                 auto.Items.AddRange(TaskRoutes.From(owner).Where(x=>x!=owner).ToArray());
                 string old=null;auto.SelectedIndex=state.AutoScope==TaskCardRecords.Scope(p) && state.AutoTo.TryGetValue(owner,out old)?Math.Max(0,auto.Items.IndexOf(old)):0;
                 grid.Controls.Add(auto,0,2);
-                grid.Controls.Add(Ui.Label("CLI 對話可綁定識別碼，或清空以建立新對話。Antigravity 桌面對話可先在官方 CLI 的 /resume 選單匯入。",Ui.Body,Ui.Muted),0,3);
+                grid.Controls.Add(Ui.Label(state.Journal.Policy+"。要續接 Codex，請先在工作台「記憶 → 對話與隱私」保留官方對話並附上近期對話。",Ui.Body,Ui.Muted),0,3);
                 var binding=Columns(132,-1,134);var provider=Choice();provider.Items.AddRange(new[]{Services.Codex,Services.Antigravity});
                 var value=new TextBox{Dock=DockStyle.Top,Font=Ui.Body,Name="CardSessionId"};string first=null;
                 provider.SelectedIndexChanged+=(s,e)=>{first=provider.SelectedItem as string==Services.Codex?state.CodexThread:state.AgyThread;value.Text=first??"";};

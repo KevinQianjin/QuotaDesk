@@ -48,7 +48,7 @@ namespace QuotaDesk
             Check(stopped && !File.ReadAllLines(calls).Contains("thread/items/list"),"an explicit stop neither looks up nor replays a turn");
             p.Files=new string[0];
             using(var hub=new RelayController(Path.Combine(home,"state"),s=>new Connection("fixture","local"),()=>exe,()=>null,s=>null,new CardApiFixture(),null,null,()=>exe)){
-                hub.Store.Put(p);var director=new CrewDirector(hub);var cfg=CrewState.Defaults(false);cfg.Rounds=2;cfg.Goal="幫我建立「比較報告」.docx";
+                hub.Store.Put(p);KeepOfficial(hub,p);var director=new CrewDirector(hub);var cfg=CrewState.Defaults(false);cfg.Rounds=2;cfg.Goal="幫我建立「比較報告」.docx";
                 director.Configure(p,cfg);var record=hub.Cards.Read(p,false);record.Crew.Round=2;record.Crew.Next=1;hub.Cards.Save(record);
                 File.WriteAllText(mode,"pending");File.WriteAllText(calls,"");director.Start(p).GetAwaiter().GetResult();
                 var pending=director.Read(p);var failed=hub.Cards.Read(p,false).Turns.Last();
@@ -122,7 +122,7 @@ namespace QuotaDesk
             using(var hub=new RelayController(Path.Combine(dir,"state"),s=>new Connection("fixture","local"),()=>null,()=>null,s=>null,transport))
             using(var room=new CrewRoom(hub,null,false))
             using(var form=new GroupWorkspace(hub,null,null,(id,marker)=>{room.Show();room.OpenPendingSeat(id,marker);})){
-                hub.Store.Put(p);var director=new CrewDirector(hub);var cfg=CrewState.Defaults(true);cfg.Goal="檢查本機報告。";director.Configure(p,cfg);
+                hub.Store.Put(p);KeepOfficial(hub,p);var director=new CrewDirector(hub);var cfg=CrewState.Defaults(true);cfg.Goal="檢查本機報告。";director.Configure(p,cfg);
                 var record=hub.Cards.Read(p,false);record.Crew.Next=2;hub.Cards.Save(record);
                 var rate=p.Rates.Single();var original=hub.Store.Reserve(p,rate,"QuotaDesk","單模型工作",400,400);hub.Store.Finish(original,"待核對","回覆未確認");
                 var other=hub.Store.Reserve(p,rate,"other","單模型工作",400,400);hub.Store.Finish(other,"待核對","回覆未確認");

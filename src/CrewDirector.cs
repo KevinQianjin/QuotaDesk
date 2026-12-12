@@ -16,6 +16,7 @@ namespace QuotaDesk
             return index<0?Math.Max(0,Math.Min(5,seat)):index;
         }
         public bool Writes;
+        public bool Locked {get;set;}
         public string Slot {get;set;}
         public bool? Verify {get;set;}
         internal bool Reviewer{get{return !Writes && (Verify??System.Text.RegularExpressions.Regex.IsMatch(Role??"","驗核|驗收|審核|檢查|校對|verifier|reviewer",System.Text.RegularExpressions.RegexOptions.IgnoreCase));}}
@@ -33,6 +34,7 @@ namespace QuotaDesk
 
     internal sealed partial class CrewState
     {
+        internal const string Unassigned="（等待輸入工作目標）";
         public CrewMember[] Members;
         public string Goal="",Status="尚未開始",Detail="",Directive="",InFlight,InFlightTarget,Folder,Delivered;
         public long Round=1;
@@ -137,8 +139,9 @@ namespace QuotaDesk
                     s.AutoAccept=settings.AutoAccept;s.Parallel=settings.Parallel;s.ShareNative=settings.ShareNative;
                     s.Criteria=settings.Criteria;s.ContinueLong=settings.ContinueLong;
                 },card=>{
-                    if(newGoal && !carry)card.Journal.Reset(card.Crew.Goal);
-                    card.Journal.Goal=card.Crew.Goal;
+                    if(newGoal && !carry)card.Journal.Reset(card.Journal.Capture?card.Crew.Goal:"");
+                    else card.Journal.ForgetSession();
+                    if(card.Journal.Capture)card.Journal.Goal=card.Crew.Goal==CrewState.Unassigned?"":card.Crew.Goal;
                 });
             }
         }
@@ -240,6 +243,8 @@ namespace QuotaDesk
             lock(gate){
                 if(cancel!=null || hub.Busy(p.Id))throw new RelayRefused("這項工作正在執行。");
                 var state=Read(p);state.Validate();
+                var policy=hub.Cards.Read(p,false).Journal;
+                foreach(var seat in state.Members)policy.CheckService(seat.Service);
                 if(WorkspaceDocuments.Requested(directive??state.Directive) && !state.Members.Any(m=>m.Writes))
                     throw new RelayRefused("這次需要文件，請先指定執行者。");
                 if((attach || !string.IsNullOrEmpty(quote)) && fingerprint==null)throw new RelayRefused("附加資料前請確認分享範圍。");
@@ -250,7 +255,8 @@ namespace QuotaDesk
                 if(state.Members.Any(m=>m.Service==Services.DeepSeek) && !hub.Api.ConnectedRegion(Services.DeepSeek).HasValue)throw new RelayRefused("請先在主頁連接 DeepSeek 金鑰，或在分工設定改用已連接的工具。");
                 string folder=hub.Documents.WorkFolder(p,true);
                 Update(p,s=>{
-                    if(!string.IsNullOrWhiteSpace(directive))Enqueue(s,directive);
+                    if(s.Goal==CrewState.Unassigned)s.Goal=CrewState.TextCheck(directive,1400,"專案目標");
+                    else if(!string.IsNullOrWhiteSpace(directive))Enqueue(s,directive);
                     s.Status="進行中";s.Detail="";s.Folder=folder;
                 });
                 cancel=new CancellationTokenSource();pause=false;var token=cancel.Token;
@@ -284,6 +290,7 @@ namespace QuotaDesk
                     if(partner!=null){
                         try{await hub.ReadTogether(plan,partner.Plan,token).ConfigureAwait(false);}
                         finally{TakePair(p,id);}
+                        await hub.AutoDigest(current,token).ConfigureAwait(false);
                         if(Read(p).Status!="待接續")return;
                         continue;
                     }
@@ -311,6 +318,7 @@ namespace QuotaDesk
                     if(state.Partner!=null){TakePair(p,id);if(Read(p).Status!="待接續")return;continue;}
 
                     CommitStep(p,id,completed);
+                    await hub.AutoDigest(current,token).ConfigureAwait(false);
                     if(Read(p).Status!="待接續")return;
                     await Task.Delay(180,token).ConfigureAwait(false);
                 }

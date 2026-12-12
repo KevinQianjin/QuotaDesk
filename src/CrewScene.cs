@@ -43,7 +43,7 @@ namespace QuotaDesk
         internal event Action<int> SeatSelected;
         internal event Action CabinetOpened;
         internal event Action<string> ReplyOpened;
-        internal event Action BossSelected,AgendaOpened;
+        internal event Action BossSelected,AgendaOpened,LibraryOpened;
         private int quality;
         private bool appDark;
         internal void RefreshLight()
@@ -67,7 +67,7 @@ namespace QuotaDesk
             clock=externalClock;appDark=Ui.WindowsDark("AppsUseLightTheme");Name="CrewScene";AccessibleName="協作指揮室 3D 場景";AccessibleRole=AccessibleRole.Graphic;Dock=DockStyle.Fill;TabStop=true;
             SetStyle(ControlStyles.UserPaint|ControlStyles.AllPaintingInWmPaint|ControlStyles.OptimizedDoubleBuffer|ControlStyles.ResizeRedraw|ControlStyles.Selectable,true);
             frames.Tick+=(s,e)=>{Advance();Invalidate();};
-            VisibleChanged+=(s,e)=>Animate();help.SetToolTip(this,"水平或上下拖曳旋轉 · 滾輪縮放 · 點主管寫指示 · 點會議螢幕看議程 · 點氣泡閱讀全文");
+            VisibleChanged+=(s,e)=>Animate();help.SetToolTip(this,"水平或上下拖曳旋轉 · 滾輪縮放 · 點主管寫指示 · 點會議螢幕看議程 · 點氣泡閱讀全文 · 點書架或按 M 查閱記憶");
         }
         private double Now{get{return clock!=null?clock():watch.Elapsed.TotalSeconds;}}
         internal double TripDuration{get{return trip==null?0:trip.Duration;}}
@@ -150,6 +150,7 @@ namespace QuotaDesk
             if(guideUntil>=0 && (!running || i!=state.Next))return "收到指導";
             if(i==state.Next && (state.Status=="需處理" || state.Status=="已停止" || state.Status=="已暫停"))return state.Status;
             if(i==state.Next && running && state.InFlight!=null){
+                if(pulseId==state.InFlight && pulse=="reading")return "查閱筆記";
                 if(pulseId==state.InFlight && pulse=="typing")return "打字";
                 if(pulseId==state.InFlight && pulse=="speaking")return "發言";
                 if(pulseId==state.InFlight && pulse=="thinking")return "思考";
@@ -278,6 +279,8 @@ namespace QuotaDesk
                 var archive=P(floor.Cabinet.At(0,-.18,.42));
                 Nameplate(g,archive,"檔案櫃  "+documents,StudioRenderer.ColorOf(0x32695e),-2,taken);
             }
+            if(!bossView && !archiveView && !focus && Width>=740)
+                Nameplate(g,P(new StudioPoint(floor.Right+1.29,.5,StudioFloor.Back+.4)),"記憶  M",StudioRenderer.ColorOf(0x4f5c83),-5,taken);
             if(!bossView && !archiveView && !focus && Width>=630 && state.Reports.Count>0)
                 Nameplate(g,P(new StudioPoint(floor.BoardX,floor.BoardY-.84,StudioFloor.Back+.28)),"投影  P",StudioRenderer.ColorOf(0x345067),-4,taken);
             if(!bossView && !archiveView && state.Partner!=null && running && state.Next+1<state.Members.Length && Width>=480)
@@ -393,6 +396,7 @@ namespace QuotaDesk
             else if(id==-2){if(CabinetOpened!=null)CabinetOpened();}
             else if(id==-1){if(BossSelected!=null)BossSelected();}
             else if(id==-3){if(AgendaOpened!=null)AgendaOpened();}
+            else if(id==-5){if(LibraryOpened!=null)LibraryOpened();}
             else if(id==-4){if(ProjectScreen!=null)ProjectScreen();}
             else if(id>=0 && SeatSelected!=null)SeatSelected(id);
         }
@@ -400,7 +404,7 @@ namespace QuotaDesk
         protected override bool IsInputKey(Keys key){return key==Keys.Left || key==Keys.Right || key==Keys.Up || key==Keys.Down || base.IsInputKey(key);}
         protected override void OnKeyDown(KeyEventArgs e)
         {
-            base.OnKeyDown(e);switch(e.KeyCode){case Keys.P:if(ProjectScreen!=null)ProjectScreen();return;case Keys.B:if(BossSelected!=null)BossSelected();return;case Keys.G:if(AgendaOpened!=null)AgendaOpened();return;case Keys.Left:yaw-=.15;break;case Keys.Right:yaw+=.15;break;
+            base.OnKeyDown(e);switch(e.KeyCode){case Keys.M:if(LibraryOpened!=null)LibraryOpened();return;case Keys.P:if(ProjectScreen!=null)ProjectScreen();return;case Keys.B:if(BossSelected!=null)BossSelected();return;case Keys.G:if(AgendaOpened!=null)AgendaOpened();return;case Keys.Left:yaw-=.15;break;case Keys.Right:yaw+=.15;break;
                 case Keys.Up:pitch=Math.Min(1.53,pitch+.12);break;case Keys.Down:pitch=Math.Max(.16,pitch-.12);break;case Keys.Home:Home();return;default:return;}
             CameraChanged();
         }

@@ -83,7 +83,10 @@ namespace QuotaDesk
             var space=new Panel{BackColor=Color.Transparent};tools.Add(space,1,true);
             provider.AccessibleName="工作模型或團隊";
             provider.Items.Add("團隊");provider.Items.AddRange(TaskRoutes.ServicesList.Cast<object>().ToArray());provider.SelectedIndex=0;
-            tools.Add(provider,102);tools.Add(workView);tools.Add(resultView);resultView.Visible=false;
+            tools.Add(provider,123);
+            var roleButton=ActionButton("DirectTeam","成員與分工",false,()=>Guard(()=>ConfigureTeam(false)));
+            var memory=ActionButton("DirectMemory","記憶",false,()=>Guard(OpenMemory));
+            tools.Add(roleButton);tools.Add(memory);tools.Add(workView);tools.Add(resultView);resultView.Visible=false;
             var findWork=ActionButton("FindJob","搜尋",false,()=>Guard(FindWork));
             var editions=ActionButton("WorkEditions","版本",false,()=>Guard(Editions));
             tools.Add(findWork);tools.Add(editions);findWork.Visible=editions.Visible=false;
@@ -133,7 +136,7 @@ namespace QuotaDesk
             showView=()=>{
                 var v=activeView;bool assets=v==WorkspaceView.Files || v==WorkspaceView.Drafts;
                 bool choosing=v==WorkspaceView.Handoff;
-                workView.Visible=!assets && !choosing;provider.Visible=!assets && !choosing;
+                workView.Visible=!assets && !choosing;provider.Visible=!assets && !choosing;roleButton.Visible=memory.Visible=!assets && !choosing;
                 resultView.Visible=assets;findWork.Visible=editions.Visible=assets;back.Visible=choosing;
                 if(v==WorkspaceView.Drafts)createDrafts();
                 if(v==WorkspaceView.Files)createDocuments();
@@ -166,8 +169,8 @@ namespace QuotaDesk
             input.TextChanged+=(s,e)=>UpdateButtons();
             provider.SelectedIndexChanged+=(s,e)=>{
                 if(binding || provider.SelectedIndex<0)return;
-                settings.Single=provider.SelectedIndex!=0 && provider.Text!="角色團隊";
-                settings.Roles=provider.Text=="角色團隊";
+                settings.Single=provider.SelectedIndex!=0;
+                settings.Roles=!settings.Single;
                 if(settings.Single){
                     var next=new DiscussionSeat{Service=provider.Text};var p=Current;
                     if(p!=null){var record=ViewRecord(p);record.ModelChoices.TryGetValue(next.Service,out next.Model);record.EffortChoices.TryGetValue(next.Service,out next.Effort);}
@@ -269,10 +272,7 @@ namespace QuotaDesk
             {
                 if(settings.Seats==null || settings.Seats.Length<2){var initial=Defaults();settings.Seats=initial.Seats;settings.Rounds=1;}
                 if(settings.Solo==null)settings.Solo=new DiscussionSeat{Service=Services.Codex};
-                var current=ViewRecord(Current);bool assigned=current!=null && current.Crew!=null && !string.IsNullOrWhiteSpace(current.Crew.Goal);
-                if(assigned && !provider.Items.Contains("角色團隊"))provider.Items.Add("角色團隊");
-                if(!assigned)provider.Items.Remove("角色團隊");
-                provider.SelectedItem=settings.Single?settings.Solo.Service:UsesRoles(current)?"角色團隊":"團隊";
+                provider.SelectedItem=settings.Single?settings.Solo.Service:"團隊";
             }
             finally{binding=false;}
         }
@@ -299,7 +299,7 @@ namespace QuotaDesk
             var state=ViewRecord(selected);
             if(state!=null && state.GroupQuoteTurn!=null)
             {
-                var quoted=state.Turns.FirstOrDefault(t=>t.Id==state.GroupQuoteTurn && !string.IsNullOrWhiteSpace(t.Reply));
+                var quoted=state.Turns.FirstOrDefault(t=>state.Journal.Visible(t) && t.Id==state.GroupQuoteTurn && !string.IsNullOrWhiteSpace(t.Reply));
                 if(quoted!=null){quoteId=quoted.Id;quote=RelayJson.Short(quoted.Reply,4000);}
             }
             settings=state==null || state.Group==null?Defaults():state.Group;storedSettings=RelayJson.Encode(settings);SetMode();
@@ -493,7 +493,7 @@ namespace QuotaDesk
         }
         private void Configure(){Guard(()=>{
             var p=EnsureProject();
-            if(!settings.Single){EditTeam(p);return;}
+            if(!settings.Single){ConfigureTeam(false);return;}
             var seat=settings.Solo;
             using(var d=new CardModelDialog(hub,p,seat.Service,settings.Produce,seat.Model,seat.Effort))
                 if(d.ShowDialog(this)==DialogResult.OK)
@@ -515,7 +515,20 @@ namespace QuotaDesk
             if(input.TextLength==0)input.Text="請詳細說明 "+turn.Target+" 這則回覆的依據，並舉一個例子。";
             RefreshWork(true);input.Focus();
         }
-        private void Start(){Submit(false);}
+        private bool CanContinue(TaskCardRecord record)
+        {
+            if(!UsesRoles(record) || input.Text.Trim().Length!=0 || record.Crew.InFlight!=null || record.Crew.Goal==CrewState.Unassigned)return false;
+            string status=record.Crew.Status;
+            return status=="尚未開始" || status=="已暫停" || status=="待接續" || status=="已停止";
+        }
+        private void Start()
+        {
+            if(!preparing && !openingHistory && Current!=null && !hub.Busy(Current.Id) && CanContinue(viewState)){
+                Guard(()=>InStudio(room=>{if(room.StartWithGuidance(null)){quote=quoteId=null;SaveInput();}}));
+                return;
+            }
+            Submit(false);
+        }
         private async void Submit(bool inspectOnly)
         {
             var p=Current;
@@ -662,17 +675,18 @@ namespace QuotaDesk
             var p=Current;bool busy=p!=null && hub.Busy(p.Id),running=busy && hub.Discussing(p.Id);
             files.Enabled=projects.Enabled=provider.Enabled=!preparing && !busy;
             if(documents!=null)documents.CanCreate=!preparing && !busy;
-            if(crewPage!=null && crewPage.InSession)projects.Enabled=false;
+            if(crewPage!=null && crewPage.InSession)projects.Enabled=provider.Enabled=false;
             create.Enabled=projects.Enabled;
             dropQuote.Visible=quoteId!=null;dropQuote.Enabled=!preparing && !busy;
-            bool ready=!preparing && !busy && !string.IsNullOrWhiteSpace(input.Text);
+            bool resume=CanContinue(viewState);
+            bool ready=!preparing && !busy && (!string.IsNullOrWhiteSpace(input.Text) || resume);
             bool revision=share && settings.Produce && !settings.LocalDocument && p!=null && p.Files.Length>0;
             var intent=DocumentIntent(input.Text);bool direct=IsLocal(intent);
             var active=hub.ActiveWorkspace(projectId);
             pauseWork.Visible=active!=null && (active.CanGuide || active.Paused);
             pauseWork.Text=active!=null && active.Paused?"繼續":"暫停";
             send.Enabled=running?(active!=null?active.CanGuide:crewPage!=null && crewPage.InSession) && input.TextLength>0:ready;
-            send.Text=running?"補充指示":direct?(intent.Blank?"建立空白文件":"儲存文件"):UsesRoles(viewState)?"預覽團隊…":switchPending?"確認交接…":intent!=null?(paid?"付費建立":"建立文件"):paid?"付費送出":revision?"送出修訂":"開始";
+            send.Text=running?"補充指示":resume?(viewState.Crew.Status=="尚未開始"?"預覽並開始":"繼續工作"):direct?(intent.Blank?"建立空白文件":"儲存文件"):UsesRoles(viewState)?"預覽團隊…":switchPending?"確認交接…":intent!=null?(paid?"付費建立":"建立文件"):paid?"付費送出":revision?"送出修訂":"開始";
         }
         private void RefreshWork(bool force)
         {
@@ -687,8 +701,9 @@ namespace QuotaDesk
             var turns=record==null?new List<CardTurn>():record.Turns;
             if(activeView==WorkspaceView.Conversation && historyStamp!=stamp)
             {
-                pendingDocument=WorkspaceDocumentIntent.Pending(turns);
-                priorContent=turns.LastOrDefault(t=>t.State=="已完成" && !string.IsNullOrWhiteSpace(t.Reply) &&
+                var eligible=record==null?turns:turns.Where(t=>record.Journal.Visible(t)).ToList();
+                pendingDocument=WorkspaceDocumentIntent.Pending(eligible);
+                priorContent=eligible.LastOrDefault(t=>t.State=="已完成" && !string.IsNullOrWhiteSpace(t.Reply) &&
                     (t.Note??"").IndexOf("等待補充內容",StringComparison.Ordinal)<0 && !WorkspaceDocumentIntent.RefusesFile(t.Reply));
                 var recent=turns.Skip(Math.Max(0,turns.Count-historyLimit)).ToList();
                 var saved=recent.Any(t=>t.Revision!=null)?new HashSet<string>(TaskCardDrafts.Versions(p,hub.Store).Select(f=>Path.GetFileName(f).Substring(5,32))):new HashSet<string>();

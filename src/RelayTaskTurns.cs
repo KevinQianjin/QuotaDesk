@@ -197,7 +197,7 @@ namespace QuotaDesk
                 if(owner!=null)
                 {
                     turn.Target=owner;rec.Owner=owner;
-                    if(owner==Services.Codex)rec.CodexThread=session;
+                    if(owner==Services.Codex && session!=null)rec.CodexThread=session;
                     if(owner==Services.Antigravity)rec.AgyThread=session;
                 }
                 rec.Journal.Finish(turn,Store.Index.Exports.Any(x=>x.Turn==turn.Id && x.Job==latest.Job));
@@ -231,7 +231,7 @@ namespace QuotaDesk
                     var currentProject=CardProject(p.Id);
                     if(first && currentProject.DiffOnly)Snapshot(currentProject,Store);
                     var current=Cards.Prepare(currentProject,Cards.Read(p),preview.Request);
-                    if(current.Body!=preview.Body || current.SourceSession!=preview.SourceSession || current.Session!=preview.Session || current.Scope!=preview.Scope || current.Project.PausedAt!=p.PausedAt)
+                    if(current.Policy!=preview.Policy || current.Body!=preview.Body || current.SourceSession!=preview.SourceSession || current.Session!=preview.Session || current.Scope!=preview.Scope || current.Project.PausedAt!=p.PausedAt)
                         throw new RelayRefused("工作內容或付費設定已改變，請重新預覽。");
                     cancel.ThrowIfCancellationRequested();
                     if(first && preview.Source==Services.Codex && preview.Request.Target!=Services.Codex && !string.IsNullOrEmpty(preview.SourceSession))
@@ -313,9 +313,21 @@ namespace QuotaDesk
                 }
             };
         }
+        internal event Action TemporaryCodexFinished;
         private async Task<CardNativeAnswer> InvokeCard(CardPreview preview,RelayFlow flow,string step,Action<string> bind,CancellationToken cancel)
         {
             string service=preview.Request.Target;
+            var policy=Cards.Read(preview.Project,false).Journal;
+            policy.CheckService(service);
+            if(preview.Policy!=null && preview.Policy!=policy.Sharing)throw new RelayRefused("對話設定已變更，請重新預覽。");
+            preview.Ephemeral=service==Services.Codex && (preview.Temporary || policy.Privacy!=WorkJournal.Keep);
+            if(preview.Ephemeral || preview.Temporary || !policy.Recent)preview.Session=null;
+            if(preview.Temporary && service==Services.Antigravity)throw new RelayRefused("無記憶對話只接受可確認臨時處理的服務。");
+            string reuse=null;
+            if(service==Services.Antigravity && policy.Recent && policy.ReuseAgy && preview.RoleKey!=null && !preview.Temporary){
+                reuse=TaskCardRecords.Hash(RelayJson.Encode(new{policy.Epoch,preview.RoleKey,preview.Project.Root,preview.WorkspaceWrite,preview.Request.Model,preview.Request.Effort}));
+                policy.Agy.TryGetValue(reuse,out preview.Session);
+            }
             RemindQuota(preview.Project,service);
             if(service==Services.DeepSeek)
             {
@@ -344,12 +356,22 @@ namespace QuotaDesk
             }
             Action<string> accepted=session=>{
                 Store.Flows.Dispatch(flow,null,preview.Body,preview.Instruction);
-                if(bind!=null)bind(session);
+                if(bind!=null && !preview.Ephemeral)bind(session);
             };
             Action<string> activity=note=>Store.Flows.Step(flow,FlowStage.Model,FlowState.Running,note);
-            if(service==Services.Codex)
-                using(var rpc=new RelayCodex(cli(),profile(),cancel))return rpc.CardTurn(preview,accepted,activity,cancel);
-            return TaskAntigravity.Run(antigravityCli(),preview,accepted,activity,cancel);
+            if(service==Services.Codex){
+                try{using(var rpc=new RelayCodex(cli(),profile(),cancel))return rpc.CardTurn(preview,accepted,activity,cancel);}
+                finally{var notify=TemporaryCodexFinished;if(preview.Ephemeral && notify!=null)notify();}
+            }
+            var result=TaskAntigravity.Run(antigravityCli(),preview,accepted,activity,cancel);
+            if(reuse!=null)lock(Store.Gate){
+                var card=Cards.Read(preview.Project,false);
+                if(card.Journal.Epoch==policy.Epoch && card.Journal.ReuseAgy){
+                    if(card.Journal.Agy.Count>=6)card.Journal.Agy.Clear();
+                    card.Journal.Agy[reuse]=result.Session;Cards.Save(card);
+                }
+            }
+            return result;
         }
         private string StageCardDraft(CardPreview preview,RelayFlow flow,string answer,CancellationToken cancel,out string revision,out bool applied)
         {

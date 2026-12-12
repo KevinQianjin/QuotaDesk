@@ -200,7 +200,9 @@ namespace QuotaDesk
 
         private CardNativeAnswer Reconcile(CardPreview preview,string thread,string turn,string reason,Action<string> activity,CancellationToken cancel)
         {
-            cancel.ThrowIfCancellationRequested();activity("正在從 Codex 原對話核對本輪結果。");
+            cancel.ThrowIfCancellationRequested();
+            if(preview.Ephemeral)throw new IOException("臨時對話無法從官方歷史補讀。請先核對本機成果，再決定是否重試。"+reason);
+            activity("正在從 Codex 原對話核對本輪結果。");
             try{
                 using(var reader=new RelayCodex(executablePath,profilePath,cancel))
                     return reader.SavedAnswer(thread,turn,preview.Project.Root);

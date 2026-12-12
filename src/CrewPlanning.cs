@@ -77,18 +77,21 @@ namespace QuotaDesk
             if(string.IsNullOrWhiteSpace(goal.Text)){goal.Focus();summary.Text="請先填寫目標。";return;}
             var journal=hub.Store.Get(project.Id)==null?new WorkJournal():hub.Cards.Read(project,false).Journal;
             var choices=TaskRoutes.ServicesList.Where(s=>s!=Services.DeepSeek || hub.Api.ConnectedRegion(s).HasValue).ToList();
+            Commit();var original=members.ToList();
+            if(strict)choices.Remove(Services.Antigravity);
             var pick=journal.BestModel(goal.Text,choices);
             string lead=pick==null?Services.Codex:pick.Service;
             string modelId=pick==null || pick.Model==CardModels.Label(null)?null:CardModels.ModelId(pick.Model);
-            string other=choices.First(s=>s!=lead);bool study=WorkJournal.Kind(goal.Text)=="研究" || goal.Text.Contains("比較") || goal.Text.Contains("分析");
+            string other=choices.FirstOrDefault(s=>s!=lead)??lead;bool study=WorkJournal.Kind(goal.Text)=="研究" || goal.Text.Contains("比較") || goal.Text.Contains("分析");
             members.Clear();current=-1;
             if(study){
                 members.Add(new CrewMember{Service=other,Role="研究員",Task="獨立整理可查證的資料、來源及資料日期，缺資料時標記。"});
                 members.Add(new CrewMember{Service=lead,Role="反方分析",Task="獨立提出反例、衡量標準與限制，把結果交給執行者。"});
             }
             members.Add(new CrewMember{Service=lead,Model=modelId,Role="執行者",Task="整合研究並執行目標，交付完整成果，修正退回的項目。",Writes=true});
-            members.Add(new CrewMember{Service=choices.Last(x=>x!=lead),Role="驗核者",Task="檢查交付物，逐項比對驗收要求。指出有問題的段落與修正方法。",Verify=true});
-            accept.Checked=true;parallel.Checked=study;rounds.Value=2;
+            members.Add(new CrewMember{Service=choices.LastOrDefault(x=>x!=lead)??lead,Role="驗核者",Task="檢查交付物，逐項比對驗收要求。指出有問題的段落與修正方法。",Verify=true});
+            var draft=RoleCatalog.Merge(original,members.ToArray());members.Clear();members.AddRange(draft);
+            accept.Checked=members.Last().Reviewer && members.Any(m=>m.Writes);parallel.Checked=study && choices.Count>1;rounds.Value=2;
             Populate(0);summary.Text="依任務類別和可用的本機紀錄建議。請確認模型已登入，或點「AI 拆解」細分任務。";
         }
         private async void BreakDown()
@@ -98,12 +101,13 @@ namespace QuotaDesk
                 Commit();
                 if(hub.Store.Get(project.Id)==null)throw new RelayRefused("請先儲存分工，再從專案開啟 AI 拆解。");
                 var selected=members[current];var roles=members.Select(m=>m.Role).ToArray();
+                hub.Cards.Read(project,false).Journal.CheckService(selected.Service);
                 var msg="由 "+selected.Service+" · "+CardModels.Label(selected.Model)+" 規劃一次"+(selected.Service==Services.DeepSeek?"（付費）":"")+"。只傳送下列目標和角色。確認後只會更新分工草稿。\n\n"+goal.Text+"\n\n"+string.Join("、",roles);
                 if(MessageBox.Show(this,msg,"AI 專案經理",MessageBoxButtons.OKCancel)!=DialogResult.OK)return;
                 planning=true;summary.Text="規劃中…  關閉視窗可停止。";Controls[0].Enabled=false;
                 var tasks=await hub.PlanTasks(project,selected.Seat(),goal.Text,roles);
                 if(IsDisposed || Disposing)return;
-                for(int i=0;i<tasks.Length;i++)members[i].Task=tasks[i];
+                for(int i=0;i<tasks.Length;i++)if(!members[i].Locked)members[i].Task=tasks[i];
                 LoadSeat(current);summary.Text="模型已拆分任務。點選各席檢查，確認後再儲存。";
             }catch(Exception ex){if(!IsDisposed)summary.Text=RelayFiles.Scrub(ex.Message);}
             finally{planning=false;if(!IsDisposed)Controls[0].Enabled=true;}

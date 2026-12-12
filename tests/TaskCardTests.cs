@@ -93,7 +93,7 @@ namespace QuotaDesk
                 {
                     if(!known)return 12;
                     string cwd=File.Exists(cwdFile)?File.ReadAllText(cwdFile):root;
-                    result=new {thread=new {id=tid,cwd,status=new {type="idle"}}};
+                    result=new {thread=new {id=tid,cwd,ephemeral=object.Equals(RelayJson.Get(param,"ephemeral"),true) && !File.Exists(Path.Combine(folder,"no-ephemeral")),status=new {type="idle"}}};
                 }
                 else if(method=="thread/turns/list" && mode.StartsWith("legacy-pages") && RelayJson.Count(param,"limit")==1){
                     var cursor=RelayJson.Str(param,"cursor");
@@ -132,7 +132,7 @@ namespace QuotaDesk
                     string cwd=RelayJson.Str(param,"cwd");File.WriteAllText(Path.Combine(folder,"last-rpc-cwd"),cwd);
                     if(method=="thread/start")tid=cwd==root?ExampleThread:Guid.NewGuid().ToString();
                     if(File.Exists(Path.Combine(folder,"readonly-policy")))writable=false;
-                    File.WriteAllText(Path.Combine(folder,"rpc-thread-"+tid),cwd);result=new {sandbox=new {type=writable?"workspaceWrite":"readOnly"},thread=new {id=tid,cwd,status=new {type="idle"}}};
+                    File.WriteAllText(Path.Combine(folder,"rpc-thread-"+tid),cwd);result=new {sandbox=new {type=writable?"workspaceWrite":"readOnly"},thread=new {id=tid,cwd,ephemeral=object.Equals(RelayJson.Get(param,"ephemeral"),true) && !File.Exists(Path.Combine(folder,"no-ephemeral")),status=new {type="idle"}}};
                 }
                 else if(method=="turn/start")
                 {
@@ -225,6 +225,8 @@ namespace QuotaDesk
                     "long Chinese conversations retain their newest replies within the record's byte limit");
             }
         }
+        private static void KeepOfficial(RelayController hub,RelayProject p)
+        {var card=hub.Cards.Read(p,false);card.Journal.Privacy=WorkJournal.Keep;hub.Cards.Save(card);}
         private static void CardsScenario(string temp)
         {
             GroupRules(temp);CrewRules(temp);AutomationRules(temp);
@@ -235,7 +237,7 @@ namespace QuotaDesk
             var http=new CardApiFixture();
             using(var hub=new RelayController(Path.Combine(root,"state"),s=>new Connection("local-fixture","fixture"),()=>exe,()=>null,s=>null,http,null,null,()=>exe))
             {
-                hub.Store.Put(p);File.WriteAllText(answer,"Antigravity 已核對月報。");
+                hub.Store.Put(p);KeepOfficial(hub,p);File.WriteAllText(answer,"Antigravity 已核對月報。");
                 foreach(var from in TaskRoutes.ServicesList)foreach(var to in TaskRoutes.ServicesList)Check(TaskRoutes.Allowed(from,to),"route "+from+" to "+to);
                 Check(!TaskRoutes.Allowed(Services.DeepSeek,"Kimi") && !TaskRoutes.Allowed("unknown",Services.Codex),"task cards support only the named integrations");
                 SendTestCard(hub,p,Services.Antigravity,"核對本月結案統計");

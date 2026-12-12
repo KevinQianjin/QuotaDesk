@@ -514,7 +514,9 @@ namespace QuotaDesk
             }
         }
 
-        private async void QueryCodexAccount()
+        private DateTime lastAutomaticQuota;
+        private void QueryCodexAccount(){QueryCodexAccount(false);}
+        private async void QueryCodexAccount(bool automatic)
         {
             if (!writable || closing || accountCancel != null) return;
             var cancel = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
@@ -531,6 +533,7 @@ namespace QuotaDesk
                 if (closing || cancel.IsCancellationRequested) return;
                 if (cli == null)
                 {
+                    if(automatic)return;
                     using (var pick = new OpenFileDialog { Title = "選取已安裝的官方 Codex CLI（codex.exe）", Filter = "Codex CLI (codex.exe)|codex.exe",
                         CheckFileExists = true, RestoreDirectory = true })
                     {

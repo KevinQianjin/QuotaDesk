@@ -8,7 +8,7 @@ namespace QuotaDesk
     {
         private bool UsesRoles(TaskCardRecord record)
         {
-            return !settings.Single && record!=null && record.Crew!=null && !string.IsNullOrWhiteSpace(record.Crew.Goal) && settings.Roles!=false;
+            return !settings.Single && record!=null && record.Crew!=null && !string.IsNullOrWhiteSpace(record.Crew.Goal);
         }
         private string AvatarKey(DiscussionSeat seat,int index)
         {return index+"|"+seat.Service+"|"+(seat.Model??"");}

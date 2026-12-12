@@ -29,7 +29,7 @@ namespace QuotaDesk
         internal RelayProject Project;
         internal string Id,Topic,Body,Stamp,Excerpt,LocalTarget,WorkFolder,RoomPhase;
         internal bool RoomWriter,ContinueLong;
-        internal string EditionParent,RoomContext,Assignment;
+        internal string EditionParent,RoomContext,Assignment,RoleKey,Sharing;
         internal DiscussionSeat Summarizer,ReturnTo;
         internal int Rounds;
         internal bool Share,InWorkspace,Produce,Single,InheritSummary;
@@ -97,7 +97,7 @@ namespace QuotaDesk
             return seat;
         }
         internal DiscussionPlan PreviewDiscussion(string project,string topic,IEnumerable<DiscussionSeat> requested,int rounds,bool share,
-            DiscussionSeat summary=null,string excerpt=null,DiscussionSeat returnTo=null,bool workspace=false,bool produce=false,string discussionId=null,bool single=false,string localTarget=null,bool workOnDisk=false,string roomPhase=null,bool roomWriter=false,string roomContext=null)
+            DiscussionSeat summary=null,string excerpt=null,DiscussionSeat returnTo=null,bool workspace=false,bool produce=false,string discussionId=null,bool single=false,string localTarget=null,bool workOnDisk=false,string roomPhase=null,bool roomWriter=false,string roomContext=null,string roleKey=null)
         {
             if(localTarget!=null){if(!workspace || !produce)throw new RelayRefused("本機文件需要從工作區建立。");localTarget=WorkspaceDocuments.CheckTarget(localTarget);}
             var p=CardProject(project);topic=(topic??"").Trim();
@@ -110,6 +110,7 @@ namespace QuotaDesk
             if(workOnDisk && !workspace)throw new RelayRefused("本機工作必須從模型工作區開啟。");
             if(roomPhase!=null && (!single || !workOnDisk))throw new RelayRefused("協作席位需要本機工作區。");
             var state=Cards.Read(p,false);string lastModel;
+            foreach(var member in seats.Concat(new[]{chair}))state.Journal.CheckService(member.Service);
             state.ModelChoices.TryGetValue(state.Owner,out lastModel);
             string lastEffort;state.EffortChoices.TryGetValue(state.Owner,out lastEffort);
             var origin=returnTo??new DiscussionSeat{Service=state.Owner,Model=lastModel,Effort=lastEffort};
@@ -125,12 +126,15 @@ namespace QuotaDesk
             string body=share?filePreview.Body:"## 討論議題\n"+topic;
             if(workspace && !share)
             {
-                var visible=state.Turns.Where(t=>t.Time>=state.Journal.Since);
+                // A running team still needs its own work products when prior conversation sharing is off.
+                var related=roomPhase!=null && state.Crew!=null?new HashSet<string>(state.Crew.Reports.Select(r=>r.Turn)):new HashSet<string>();
+                var visible=state.Turns.Where(t=>state.Journal.Visible(t) ||
+                    related.Contains(t.Id) && t.Time>=state.Journal.Since && t.Time>=state.Journal.Cutoff && !state.Journal.HiddenTurns.Contains(t.Id));
                 var previous=visible.LastOrDefault(t=>t.Discussion!=id && t.State=="已完成" && !string.IsNullOrWhiteSpace(t.Reply));
                 if(previous!=null)
                 {
                     var history=visible.Where(t=>t.Discussion!=id && t.State=="已完成" && !string.IsNullOrWhiteSpace(t.Reply)).Reverse().Take(12).Reverse().ToArray();
-                    var opening=visible.FirstOrDefault(t=>t.OpensDiscussion);
+                    var opening=history.FirstOrDefault(t=>t.OpensDiscussion);
                     body+="\n\n## 上次工作\n"+(opening==null?"":opening.Message+"\n");
                     foreach(var t in history)
                     {
@@ -145,13 +149,16 @@ namespace QuotaDesk
                 if(roomPhase==null)throw new RelayRefused("附件與本輪模式不符。");
                 body+="\n\n## 主管確認的參考資料（只供參考）\n"+roomContext;
             }
-            if(workspace && state.Journal.Share)body+="\n\n## 專案記憶（只作參考）\n"+RelayFiles.Scrub(state.Journal.Brief());
+            if(workspace && !share){
+                var memory=state.Journal.Context(Store,topic,roleKey);
+                if(memory.Length>0)body+="\n\n## 專案記憶（只作參考）\n"+memory;
+            }
             excerpt=RelayJson.Short(RelayFiles.Scrub(excerpt),roomPhase==null?4000:125000);
             if(excerpt.Length>0)body+="\n\n## 引用的回覆\n"+excerpt;
-            var plan=new DiscussionPlan{RoomContext=roomContext,RoomPhase=roomPhase,RoomWriter=roomWriter,WorkFolder=workOnDisk?Documents.WorkFolder(p,false):null,LocalTarget=localTarget,InheritSummary=summary==null,Single=single,PreviousRoute=workspace?PriorRecipients(state,p):null,Route=Recipients(seats,chair,single),FilePreview=filePreview,InWorkspace=workspace,Produce=produce,Excerpt=excerpt,Summarizer=chair,ReturnTo=origin,Project=p,Id=id,Topic=topic,Body=body,Seats=seats,Rounds=rounds,Share=share};
+            var plan=new DiscussionPlan{RoleKey=roleKey,Sharing=state.Journal.Sharing,RoomContext=roomContext,RoomPhase=roomPhase,RoomWriter=roomWriter,WorkFolder=workOnDisk?Documents.WorkFolder(p,false):null,LocalTarget=localTarget,InheritSummary=summary==null,Single=single,PreviousRoute=workspace?PriorRecipients(state,p):null,Route=Recipients(seats,chair,single),FilePreview=filePreview,InWorkspace=workspace,Produce=produce,Excerpt=excerpt,Summarizer=chair,ReturnTo=origin,Project=p,Id=id,Topic=topic,Body=body,Seats=seats,Rounds=rounds,Share=share};
             plan.ContinueLong=roomPhase!=null?state.Crew!=null && state.Crew.ContinueLong:workspace && state.Group!=null && state.Group.ContinueLong;
             if(roomPhase!=null && Encoding.UTF8.GetByteCount(body)>690*1024)throw new RelayRefused("附件與專案內容過大，請縮減後重新預覽。");
-            plan.Stamp=TaskCardRecords.Hash(RelayJson.Encode(new {plan.ContinueLong,scope=TaskCardRecords.Scope(p),topic,body,rounds,share,workspace,produce,single,localTarget,plan.WorkFolder,plan.PreviousRoute,roomPhase,roomWriter,
+            plan.Stamp=TaskCardRecords.Hash(RelayJson.Encode(new {plan.Sharing,roleKey,plan.ContinueLong,scope=TaskCardRecords.Scope(p),topic,body,rounds,share,workspace,produce,single,localTarget,plan.WorkFolder,plan.PreviousRoute,roomPhase,roomWriter,
                 seats=seats.Select(s=>new {s.Service,s.Model,s.Effort,s.Rate}).ToArray(),summary=new {chair.Service,chair.Model,chair.Effort,chair.Rate},origin=new {origin.Service,origin.Model,origin.Effort}}));
             return plan;
         }
@@ -189,7 +196,7 @@ namespace QuotaDesk
             try
             {
                 await Task.Run(async ()=>{
-                    var plan=PreviewDiscussion(id,approved.Topic,approved.Seats,approved.Rounds,approved.Share,approved.InheritSummary?null:approved.Summarizer,approved.Excerpt,approved.ReturnTo,approved.InWorkspace,approved.Produce,approved.Id,approved.Single,approved.LocalTarget,approved.WorkFolder!=null,approved.RoomPhase,approved.RoomWriter,approved.RoomContext);
+                    var plan=PreviewDiscussion(id,approved.Topic,approved.Seats,approved.Rounds,approved.Share,approved.InheritSummary?null:approved.Summarizer,approved.Excerpt,approved.ReturnTo,approved.InWorkspace,approved.Produce,approved.Id,approved.Single,approved.LocalTarget,approved.WorkFolder!=null,approved.RoomPhase,approved.RoomWriter,approved.RoomContext,approved.RoleKey);
                     if(plan.Project.Job!=approved.Project.Job || plan.Stamp!=approved.Stamp || !string.Equals(plan.WorkFolder,approved.WorkFolder,StringComparison.OrdinalIgnoreCase))throw new RelayRefused("議題、參與型號、工作內容或預算已變更，請重新預覽。");
                     lock(Store.Gate)
                     {
@@ -234,6 +241,7 @@ namespace QuotaDesk
                 },cancel.Token).ConfigureAwait(false);
             }
             finally{registration.Dispose();lock(busy){workspaceRuns.Remove(id);discussions.Remove(id);Leave(id,cancel);}}
+            if(controls!=null)await AutoDigest(approved.Project,external).ConfigureAwait(false);
         }
         private async Task<string> Speak(DiscussionPlan plan,int index,string transcript,Dictionary<DiscussionSeat,string> sessions,RelayDraft workspace,CancellationToken cancel)
         {
@@ -263,9 +271,10 @@ namespace QuotaDesk
                 var runtime=p.Copy();
                 bool onDisk=plan.LocalWriter(index);
                 if(seat.Rate==null){runtime.Root=onDisk || plan.RoomPhase!=null?RelayFiles.Root(plan.WorkFolder):workspace.Folder;if(onDisk || plan.RoomPhase!=null)session=null;}
-                var preview=new CardPreview{ContinueLong=plan.ContinueLong,WorkspaceWrite=onDisk,Project=runtime,Session=session,Request=new CardRequest{Target=seat.Service,Model=seat.Model,Effort=seat.Effort},Rate=seat.Rate,Body=body,Instruction=plan.Instruction(index),LocalDocumentInstruction=onDisk?plan.Instruction(index,true):null};
+                var preview=new CardPreview{RoleKey=plan.RoleKey,Policy=plan.Sharing,ContinueLong=plan.ContinueLong,WorkspaceWrite=onDisk,Project=runtime,Session=session,Request=new CardRequest{Target=seat.Service,Model=seat.Model,Effort=seat.Effort},Rate=seat.Rate,Body=body,Instruction=plan.Instruction(index),LocalDocumentInstruction=onDisk?plan.Instruction(index,true):null};
                 if(plan.InWorkspace)preview.Activity=kind=>PublishRoomActivity(p.Id,plan.Id,kind);
                 RecordNativeReceipt(preview,p,turn.Id,plan.Id);
+                if(plan.RoomPhase!=null && body.Contains("## 專案記憶"))PublishRoomActivity(p.Id,plan.Id,"reading");
                 var snapshot=onDisk && seat.Rate==null && plan.LocalTarget==null?Documents.NativeSnapshot(plan.WorkFolder):null;
                 var response=await InvokeCard(preview,flow,work,binding=>sessions[seat]=binding,cancel).ConfigureAwait(false);
                 if(snapshot!=null)Documents.TrackNative(p,plan.WorkFolder,snapshot,turn.Id);

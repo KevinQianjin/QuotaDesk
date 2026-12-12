@@ -70,13 +70,14 @@ namespace QuotaDesk
             Directory.CreateDirectory(temp);
             try
             {
-                bool desktop=args.Contains("--alpine") || args.Contains("--workbench-perf") || args.Contains("--workbench") || args.Contains("--recovery") || args.Contains("--studio-frames") || args.Contains("--studio-stills") || args.Contains("--crew") || args.Contains("--ui") || args.Contains("--preview") || args.Contains("--work-protocol") ||
+                bool desktop=args.Contains("--memory") || args.Contains("--alpine") || args.Contains("--workbench-perf") || args.Contains("--workbench") || args.Contains("--recovery") || args.Contains("--studio-frames") || args.Contains("--studio-stills") || args.Contains("--crew") || args.Contains("--ui") || args.Contains("--preview") || args.Contains("--work-protocol") ||
                     (args.Length==2 && (args[0]=="--task-cards" || args[0]=="--workflow-preview" || args[0]=="--handoff-preview"));
                 if(desktop)
                 {
                     Application.EnableVisualStyles();
                     Application.SetCompatibleTextRenderingDefault(false);
                 }
+                if(args.Length>=1 && args[0]=="--memory"){MemoryRules(temp);RunDesktop(()=>MemoryDesktop(temp,args.Length>1?args[1]:null));Console.WriteLine("PASS "+checks+" memory checks");return 0;}
                 if(args.Length==1 && args[0]=="--automation"){AutomationRules(temp);Console.WriteLine("PASS "+checks+" workflow checks");return 0;}
                 if(args.Length>=2 && args[0]=="--alpine"){RunDesktop(()=>Alpine(temp,args[1],args.Contains("frames")));Console.WriteLine("PASS "+checks+" scene previews");return 0;}
                 if(args.Length==1 && args[0]=="--workbench-perf"){RunDesktop(()=>WorkbenchPerformance(temp));return 0;}
@@ -112,12 +113,12 @@ namespace QuotaDesk
                     RunDesktop(()=>{RelayDesktopChecks(temp);SimpleHandoff(temp,null);});Console.WriteLine("PASS "+checks+" work protocol checks");return 0;
                 }
                 Core(temp); MoonshotBalances(); CodexEvents(temp); CodexAccountProtocol(temp); AntigravityEvents(temp); PresentationRules(); TheatreRules(temp); QuotaToolsRules(temp);
-                TypefaceRules(temp); RelayRules(temp); HandoffTextRules(temp); HandoffFailureRules(temp);WorkspaceDataRules(temp);WorkflowFailures(temp);CardsScenario(temp);
+                TypefaceRules(temp); RelayRules(temp); HandoffTextRules(temp); HandoffFailureRules(temp);WorkspaceDataRules(temp);WorkflowFailures(temp);CardsScenario(temp);MemoryRules(temp);
                 if (args.Contains("--ui") || args.Contains("--preview"))
                 {
                     RunDesktop(()=>{
                         if (args.Contains("--preview")) Preview(temp, args);
-                        else { Launching(); Desktop(temp); CodexDesktop(temp); CodexAccountDesktop(temp); AntigravityDesktop(temp); DisplayAndMoonshot(temp); PresentationDesktop(temp); TheatreDesktop(temp); QuotaToolsDesktop(temp); PlacementDesktop(temp); OverviewSizes(temp); TypefaceDesktop(temp); FittedSettings(); FloatingPortraits(temp); RelayDesktopChecks(temp); SimpleHandoff(temp,null); WorkspaceDataUi(temp,null); WorkflowUi(temp,null); TaskCardDesktop(temp,null); HandoffLedgerUi(temp,null); }
+                        else { Launching(); MemoryDesktop(temp,null); Desktop(temp); CodexDesktop(temp); CodexAccountDesktop(temp); AntigravityDesktop(temp); DisplayAndMoonshot(temp); PresentationDesktop(temp); TheatreDesktop(temp); QuotaToolsDesktop(temp); PlacementDesktop(temp); OverviewSizes(temp); TypefaceDesktop(temp); FittedSettings(); FloatingPortraits(temp); RelayDesktopChecks(temp); SimpleHandoff(temp,null); WorkspaceDataUi(temp,null); WorkflowUi(temp,null); TaskCardDesktop(temp,null); HandoffLedgerUi(temp,null); }
                     });
                 }
                 Console.WriteLine("PASS " + checks + " checks"); return 0;

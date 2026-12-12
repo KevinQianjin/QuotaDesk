@@ -108,7 +108,7 @@ namespace QuotaDesk
             r.Box(board,0,0,.091,bw+.053,bh+.051,.028,0x1b3038);
             using(var label=Board(state,font))
                 r.Panel(board.At(-bw/2,bh/2,.108),board.At(bw/2,bh/2,.108),board.At(-bw/2,-bh/2,.108),label);
-            r.ObjectId=StudioRenderer.Scenery;
+            r.ObjectId=-5;
             // A reading nook beyond the cabinet fills the wider aspect ratios.
             for(int i=0;i<3 && extra>0;i++){
                 double y=.76+i*.91,x=floor.Right+1.29;
@@ -121,6 +121,7 @@ namespace QuotaDesk
                     r.Cylinder(World,x+.54,y+.531,back+.36,.166,.173,.166,Paper);
                 }
             }
+            r.ObjectId=StudioRenderer.Scenery;
             var tree=World.Offset(floor.Left+.39,.02,back+.58);
             Tree(r,tree,1.04);
             if(edge-floor.Left>4.5)Tree(r,World.Offset(edge-.32,.02,back+.36),.74);
@@ -216,6 +217,7 @@ namespace QuotaDesk
         {
             r.ObjectId=supervisor?-1:StudioRenderer.Scenery;
             r.Shadow(f,.052,.83,1.22,1.17,.51,.811);
+            if(supervisor)r.ObjectId=-5;
             if(selected)r.Cushion(f,0,.819,.818,.92,.023,.63,0x64eacc);
             r.Cushion(f,0,.836,.818,.83,.028,.56,supervisor?0x283e54:0x425c5a);
             r.Cushion(f,0,.859,.692,.67,.037,.27,0x9d998e);
@@ -231,6 +233,7 @@ namespace QuotaDesk
             r.Link(f.At(.24,.861,1.09),f.At(.24,1.028,.989),.035,.035,Metal,false);
             r.Oval(f,0,.956,.966,.085,.052,.028,selected?0x7bffda:Paper);
             if(supervisor){
+                r.ObjectId=-1;
                 Cup(r,f,-.66,.818,1.024,0x1d4251);
                 var lamp=f.Offset(.69,.807,.95);
                 r.Shadow(lamp,0,0,.59,.45,.35,.818);

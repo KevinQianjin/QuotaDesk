@@ -26,8 +26,10 @@ namespace QuotaDesk
             while(projectMenu.Items.Count>0){var old=projectMenu.Items[0];projectMenu.Items.RemoveAt(0);old.Dispose();}
             Ui.StyleMenu(projectMenu);
             var team=Section("模型與分工");
-            Setting(team,"GroupConfigure",settings.Single?"型號與推理…":"成員、輪數與總結模型…",Configure,idle);
-            Setting(team,"CrewConfigure","角色與持續協作…",()=>ConfigureTeam(false),idle);
+            if(settings.Single)Setting(team,"GroupConfigure","型號與推理…",Configure,idle);
+            Setting(team,"CrewConfigure","成員與分工…",()=>ConfigureTeam(false),!preparing && (idle || crewPage!=null && crewPage.InSession));
+            if(!settings.Single && (p==null || !UsesRoles(ViewRecord(p))))
+                Setting(team,"BasicDiscussion","一般討論與總結模型…",()=>EditTeam(EnsureProject()),idle);
             Setting(team,"PlanWorkflow","AI 專案經理…",()=>ConfigureTeam(true),idle);
             Setting(team,"ModelScores","模型表現與推薦…",ModelReport,idle);
             if(p!=null && UsesRoles(ViewRecord(p)) && ViewRecord(p).Crew.Reports.Exists(r=>r.Decision!=null))
@@ -64,7 +66,9 @@ namespace QuotaDesk
             var run=hub.ActiveWorkspace(projectId);
             if(run!=null)Setting(automate,"StopWorkspace","停止本輪工作",()=>hub.StopDiscussion(p.Id,p.Job));
             var project=Section("管理工作");
-            Setting(project,"WorkspaceMemory","專案記憶與偏好…",OpenMemory,idle);
+            Setting(project,"WorkspaceMemory","記憶中心…",OpenMemory,idle);
+            Setting(project,"WorkPrivacy","對話與隱私…",()=>MemoryCenter(null,true),idle);
+            Setting(project,"PrivateChat","無記憶對話…",()=>PrivateChat(),idle);
             Setting(project,"FindWorkingFile","搜尋專案與文件…",FindWork,idle);
             Setting(project,"OpenEditions","版本與比較…",Editions,p!=null && idle);
             Setting(project,"WorkImport","從對話或其他專案接手…",ShowHandoff,idle);
