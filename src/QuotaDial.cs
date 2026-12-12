@@ -381,17 +381,44 @@ namespace QuotaDesk
             return turn;
         }
 
-        private int CaptionHeight(OverviewLabel label, Font font, float scale)
+        private int CaptionHeight(string text, Font font, float scale)
         {
-            if (label.Text.Length == 0) return 0;
-            int height = OverviewFonts.Measure(label.Text, font, Width - 4, true).Height;
+            if (string.IsNullOrEmpty(text)) return 0;
+            int height = OverviewFonts.Measure(text, font, Width - 4, true).Height;
             return Math.Min((int)Math.Ceiling(58 * scale), height + 3);
         }
 
-        private int MinimumTextHeight(OverviewLabel label, Font font)
+        private int MinimumTextHeight(string text, Font font)
         {
-            return label.Text.Length == 0 ? 0 :
-                2 + OverviewFonts.Measure(label.Text, font, Math.Max(1, Width - 4), true).Height;
+            return string.IsNullOrEmpty(text) ? 0 :
+                2 + OverviewFonts.Measure(text, font, Math.Max(1, Width - 4), true).Height;
+        }
+
+        // The full quota name stays in the tooltip, the details pane and the
+        // accessible name. Keep both ends so variants with different suffixes
+        // remain distinguishable even with Windows fallback fonts.
+        private string FitCaption(string text, Font font, int height)
+        {
+            if (string.IsNullOrEmpty(text)) return "";
+            int width = Math.Max(1, Width - 4);
+            Func<string, bool> fits = value =>
+            {
+                Size size = OverviewFonts.Measure(value, font, width, true);
+                return size.Width <= width && size.Height <= height - 2;
+            };
+            if (fits(text)) return text;
+            int[] starts = StringInfo.ParseCombiningCharacters(text);
+            int low = 1, high = starts.Length - 1;
+            string result = "…";
+            while (low <= high)
+            {
+                int keep = (low + high) / 2;
+                string shorter = text.Substring(0, starts[(keep + 1) / 2]) + "…" +
+                    (keep < 2 ? "" : text.Substring(starts[starts.Length - keep / 2]));
+                if (fits(shorter)) { result = shorter; low = keep + 1; }
+                else high = keep - 1;
+            }
+            return result;
         }
 
         public void Arrange(Rectangle cell, float scale, OverviewFonts fonts)
@@ -402,9 +429,10 @@ namespace QuotaDesk
             ring.Font = fonts.At(Ui.Bold, Math.Max(6, 12 * density));
             int gap = Math.Max(1, (int)Math.Round(4 * density));
             int valueHeight = Math.Max(1, (int)Math.Ceiling(44 * density));
-            int nameHeight = CaptionHeight(nameLabel, fonts.At(Ui.Bold, 14 * density), density);
+            string fullName = IsLow ? caption + Loc.T(" · ↓ 偏低") : caption;
+            int nameHeight = CaptionHeight(fullName, fonts.At(Ui.Bold, 14 * density), density);
             int detailHeight = ResetUtc.HasValue ? (int)Math.Ceiling(21 * density) :
-                CaptionHeight(detailLabel, fonts.At(Ui.Small, 12 * density), density);
+                CaptionHeight(detailLabel.Text, fonts.At(Ui.Small, 12 * density), density);
             int textHeight = valueHeight + nameHeight + detailHeight;
             // Even a long model name or amount must leave room for its ring.
             float share = Math.Min(1f, Height * .70f / Math.Max(1, textHeight));
@@ -413,9 +441,9 @@ namespace QuotaDesk
             nameHeight = nameHeight == 0 ? 0 : Math.Max(minLine, (int)Math.Round(nameHeight * share));
             detailHeight = detailHeight == 0 ? 0 : Math.Max(minLine, (int)Math.Round(detailHeight * share));
             // Windows may use a fallback CJK face whose smallest wrapped glyphs are taller than the nominal font.
-            int minimumName = MinimumTextHeight(nameLabel, fonts.At(Ui.Bold, 1));
-            int minimumDetail = MinimumTextHeight(detailLabel, fonts.At(Ui.Small, 1));
-            int minimumValue = MinimumTextHeight(number, fonts.At(Ui.Number, 1));
+            int minimumName = MinimumTextHeight(fullName, fonts.At(Ui.Bold, 1));
+            int minimumDetail = MinimumTextHeight(detailLabel.Text, fonts.At(Ui.Small, 1));
+            int minimumValue = MinimumTextHeight(number.Text, fonts.At(Ui.Number, 1));
             int spare = Height - gap - 5 - minimumName - minimumDetail - minimumValue;
             if (spare >= 0 && (nameHeight < minimumName || detailHeight < minimumDetail || valueHeight < minimumValue))
             {
@@ -432,6 +460,8 @@ namespace QuotaDesk
             int surfaceWidth = ring.Actor == null ? diameter : Width;
             ring.SetBounds((Width - surfaceWidth) / 2, y, surfaceWidth, diameter); y += diameter + gap;
             number.Place(fonts, new Rectangle(0, y, Width, valueHeight), 35 * density); y += valueHeight;
+            nameLabel.AccessibleName = fullName;
+            nameLabel.Text = FitCaption(fullName, fonts.At(Ui.Bold, Math.Min(7, 14 * density)), nameHeight);
             nameLabel.Place(fonts, new Rectangle(0, y, Width, nameHeight), 14 * density); y += nameHeight;
             detailLabel.Place(fonts, new Rectangle(0, y, Width, detailHeight), 12 * density);
         }
