@@ -17,7 +17,7 @@ namespace QuotaDesk
         [DataMember] public AlertChannel Channel;
         [DataMember] public bool Delivered;
         public override string ToString() { return Target + " ≤ " + QuotaPoint.Value(Level, Target.Unit) + " · " + Channels[(int)Channel]; }
-        internal static readonly string[] Channels = { "Windows 通知", "浮窗", "人物" };
+        internal static string[] Channels { get { return new[]{ Loc.T("Windows 通知"), Loc.T("浮窗"), Loc.T("人物") }; } }
         internal WorkRule Copy() { return new WorkRule { Target = Target, Level = Level, Channel = Channel }; }
     }
 
@@ -110,7 +110,7 @@ namespace QuotaDesk
         internal WorkPreset Result;
         internal WorkRulesForm(List<QuotaTarget> available, WorkPreset draft, WorkSession session)
         {
-            var grid = QuotaToolUi.Layout(this, "工作範本與提醒", new Size(580, 410), 40, 40, 40, -1, 38, 44);
+            var grid = QuotaToolUi.Layout(this, Loc.T("工作範本與提醒"), new Size(580, 410), 40, 40, 40, -1, 38, 44);
             var presets = new ComboBox { Dock = DockStyle.Fill, DropDownStyle = ComboBoxStyle.DropDown };
             presets.Items.AddRange(session.Presets.Cast<object>().ToArray());
             var target = new SettingsChoice { Dock = DockStyle.Fill };
@@ -121,15 +121,15 @@ namespace QuotaDesk
             if (target.Items.Count > 0) target.SelectedIndex = 0;
             var list = new ListBox { Dock = DockStyle.Fill };
             var actor = new SettingsChoice { Dock = DockStyle.Fill };
-            actor.Items.Add("跟隨浮窗人物"); actor.Items.AddRange(ScholarArt.Names);
-            var quiet = new SettingsSwitch { Text = "關閉提醒" };
+            actor.Items.Add(Loc.T("跟隨浮窗人物")); actor.Items.AddRange(ScholarArt.Names);
+            var quiet = new SettingsSwitch { Text = Loc.T("關閉提醒") };
             var time = new NumericUpDown { Minimum = 15, Maximum = 240, Dock = DockStyle.Fill };
             var title = Ui.Table(3,1); Ui.Col(title, 125); Ui.Col(title,-70); Ui.Col(title,-30); Ui.Row(title,-1);
-            title.Controls.Add(Ui.Label("範本名稱／分鐘", Ui.Body, Ui.Ink),0,0); title.Controls.Add(presets,1,0); title.Controls.Add(time,2,0);
+            title.Controls.Add(Ui.Label(Loc.T("範本名稱／分鐘"), Ui.Body, Ui.Ink),0,0); title.Controls.Add(presets,1,0); title.Controls.Add(time,2,0);
             grid.Controls.Add(title,0,0); grid.Controls.Add(target,0,1);
             var line = Ui.Table(3,1); Ui.Col(line,-30); Ui.Col(line,-40); Ui.Col(line,-30); Ui.Row(line,-1);
             line.Controls.Add(amount,0,0); line.Controls.Add(channel,1,0);
-            line.Controls.Add(Ui.Button("加入門檻",false,(s,e) => {
+            line.Controls.Add(Ui.Button(Loc.T("加入門檻"),false,(s,e) => {
                 var t = target.SelectedItem as QuotaTarget;
                 if (t == null || (t.Unit == "%" && amount.Value > 100)) return;
                 foreach (var old in list.Items.Cast<WorkRule>().Where(r => t.Equals(r.Target) && r.Level == amount.Value).ToArray()) list.Items.Remove(old);
@@ -138,7 +138,7 @@ namespace QuotaDesk
             grid.Controls.Add(line,0,2); grid.Controls.Add(list,0,3);
             var extra = Ui.Table(3,1); Ui.Col(extra,-40); Ui.Col(extra,-32); Ui.Col(extra,-28); Ui.Row(extra,-1);
             extra.Controls.Add(actor,0,0); extra.Controls.Add(quiet,1,0);
-            extra.Controls.Add(Ui.Button("移除門檻",false,(s,e) => { if (list.SelectedIndex >= 0) list.Items.RemoveAt(list.SelectedIndex); }),2,0); grid.Controls.Add(extra,0,4);
+            extra.Controls.Add(Ui.Button(Loc.T("移除門檻"),false,(s,e) => { if (list.SelectedIndex >= 0) list.Items.RemoveAt(list.SelectedIndex); }),2,0); grid.Controls.Add(extra,0,4);
             Action<WorkPreset> load = p => {
                 draft = p; time.Value = Math.Min(240,Math.Max(15,p.Minutes)); actor.SelectedIndex = p.Actor.HasValue ? 1 + (int)p.Actor : 0;
                 quiet.Checked = p.Quiet; list.Items.Clear();
@@ -147,7 +147,7 @@ namespace QuotaDesk
             load(draft);
             presets.Text = draft.Name ?? "";
             presets.SelectedIndexChanged += (s,e) => { var saved = presets.SelectedItem as WorkPreset; if (saved != null) load(saved); };
-            grid.Controls.Add(Ui.Button("套用到本次工作",true,(s,e) => {
+            grid.Controls.Add(Ui.Button(Loc.T("套用到本次工作"),true,(s,e) => {
                 var rules = list.Items.Cast<WorkRule>().ToList();
                 Result = new WorkPreset { Name=presets.Text.Trim(), Minutes=(int)time.Value, Actor=actor.SelectedIndex>0?(Scholar?)(actor.SelectedIndex-1):null,
                     Quiet=quiet.Checked, Targets=(draft.Targets ?? available).Intersect(available).Union(rules.Select(r=>r.Target)).ToList(), Rules=rules };

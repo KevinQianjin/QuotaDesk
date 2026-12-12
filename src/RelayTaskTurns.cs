@@ -290,6 +290,7 @@ namespace QuotaDesk
                 catch(Exception ex){Store.Flows.Stop(flow,ex,cancel.IsCancellationRequested);throw;}
             }
         }
+        internal event Action<string> LiveChanged;
         private readonly Dictionary<string,CardLiveReply> liveCards=new Dictionary<string,CardLiveReply>();
         internal CardLiveReply LiveReply(string project)
         {
@@ -303,7 +304,13 @@ namespace QuotaDesk
         {
             if(preview.Request.Target!=Services.Codex)return;
             preview.LiveText=text=>{
-                lock(liveCards)liveCards[project.Id]=new CardLiveReply{Turn=localId,Job=project.Job,Discussion=discussion,Text=preview.Request.Edit?"Codex 正在撰寫修訂…":text};
+                string value=preview.Request.Edit?Loc.T("Codex 正在撰寫修訂…"):text;
+                lock(liveCards){
+                    CardLiveReply prior;
+                    if(liveCards.TryGetValue(project.Id,out prior) && prior.Turn==localId && prior.Text==value)return;
+                    liveCards[project.Id]=new CardLiveReply{Turn=localId,Job=project.Job,Discussion=discussion,Text=value};
+                }
+                var changed=LiveChanged;if(changed!=null)changed(project.Id);
             };
             preview.NativeReceipt=(thread,turn,directory)=>{
                 lock(Store.Gate){
@@ -360,7 +367,13 @@ namespace QuotaDesk
             };
             Action<string> activity=note=>Store.Flows.Step(flow,FlowStage.Model,FlowState.Running,note);
             if(service==Services.Codex){
-                try{using(var rpc=new RelayCodex(cli(),profile(),cancel))return rpc.CardTurn(preview,accepted,activity,cancel);}
+                try{
+                    if(preview.LiveText!=null)preview.LiveText(Loc.T("正在連接 Codex…"));
+                    using(var rpc=await OpenCodex(cancel).ConfigureAwait(false)){
+                        cancel.ThrowIfCancellationRequested();
+                        return rpc.CardTurn(preview,accepted,activity,cancel);
+                    }
+                }
                 finally{var notify=TemporaryCodexFinished;if(preview.Ephemeral && notify!=null)notify();}
             }
             var result=TaskAntigravity.Run(antigravityCli(),preview,accepted,activity,cancel);

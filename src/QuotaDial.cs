@@ -62,7 +62,7 @@ namespace QuotaDesk
             Character = character; Actor = cue; paintedMood = mood;
             TabStop = cue != null;
             AccessibleRole = cue == null ? AccessibleRole.Graphic : AccessibleRole.PushButton;
-            AccessibleName = cue == null || Target == null ? service + " 額度圓環" : Target + " · " + ScholarArt.Names[(int)character];
+            AccessibleName = cue == null || Target == null ? service + Loc.T(" 額度圓環") : Target + " · " + ScholarArt.Names[(int)character];
             if (cue != null) cue.SetCharacter(character);
             else { Cursor = Cursors.Default; pressedActor = greetingKeyDown = false; }
             UpdateReply(true);
@@ -74,7 +74,7 @@ namespace QuotaDesk
             if (!force && reply == spoken) return;
             spoken = reply;
             AccessibleDescription = Actor == null ? quotaDescription : quotaDescription + " · " + ScholarArt.Names[(int)Character] +
-                " · " + ScholarArt.MoodText(paintedMood) + " · " + (reply ?? "點人物或按 Enter、空白鍵互動");
+                " · " + ScholarArt.MoodText(paintedMood) + " · " + (reply ?? Loc.T("點人物或按 Enter、空白鍵互動"));
             Invalidate();
             if (IsHandleCreated) AccessibilityNotifyClients(AccessibleEvents.DescriptionChange, -1);
         }
@@ -131,7 +131,7 @@ namespace QuotaDesk
         {
             private readonly QuotaRing ring;
             internal RingAccessibility(QuotaRing ring) : base(ring) { this.ring = ring; }
-            public override string DefaultAction { get { return ring.Actor == null ? base.DefaultAction : "與人物互動"; } }
+            public override string DefaultAction { get { return ring.Actor == null ? base.DefaultAction : Loc.T("與人物互動"); } }
             public override void DoDefaultAction() { if (ring.Actor != null) ring.Greet(); else base.DoDefaultAction(); }
         }
         protected override AccessibleObject CreateAccessibilityInstance() { return new RingAccessibility(this); }
@@ -162,7 +162,7 @@ namespace QuotaDesk
             ShownPercentage = percentage;
             Margin = Padding.Empty; BackColor = Ui.Card;
             SetStyle(ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw | ControlStyles.AllPaintingInWmPaint, true);
-            AccessibleRole = AccessibleRole.Graphic; AccessibleName = service + " 額度圓環"; TabStop = false;
+            AccessibleRole = AccessibleRole.Graphic; AccessibleName = service + Loc.T(" 額度圓環"); TabStop = false;
         }
 
         internal void StartFrom(QuotaRing previous) { start = previous.ShownPercentage; }
@@ -291,7 +291,7 @@ namespace QuotaDesk
         internal bool IsLow { get; private set; }
         internal bool Disabled { get { return caption.EndsWith("（已停用）", StringComparison.Ordinal); } }
         internal QuotaRing Ring { get { return ring; } }
-        internal string WindowName { get { return Disabled ? caption.Substring(0, caption.Length - "（已停用）".Length) : caption; } }
+        internal string WindowName { get { return Disabled ? caption.Substring(0, caption.Length - Loc.T("（已停用）").Length) : caption; } }
         internal string Caption { get { return caption; } }
         internal string Unit { get { return unit; } }
         internal decimal? Amount { get { return remaining; } }
@@ -303,7 +303,7 @@ namespace QuotaDesk
         {
             replay = action;
             number.Cursor = action == null ? Cursors.Default : Cursors.Hand;
-            number.AccessibleDescription = action == null ? null : "點擊查看額度回放，亦可從額度圈選單開啟。";
+            number.AccessibleDescription = action == null ? null : Loc.T("點擊查看額度回放，亦可從額度圈選單開啟。");
         }
         private bool transitioning;
 
@@ -345,7 +345,7 @@ namespace QuotaDesk
             string accessible = service + " · " + name + "  " + value;
             ring.AccessibleDescription = accessible; tips.SetToolTip(nameLabel, name); tips.SetToolTip(number, value);
             tips.SetToolTip(detailLabel, detail); tips.SetToolTip(ring, split ?
-                (service == Services.Kimi ? "深藍代表現金餘額，淺藍代表代金券餘額。" : "深藍代表儲值餘額，淺藍代表贈送餘額。") : accessible);
+                (service == Services.Kimi ? Loc.T("深藍代表現金餘額，淺藍代表代金券餘額。") : Loc.T("深藍代表儲值餘額，淺藍代表贈送餘額。")) : accessible);
         }
 
         internal void ApplyAppearance()
@@ -366,14 +366,15 @@ namespace QuotaDesk
             bool low = !elapsed && !Disabled && options.IsLow(unit, remaining);
             if (low != IsLow || elapsed != ring.Waiting || soon != ring.Soon)
             {
-                IsLow = low; nameLabel.Text = low ? caption + " · ↓ 偏低" : caption;
+                IsLow = low; nameLabel.Text = low ? caption + Loc.T(" · ↓ 偏低") : caption;
                 ring.Low = low; ring.Waiting = elapsed; ring.Soon = soon; ApplyAppearance();
             }
-            if (Disabled && ResetUtc.HasValue) detailLabel.Text = "重設 " + LocalTime.Display(ResetUtc.Value);
+            if (Disabled && ResetUtc.HasValue) detailLabel.Text = Loc.T("重設 ") + LocalTime.Display(ResetUtc.Value);
             else if (ResetUtc.HasValue)
             {
-                string when = elapsed ? "已到重設時間，待回報" : LocalTime.Remaining(ResetUtc.Value, now)
+                string when = elapsed ? Loc.T("已到重設時間，待回報") : LocalTime.Remaining(ResetUtc.Value, now)
                     .Replace("分鐘", "分").Replace(" ", "") + "後重設";
+                if(Loc.English && !elapsed)when="Resets in "+LocalTime.Remaining(ResetUtc.Value,now);
                 detailLabel.Text = when + " · " + ResetUtc.Value.ToLocalTime().ToString("MM/dd HH:mm", CultureInfo.InvariantCulture);
             }
             if (turn) { transitioning = true; ring.StartClockTurn(); }
@@ -400,7 +401,7 @@ namespace QuotaDesk
             float density = Math.Min(scale, Math.Min(Width / 116f, Height / 120f));
             ring.Font = fonts.At(Ui.Bold, Math.Max(6, 12 * density));
             int gap = Math.Max(1, (int)Math.Round(4 * density));
-            int valueHeight = Math.Max(1, (int)Math.Ceiling(33 * density));
+            int valueHeight = Math.Max(1, (int)Math.Ceiling(44 * density));
             int nameHeight = CaptionHeight(nameLabel, fonts.At(Ui.Bold, 14 * density), density);
             int detailHeight = ResetUtc.HasValue ? (int)Math.Ceiling(21 * density) :
                 CaptionHeight(detailLabel, fonts.At(Ui.Small, 12 * density), density);
@@ -430,7 +431,7 @@ namespace QuotaDesk
             int y = Math.Max(0, (Height - diameter - gap - textHeight) / 2);
             int surfaceWidth = ring.Actor == null ? diameter : Width;
             ring.SetBounds((Width - surfaceWidth) / 2, y, surfaceWidth, diameter); y += diameter + gap;
-            number.Place(fonts, new Rectangle(0, y, Width, valueHeight), 28 * density); y += valueHeight;
+            number.Place(fonts, new Rectangle(0, y, Width, valueHeight), 35 * density); y += valueHeight;
             nameLabel.Place(fonts, new Rectangle(0, y, Width, nameHeight), 14 * density); y += nameHeight;
             detailLabel.Place(fonts, new Rectangle(0, y, Width, detailHeight), 12 * density);
         }
@@ -452,7 +453,7 @@ namespace QuotaDesk
         {
             string value = row.Amount.HasValue ? DisplayAmount(row.Amount.Value)
                 + (row.Unit == "%" ? "%" : " " + row.Unit) : "—";
-            string reset = row.ResetUtc.HasValue ? "重設 " + LocalTime.Display(row.ResetUtc.Value) : "";
+            string reset = row.ResetUtc.HasValue ? Loc.T("重設 ") + LocalTime.Display(row.ResetUtc.Value) : "";
             return new QuotaDial(service, value, row.Name, reset, row.Unit == "%" ? row.Amount : null, false, !row.Amount.HasValue, tips)
                 { remaining = row.Amount, unit = row.Unit, ResetUtc = row.ResetUtc };
         }
@@ -469,9 +470,9 @@ namespace QuotaDesk
             decimal? share = null;
             if (total > 0 && paid >= 0 && paid <= total && gift >= 0 && gift == total - paid)
                 share = (paid / total) * 100;
-            string detail = (service == Services.Kimi ? "現金 " : "儲值 ") + DisplayAmount(paid) +
-                (service == Services.Kimi ? "  ·  代金券 " : "  ·  贈送 ") + DisplayAmount(gift);
-            return new QuotaDial(service, DisplayAmount(total), money.Currency + " 可用餘額", detail, share, share.HasValue, false, tips)
+            string detail = (service == Services.Kimi ? Loc.T("現金 ") : Loc.T("儲值 ")) + DisplayAmount(paid) +
+                (service == Services.Kimi ? Loc.T("  ·  代金券 ") : Loc.T("  ·  贈送 ")) + DisplayAmount(gift);
+            return new QuotaDial(service, DisplayAmount(total), money.Currency + Loc.T(" 可用餘額"), detail, share, share.HasValue, false, tips)
                 {
                 remaining = total,
                 unit = money.Currency,

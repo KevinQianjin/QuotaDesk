@@ -84,12 +84,12 @@ namespace QuotaDesk
                 var s = history.Observe(dial.Ring.Target, scope, p, now);
                 if (options.FocusMode && work.Active != null && now <= work.Active.End && work.Observe(s, options, now) && tray != null)
                 {
-                    string message = s.Target + " 剩餘 " + QuotaPoint.Value(p.Amount, s.Target.Unit);
+                    string message = s.Target + Loc.T(" 剩餘 ") + QuotaPoint.Value(p.Amount, s.Target.Unit);
                     var rule = work.LastAlert;
                     relayBalloon=false; lastWorkTarget = s.Target;
                     if (rule != null && rule.Channel == AlertChannel.Character && dial.Ring.Actor != null) dial.Ring.Greet();
                     if (rule != null && rule.Channel != AlertChannel.Windows && floating != null && floating.Visible) floating.Alert(message);
-                    else tray.ShowBalloonTip(3500, "工作額度提醒", message, ToolTipIcon.Info);
+                    else tray.ShowBalloonTip(3500, Loc.T("工作額度提醒"), message, ToolTipIcon.Info);
                 }
             }
         }
@@ -134,23 +134,23 @@ namespace QuotaDesk
         {
             var s = Live(target);
             if (s == null)
-                return "這個額度目前沒有有效回報。";
+                return Loc.T("這個額度目前沒有有效回報。");
             var p = s.Current;
             DateTime now = DateTime.UtcNow;
             if (question == 1)
                 return ReportSource(cards[target.Service]) + "\n" + QuotaToolUi.Time(p.Time, now) + "。";
             if (question == 2)
-                return p.Reset.HasValue ? (p.Reset <= now ? "重設時間已到，正在等新回報。" : "預計在 " + LocalTime.Display(p.Reset.Value) + " 重設，還有" + LocalTime.Remaining(p.Reset.Value, now) + "。") : "這筆回報沒有提供重設時間。";
+                return p.Reset.HasValue ? (p.Reset <= now ? Loc.T("重設時間已到，正在等新回報。") : Loc.T("預計在 ") + LocalTime.Display(p.Reset.Value) + Loc.T(" 重設，還有") + LocalTime.Remaining(p.Reset.Value, now) + "。") : Loc.T("這筆回報沒有提供重設時間。");
             var previous = s.Previous;
             if (previous == null && CurrentDisplay().CanReplay)
                 previous = history.Range(s, now.AddDays(-7), now).LastOrDefault(x => x.Time < p.Time);
-            string current = "目前是 " + QuotaPoint.Value(p.Amount, target.Unit) + "。";
+            string current = Loc.T("目前是 ") + QuotaPoint.Value(p.Amount, target.Unit) + "。";
             if (previous == null)
-                return current + "收到第二筆回報後就能比較。";
+                return current + Loc.T("收到第二筆回報後就能比較。");
             string marker = QuotaPoint.Change(target, previous, p);
             decimal difference = p.Amount - previous.Amount;
-            string delta = difference == 0 ? "兩次額度相同。" : (difference > 0 ? "增加 " : "減少 ") + QuotaDial.DisplayAmount(Math.Abs(difference)) + (target.Unit == "%" ? " 個百分點" : " " + target.Unit) + "。";
-            return LocalTime.Display(previous.Time) + " 是 " + QuotaPoint.Value(previous.Amount, target.Unit) + "。\n" + current + delta + (marker.Length == 0 ? "" : "（" + marker + "）");
+            string delta = difference == 0 ? Loc.T("兩次額度相同。") : (difference > 0 ? Loc.T("增加 ") : Loc.T("減少 ")) + QuotaDial.DisplayAmount(Math.Abs(difference)) + (target.Unit == "%" ? Loc.T(" 個百分點") : " " + target.Unit) + "。";
+            return LocalTime.Display(previous.Time) + Loc.T(" 是 ") + QuotaPoint.Value(previous.Amount, target.Unit) + "。\n" + current + delta + (marker.Length == 0 ? "" : "（" + marker + "）");
         }
 
         private void OpenReplay(QuotaTarget target)
@@ -165,9 +165,9 @@ namespace QuotaDesk
         private static string ReportSource(ServiceCard card)
         {
             if (card.ReportTime.HasValue && card.Name == Services.DeepSeek)
-                return "DeepSeek 官方餘額 API";
+                return Loc.T("DeepSeek 官方餘額 API");
             if (card.ReportTime.HasValue && card.Name == Services.Kimi)
-                return "Moonshot 官方餘額 API";
+                return Loc.T("Moonshot 官方餘額 API");
             return card.SourceNote;
         }
 
@@ -176,21 +176,21 @@ namespace QuotaDesk
         {
             DateTime next;
             string source;
-            if(!writable)return "本機紀錄唯讀，已暫停自動更新";
+            if(!writable)return Loc.T("本機紀錄唯讀，已暫停自動更新");
             if(name==Services.Codex && codexTimer.Enabled){
-                next=nextCodex;source="本機補查，有新事件會提早讀取";
+                next=nextCodex;source=Loc.T("本機補查，有新事件會提早讀取");
             }else if(name==Services.Antigravity && antigravityTimer.Enabled){
-                next=nextAg;source="讀取本機 CLI 回報";
+                next=nextAg;source=Loc.T("讀取本機 CLI 回報");
             }else if(name==Services.DeepSeek || name==Services.Kimi){
                 var account=name==Services.Kimi?kimi:deep;
-                if(account.Id==null || !timer.Enabled)return "連接平台後開始定時查詢";
-                next=nextBalance;source="查詢官方餘額";
+                if(account.Id==null || !timer.Enabled)return Loc.T("連接平台後開始定時查詢");
+                next=nextBalance;source=Loc.T("查詢官方餘額");
                 if(account.RetryAfter>next){
                     next=next.AddMilliseconds(Math.Ceiling((account.RetryAfter-next).TotalMilliseconds/timer.Interval)*timer.Interval);
-                    source="平台要求稍後再試";
+                    source=Loc.T("平台要求稍後再試");
                 }
-            }else return name==Services.Codex || name==Services.Antigravity?"啟用同步後開始檢查":"手動記錄";
-            return (now>=next?"稍後":next.ToLocalTime().ToString(next.ToLocalTime().Date==now.ToLocalTime().Date?"HH:mm:ss":"MM/dd HH:mm:ss"))+"  ·  "+source;
+            }else return name==Services.Codex || name==Services.Antigravity?Loc.T("啟用同步後開始檢查"):Loc.T("手動記錄");
+            return (now>=next?Loc.T("稍後"):next.ToLocalTime().ToString(next.ToLocalTime().Date==now.ToLocalTime().Date?"HH:mm:ss":"MM/dd HH:mm:ss"))+"  ·  "+source;
         }
         private string[] DiagnosticStatus(ServiceCard card)
         {
@@ -207,7 +207,7 @@ namespace QuotaDesk
                 detail = Services.RefreshCondition(card.Name);
             return new[]
             {
-                checkedOnce ? QuotaToolUi.Time(time, now) : "本次尚無檢查紀錄",
+                checkedOnce ? QuotaToolUi.Time(time, now) : Loc.T("本次尚無檢查紀錄"),
                 QuotaToolUi.Time(report, now),
                 note,
                 NextUpdate(card.Name,now),
@@ -246,8 +246,8 @@ namespace QuotaDesk
                 {
                     var selected = dialog.Chosen.Select(s => Live(s.Target)).Where(s => s != null && dialog.Chosen.Any(old => old.FileKey == s.FileKey)).ToList();
                     if (selected.Count != dialog.Chosen.Count || !work.Start(selected, dialog.Minutes, options, DateTime.UtcNow, dialog.Preset))
-                        MessageBox.Show(this, work.Problem ?? "所選額度已更新，請重新選擇。", "開工模式");
-                    else if (work.InitialSummary != null) tray.ShowBalloonTip(3500, "開工時已達提醒門檻", work.InitialSummary, ToolTipIcon.Info);
+                        MessageBox.Show(this, work.Problem ?? Loc.T("所選額度已更新，請重新選擇。"), Loc.T("開工模式"));
+                    else if (work.InitialSummary != null) tray.ShowBalloonTip(3500, Loc.T("開工時已達提醒門檻"), work.InitialSummary, ToolTipIcon.Info);
                 }
             }
 
@@ -275,8 +275,8 @@ namespace QuotaDesk
                     State = waiting ? GlanceState.Waiting : p.Amount <= 0 ? GlanceState.Empty : options.IsLow(item.Target.Unit, p.Amount) ? GlanceState.Low : GlanceState.Ready,
                     ReportMood = p == null ? QuotaMood.Unknown : TheatreCue.Classify(options, item.Target.Unit, p.Amount, waiting, false),
                     Percent = waiting || item.Target.Unit != "%" ? null : (decimal?)p.Amount,
-                    Detail = "工作至 " + LocalTime.Display(work.Active.End) + "  ·  " +
-                        (waiting ? "等候可用回報。" : work.Estimate(s, work.Active.Minutes, now))
+                    Detail = Loc.T("工作至 ") + LocalTime.Display(work.Active.End) + "  ·  " +
+                        (waiting ? Loc.T("等候可用回報。") : work.Estimate(s, work.Active.Minutes, now))
                 };
                 list.Add(reading);
             }

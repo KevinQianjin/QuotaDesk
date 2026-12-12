@@ -9,15 +9,15 @@ namespace QuotaDesk
     internal sealed class RelayPacketPart
     {
         internal string Title,Body,Kind,Hash;
-        public override string ToString(){return Title;}
+        public override string ToString(){return Hash==null?Loc.T(Title):Title;}
     }
 
     internal sealed class RelayPacketPreview : UserControl
     {
-        private readonly ListBox index=new ListBox {Name="PreviewContents",Dock=DockStyle.Fill,IntegralHeight=false,BorderStyle=BorderStyle.None,AccessibleName="交接內容目錄",DrawMode=DrawMode.OwnerDrawFixed};
-        private readonly RichTextBox reader=new RichTextBox {Name="FormattedHandoff",Dock=DockStyle.Fill,ReadOnly=true,DetectUrls=false,BorderStyle=BorderStyle.None,AccessibleName="所選內容"};
+        private readonly ListBox index=new ListBox {Name="PreviewContents",Dock=DockStyle.Fill,IntegralHeight=false,BorderStyle=BorderStyle.None,AccessibleName=Loc.T("交接內容目錄"),DrawMode=DrawMode.OwnerDrawFixed};
+        private readonly RichTextBox reader=new RichTextBox {Name="FormattedHandoff",Dock=DockStyle.Fill,ReadOnly=true,DetectUrls=false,BorderStyle=BorderStyle.None,AccessibleName=Loc.T("所選內容")};
         private string lastKind,lastTitle;
-        private readonly ComboBox compact=new SettingsChoice{Name="CompactContents",AccessibleName="選擇交接內容",DropDownStyle=ComboBoxStyle.DropDownList,Dock=DockStyle.Top};
+        private readonly ComboBox compact=new SettingsChoice{Name="CompactContents",AccessibleName=Loc.T("選擇交接內容"),DropDownStyle=ComboBoxStyle.DropDownList,Dock=DockStyle.Top};
         private List<RelayPacketPart> sections=new List<RelayPacketPart>();
 
         internal RelayPacketPreview()
@@ -25,7 +25,7 @@ namespace QuotaDesk
             Dock=DockStyle.Fill;BackColor=Ui.Card;
             var split=Ui.Table(2,1);Ui.Col(split,-30);Ui.Col(split,-70);Ui.Row(split,-1);
             var side=Ui.Table(1,2);Ui.Col(side,-1);Ui.Row(side,31);Ui.Row(side,-1);side.Padding=new Padding(8);side.BackColor=Ui.Pale;side.Margin=Padding.Empty;
-            side.Controls.Add(Ui.Label("傳送內容",Ui.Bold,Ui.Ink),0,0);side.Controls.Add(index,0,1);
+            side.Controls.Add(Ui.Label(Loc.T("傳送內容"),Ui.Bold,Ui.Ink),0,0);side.Controls.Add(index,0,1);
             var body=new Panel{Dock=DockStyle.Fill,BackColor=Ui.Card,Padding=new Padding(18,12,14,10)};
             body.Controls.Add(reader);body.Controls.Add(compact);compact.Visible=false;index.BackColor=Ui.Pale;index.ForeColor=Ui.Ink;
             reader.BackColor=Ui.Card;reader.ForeColor=Ui.Ink;
@@ -34,7 +34,7 @@ namespace QuotaDesk
             index.SelectedIndexChanged+=(s,e)=>{if(compact.Items.Count==index.Items.Count)compact.SelectedIndex=index.SelectedIndex;Render();};
             compact.SelectedIndexChanged+=(s,e)=>{if(compact.SelectedIndex>=0)index.SelectedIndex=compact.SelectedIndex;};
             Action fit=()=>{
-                bool narrow=ClientSize.Width<TextRenderer.MeasureText("工作交接預覽",Ui.Body).Width*5;
+                bool narrow=ClientSize.Width<TextRenderer.MeasureText(Loc.T("工作交接預覽"),Ui.Body).Width*5;
                 side.Visible=!narrow;compact.Visible=narrow;split.ColumnStyles[0].Width=narrow?0:30;
                 split.ColumnStyles[1].Width=narrow?100:70;
             };
@@ -56,13 +56,13 @@ namespace QuotaDesk
                 using(var pen=new Pen(Ui.Muted)){e.Graphics.DrawRectangle(pen,icon);e.Graphics.DrawLine(pen,icon.X+3,icon.Y+5,icon.Right-2,icon.Y+5);e.Graphics.DrawLine(pen,icon.X+3,icon.Y+9,icon.Right-4,icon.Y+9);}
                 label.X+=19;label.Width-=19;
             }
-            TextRenderer.DrawText(e.Graphics,item.Title,selected?Ui.Bold:Ui.Body,label,Ui.Ink,TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis|TextFormatFlags.NoPrefix|TextFormatFlags.SingleLine);
+            TextRenderer.DrawText(e.Graphics,item.ToString(),selected?Ui.Bold:Ui.Body,label,Ui.Ink,TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis|TextFormatFlags.NoPrefix|TextFormatFlags.SingleLine);
             if(index.Focused && (e.State&DrawItemState.Focus)!=0)ControlPaint.DrawFocusRectangle(e.Graphics,rect,Ui.Muted,Ui.Pale);
         }
         internal void Present(List<RelayPacketPart> parts,string instruction)
         {
             sections=new List<RelayPacketPart>(parts);
-            if(instruction!=null)sections.Add(new RelayPacketPart{Title="模型指示",Kind="接手規則",Body=instruction});
+            if(instruction!=null)sections.Add(new RelayPacketPart{Title=Loc.T("模型指示"),Kind="接手規則",Body=instruction});
             index.BeginUpdate();
             try
             {
@@ -96,7 +96,7 @@ namespace QuotaDesk
                 if(conversation && (row.StartsWith("userMessage · ") || row.StartsWith("agentMessage · ")))
                 {
                     int at=row.IndexOf(" · ",StringComparison.Ordinal);
-                    Put((row.StartsWith("userMessage")?"你":"Codex")+"　",Ui.Bold,Ui.Pine);row=row.Substring(at+3);
+                    Put((row.StartsWith("userMessage")?Loc.T("你"):"Codex")+"　",Ui.Bold,Ui.Pine);row=row.Substring(at+3);
                 }
                 else if(diff)
                 {
@@ -118,22 +118,22 @@ namespace QuotaDesk
             lastTitle=part.Title;lastKind=part.Kind;
             reader.BackColor=Ui.Card;reader.HideSelection=true;reader.Clear();
             string line=Environment.NewLine;
-            Put(part.Kind+line,Ui.Small,Ui.Muted);
-            Put(part.Title+line,Ui.Heading,Ui.Ink);
-            if(part.Kind=="接手規則")Put("這段指示會隨工作內容傳送，要求模型回傳所選檔案的修訂。"+line+line,Ui.Small,Ui.Muted);
+            Put(Loc.T(part.Kind)+line,Ui.Small,Ui.Muted);
+            Put(part.ToString()+line,Ui.Heading,Ui.Ink);
+            if(part.Kind=="接手規則")Put(Loc.T("這段指示會隨工作內容傳送，要求模型回傳所選檔案的修訂。")+line+line,Ui.Small,Ui.Muted);
             Body(part);
             if(part.Kind=="工作摘要")
             {
                 var files=sections.Where(x=>x.Hash!=null).ToList();
-                Put(line+line+files.Count+" 個工作檔案"+line,Ui.Bold,Ui.Pine);
+                Put(line+line+files.Count+Loc.T(" 個工作檔案")+line,Ui.Bold,Ui.Pine);
                 foreach(var file in files)Put("•  "+file.Title+line,Ui.Body,Ui.Ink);
                 var context=sections.Find(x=>x.Kind=="對話文字");
                 if(context!=null)
                 {
                     var excerpt=context.Body.Split(new[]{'\r','\n'},StringSplitOptions.RemoveEmptyEntries).LastOrDefault()??"";
                     if(excerpt.StartsWith("agentMessage · "))excerpt="Codex · "+excerpt.Substring("agentMessage · ".Length);
-                    else if(excerpt.StartsWith("userMessage · "))excerpt="你 · "+excerpt.Substring("userMessage · ".Length);
-                    Put(line+"對話節錄"+line,Ui.Bold,Ui.Pine);Put(excerpt.Length>135?excerpt.Substring(0,135)+"…":excerpt,Ui.Body,Ui.Ink);
+                    else if(excerpt.StartsWith("userMessage · "))excerpt=Loc.T("你 · ")+excerpt.Substring("userMessage · ".Length);
+                    Put(line+Loc.T("對話節錄")+line,Ui.Bold,Ui.Pine);Put(excerpt.Length>135?excerpt.Substring(0,135)+"…":excerpt,Ui.Body,Ui.Ink);
                 }
             }
             if(part.Hash!=null)Put(Environment.NewLine+Environment.NewLine+"SHA-256 "+part.Hash,Ui.Small,Ui.Muted);

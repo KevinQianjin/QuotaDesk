@@ -154,6 +154,7 @@ namespace QuotaDesk
             }
             finally{lock(busy)maintaining=false;}
         }
+        internal bool InUse { get { lock(busy) return maintaining || busy.Count!=0 || reviews.Count!=0; } }
         internal bool Busy(string id) { lock(busy) return busy.ContainsKey(id); }
         internal void Cancel(string id) { lock(busy) { CancellationTokenSource c;if(busy.TryGetValue(id,out c)) c.Cancel(); } }
         private CancellationTokenSource Enter(string id)
@@ -330,7 +331,7 @@ namespace QuotaDesk
         }
         public void Dispose()
         {
-            life.Cancel();if(conversations!=null) conversations.Dispose(); if(gateway!=null) gateway.Dispose();
+            life.Cancel();DropStandby();if(conversations!=null) conversations.Dispose(); if(gateway!=null) gateway.Dispose();
             Api.Dispose();
         }
     }

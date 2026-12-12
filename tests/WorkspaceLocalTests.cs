@@ -64,11 +64,11 @@ namespace QuotaDesk
                 hub.Cards.Save(state);group.Show();Application.DoEvents();
                 var input=(TextBox)group.Controls.Find("GroupInput",true).Single();var send=(Button)group.Controls.Find("GroupStart",true).Single();
                 input.Text="空白的";Check(send.Enabled && send.Text=="建立空白文件","short follow-up in a legacy read-only conversation bypasses the model and payment confirmation");send.PerformClick();
-                var pages=(SegmentedBar)group.Controls.Find("GroupPages",true).Single();Until(()=>pages.SelectedIndex==0 && hub.Documents.List(p).Count==1 && group.Controls.Find("OpenTurnFile",true).Length>0,"the normal follow-up keeps the blank Word accessible from the conversation");
+                var pages=(SegmentedBar)group.Controls.Find("WorkView",true).Single();Until(()=>pages.SelectedIndex==0 && hub.Documents.List(p).Count==1 && group.Controls.Find("OpenTurnFile",true).Length>0,"the normal follow-up keeps the blank Word accessible from the conversation");
                 var blank=hub.Documents.List(p).Single().Path;
                 Check(blank.EndsWith("空白文件.docx") && RelayFiles.Content(blank,true)=="" && web.Requests.Count==0,"blank Word on disk has no refusal, placeholder or model calls");
                 if(!string.IsNullOrEmpty(shots)){Directory.CreateDirectory(shots);File.Copy(blank,Path.Combine(shots,"blank-check.docx"),true);}
-                pages.SelectedIndex=1;Application.DoEvents();var addBlank=(Button)group.Controls.Find("NewBlankDocument",true).Single();Until(()=>addBlank.Enabled,"Files action is ready");addBlank.PerformClick();Until(()=>addBlank.Enabled && hub.Documents.List(p).Count==2,"Files button creates a second unique blank without setup");Application.DoEvents();
+                pages.SelectedIndex=2;Application.DoEvents();var addBlank=(Button)group.Controls.Find("NewBlankDocument",true).Single();Until(()=>addBlank.Enabled,"Files action is ready");addBlank.PerformClick();Until(()=>addBlank.Enabled && hub.Documents.List(p).Count==2,"Files button creates a second unique blank without setup");Application.DoEvents();
                 pages.SelectedIndex=0;input.Text="幫我建立「備忘錄」.txt，內容如下：第一行\n第二行";send.PerformClick();Until(()=>pages.SelectedIndex==0 && hub.Documents.List(p).Count==3,"supplied text can be written directly");
                 Check(File.ReadAllText(hub.Documents.List(p).First().Path)=="第一行"+Environment.NewLine+"第二行" && web.Requests.Count==0,"verbatim local save never invokes a provider");
                 pages.SelectedIndex=0;var older=(Button)group.Controls.Find("EarlierTurns",true).Single();Check(older.Visible,"a long conversation offers earlier turns");

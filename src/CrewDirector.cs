@@ -21,7 +21,7 @@ namespace QuotaDesk
         public bool? Verify {get;set;}
         internal bool Reviewer{get{return !Writes && (Verify??System.Text.RegularExpressions.Regex.IsMatch(Role??"","驗核|驗收|審核|檢查|校對|verifier|reviewer",System.Text.RegularExpressions.RegexOptions.IgnoreCase));}}
         internal DiscussionSeat Seat(){return new DiscussionSeat{Service=Service,Model=Model,Effort=Effort};}
-        public override string ToString(){return Role+" · "+Service;}
+        public override string ToString(){return Loc.T(Role)+" · "+Service;}
     }
 
     internal sealed class CrewReport
@@ -29,7 +29,7 @@ namespace QuotaDesk
         public int Seat;
         public string Turn,Phase,Text,File;
         public string Decision,Coverage,Evidence,Writer;
-        public override string ToString(){return Phase+"  ·  "+RelayJson.Short(Text,62);}
+        public override string ToString(){return Loc.Phase(Phase)+"  ·  "+RelayJson.Short(Text,62);}
     }
 
     internal sealed partial class CrewState
@@ -42,6 +42,7 @@ namespace QuotaDesk
         public bool Continuous;
         public bool? Motion;
         public int Quality {get;set;}
+        public CrewState(){ Quality=4; } // Earlier files explicitly stored 0, 1 or 2.
         public int Lighting {get;set;}
         public List<string> Instructions=new List<string>(),PendingGuidance=new List<string>();
         public List<CrewReport> Reports=new List<CrewReport>(),History=new List<CrewReport>();
@@ -157,7 +158,7 @@ namespace QuotaDesk
                 foreach(var pair in changes)s.Members[pair.Key].Avatar=pair.Value;
             });
         }
-        internal void SetQuality(RelayProject p,int quality){Update(p,s=>s.Quality=Math.Max(0,Math.Min(2,quality)));}
+        internal void SetQuality(RelayProject p,int quality){Update(p,s=>s.Quality=Math.Max(0,Math.Min(4,quality)));}
         internal void SetLighting(RelayProject p,int mode){Update(p,s=>s.Lighting=Math.Max(0,Math.Min(3,mode)));}
         internal void SetMotion(RelayProject p,bool value){Update(p,s=>s.Motion=value);}
 

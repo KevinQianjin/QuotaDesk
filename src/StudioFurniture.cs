@@ -32,10 +32,12 @@ namespace QuotaDesk
             }
             double rug=Math.Max(3.4,floor.TableSpan+.87);
             r.TextureMode=1;
-            r.Mat(0,1.08,rug,4.96,.020,2.46,0x273d42);
-            r.Mat(0,1.08,rug-.04,4.92,.021,2.44,0x948260);
-            r.Mat(0,1.08,rug-.10,4.86,.022,2.42,0x385961);
-            r.Mat(0,1.08,rug-.24,4.72,.023,2.35,0x879388);
+            if(!r.Preview){
+                r.Mat(0,1.08,rug,4.96,.020,2.46,0x273d42);
+                r.Mat(0,1.08,rug-.04,4.92,.021,2.44,0x948260);
+                r.Mat(0,1.08,rug-.10,4.86,.022,2.42,0x385961);
+                r.Mat(0,1.08,rug-.24,4.72,.023,2.35,0x879388);
+            }
             r.Mat(0,1.08,rug-.27,4.69,.024,2.33,0x476870);
             r.TextureMode=0;
             r.FloorLight(floor.BoardX-floor.BoardWidth*.5);
@@ -128,25 +130,31 @@ namespace QuotaDesk
         }
         private static Bitmap Board(CrewState state,string font)
         {
-            var b=new Bitmap(580,252,PixelFormat.Format32bppRgb);
+            var b=new Bitmap(1160,504,PixelFormat.Format32bppRgb);
             using(var g=Graphics.FromImage(b))using(var title=new Font(font,42,FontStyle.Bold,GraphicsUnit.Pixel))
             using(var body=new Font(font,31,FontStyle.Regular,GraphicsUnit.Pixel))
             using(var background=new LinearGradientBrush(new Rectangle(0,0,b.Width,b.Height),Color.FromArgb(22,50,70),Color.FromArgb(25,86,93),30)){
-                g.FillRectangle(background,0,0,b.Width,b.Height);g.SmoothingMode=SmoothingMode.AntiAlias;
+                g.FillRectangle(background,0,0,b.Width,b.Height);g.SmoothingMode=SmoothingMode.AntiAlias;g.ScaleTransform(2,2);
                 var white=Color.FromArgb(255,250,230);var mint=Color.FromArgb(152,235,213);
-                var flags=TextFormatFlags.EndEllipsis|TextFormatFlags.NoPrefix|TextFormatFlags.VerticalCenter|TextFormatFlags.SingleLine;
-                TextRenderer.DrawText(g,"第 "+(state.Status=="已完成"?Math.Max(1,state.Round-1):state.Round)+" 輪  ·  "+state.Status,body,new Rectangle(26,15,339,55),mint,flags);
-                string agenda=string.IsNullOrWhiteSpace(state.Goal)?"會議議程":state.Goal.Split('\n')[0];
+                bool graph;
+                using(var style=new StringFormat{Trimming=StringTrimming.EllipsisCharacter,FormatFlags=StringFormatFlags.NoWrap,LineAlignment=StringAlignment.Center})
+                using(var chalk=new SolidBrush(white))using(var tint=new SolidBrush(mint)){
+                long round=state.Status=="已完成"?Math.Max(1,state.Round-1):state.Round;
+                string label=Loc.English?"ROUND "+round+"  ·  "+Loc.T(state.Status):Loc.T("第 ")+round+Loc.T(" 輪  ·  ")+state.Status;
+                graph=g.MeasureString(label,body).Width<=327;
+                g.DrawString(label,body,tint,new RectangleF(22,15,graph?329:532,55),style);
+                string agenda=string.IsNullOrWhiteSpace(state.Goal)?Loc.T("會議議程"):state.Goal.Split('\n')[0];
                 if(!string.IsNullOrEmpty(state.Delivered))agenda=System.IO.Path.GetFileNameWithoutExtension(state.Delivered);
-                TextRenderer.DrawText(g,RelayJson.Short(agenda,12),title,new Rectangle(25,76,522,69),white,flags);
+                g.DrawString(agenda,title,chalk,new RectangleF(22,76,532,69),style);
                 var m=state.Members[Math.Max(0,Math.Min(state.Next,state.Members.Length-1))];
                 string stage=state.Partner!=null && state.Next+1<state.Members.Length?m.Service+" ＋ "+state.Members[state.Next+1].Service:
-                    state.Verdict=="退回"?"退回修正 · "+state.Feedback:state.Status=="已完成" && state.Verdict=="通過"?"已驗收 · "+state.Proof:m.Service+" · "+m.Role;
-                TextRenderer.DrawText(g,stage,body,new Rectangle(26,146,520,60),white,flags);
+                    state.Verdict=="退回"?Loc.T("退回修正 · ")+state.Feedback:state.Status=="已完成" && state.Verdict=="通過"?Loc.T("已驗收 · ")+state.Proof:m.Service+" · "+Loc.T(m.Role);
+                g.DrawString(stage,body,chalk,new RectangleF(22,146,532,60),style);
+                }
                 int n=state.Members.Length;
                 for(int i=0;i<n;i++)using(var brush=new SolidBrush(state.Status=="已完成"?mint:i==state.Next || state.Partner!=null && i==state.Next+1?Color.FromArgb(255,202,114):i<state.Next?mint:Color.FromArgb(99,147,152)))
                     g.FillRectangle(brush,30+i*520/n,218,520/n-9,9);
-                using(var line=new Pen(mint,4)){
+                if(graph)using(var line=new Pen(mint,4)){
                     g.DrawLines(line,new[]{new Point(373,52),new Point(412,34),new Point(452,47),new Point(496,22),new Point(540,32)});
                     foreach(var q in new[]{new Point(373,52),new Point(412,34),new Point(452,47),new Point(496,22),new Point(540,32)})
                         g.FillEllipse(Brushes.Bisque,q.X-6,q.Y-6,12,12);

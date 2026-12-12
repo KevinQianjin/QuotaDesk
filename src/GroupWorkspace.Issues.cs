@@ -12,28 +12,28 @@ namespace QuotaDesk
         private void ShowIssue(Exception error)
         {
             string message=RelayFiles.Scrub(error.Message);
-            status.Text=message;
+            status.Text=Loc.Notice(message);
             if(resolve==null)return;
-            string caption="查看詳情";
-            Action next=()=>{using(var paper=new DocumentReader("工作提示",message,false,null,null))paper.ShowDialog(this);};
+            string caption=Loc.T("查看詳情");
+            Action next=()=>{using(var paper=new DocumentReader(Loc.T("工作提示"),Loc.Notice(message),false,null,null))paper.ShowDialog(this);};
             if(message.Contains("已鎖定的成員")){
-                caption="調整分工";next=()=>ConfigureTeam(false);
+                caption=Loc.T("調整分工");next=()=>ConfigureTeam(false);
             }else if(message.Contains("僅文字討論")){
-                caption="工作設定";next=()=>MenuFor(settingsButton);
+                caption=Loc.T("工作設定");next=()=>MenuFor(settingsButton);
             }else if(message.Contains("執行者") || message.Contains("唯讀角色")){
-                caption="指定執行者";next=()=>ConfigureTeam(false);
+                caption=Loc.T("指定執行者");next=()=>ConfigureTeam(false);
             }else if(message.Contains("臨時") || message.Contains("隱私")){
-                caption="調整隱私";next=()=>MemoryCenter(null,true);
+                caption=Loc.T("調整隱私");next=()=>MemoryCenter(null,true);
             }else if(message.Contains("輸出上限") || message.Contains("輸出限制")){
-                caption="調整輸出上限";next=()=>RunSetting("WorkBudget");
+                caption=Loc.T("調整輸出上限");next=()=>RunSetting("WorkBudget");
             }else if(message.Contains("資料夾") || message.Contains("寫入權限")){
-                caption="選擇資料夾";next=ChooseDocumentFolder;
+                caption=Loc.T("選擇資料夾");next=ChooseDocumentFolder;
             }else if(message.Contains("核對用量") || message.Contains("核對費用")){
-                caption="查看用量";next=()=>RunSetting("WorkLedger");
+                caption=Loc.T("查看用量");next=()=>RunSetting("WorkLedger");
             }else if(message.Contains("型號") || message.Contains("推理強度")){
-                caption=settings.Single?"調整型號":"調整分工";next=Configure;
+                caption=settings.Single?Loc.T("調整型號"):Loc.T("調整分工");next=Configure;
             }else if(message.Contains("DeepSeek") && message.Contains("金鑰") && connect!=null){
-                caption="連接金鑰";next=async ()=>{try{await connect(Services.DeepSeek,this);}catch(Exception ex){if(!IsDisposed)ShowIssue(ex);}};
+                caption=Loc.T("連接金鑰");next=async ()=>{try{await connect(Services.DeepSeek,this);}catch(Exception ex){if(!IsDisposed)ShowIssue(ex);}};
             }
             status.ForeColor=Ui.Error;status.AccessibleDescription=message;
             resolve.Text=caption;resolveAction=next;resolve.Visible=true;
@@ -59,7 +59,7 @@ namespace QuotaDesk
             }
             Navigate(WorkspaceView.Conversation);
             if(input.TextLength==0 && !string.IsNullOrWhiteSpace(turn.Message))input.Text=turn.Message;
-            status.Text="選擇接手模型後可修改指示。送出前會顯示需要確認的交接內容。";
+            status.Text=Loc.T("選擇接手模型後可修改指示。送出前會顯示需要確認的交接內容。");
             provider.Focus();provider.DroppedDown=true;
         }
     }

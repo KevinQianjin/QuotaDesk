@@ -46,8 +46,9 @@ namespace QuotaDesk
                 if(t.State=="處理中"){scene.InFlight=t.Discussion;scene.InFlightTarget=t.Target;}
                 else{
                     var docs=files.Where(f=>f.Turn==t.Id).ToList();
-                    if(docs.Count==0)scene.Reports.Add(new CrewReport{Seat=index,Turn=t.Id,Phase=t.Phase,Text=t.Reply??t.Note});
-                    foreach(var doc in docs)scene.Reports.Add(new CrewReport{Seat=index,Turn=t.Id,Phase=t.Phase,Text=t.Reply??t.Note,File=doc.Path});
+                    var reportText=t.Reply??Loc.Notice(t.Note);
+                    if(docs.Count==0)scene.Reports.Add(new CrewReport{Seat=index,Turn=t.Id,Phase=t.Phase,Text=reportText});
+                    foreach(var doc in docs)scene.Reports.Add(new CrewReport{Seat=index,Turn=t.Id,Phase=t.Phase,Text=reportText,File=doc.Path});
                 }
             }
             return scene;

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Imaging;
 using System.Runtime.InteropServices;
+using System.Threading;
 
 namespace QuotaDesk
 {
@@ -69,18 +70,21 @@ namespace QuotaDesk
         private static readonly StudioMesh Block=StudioMesh.Solid(false,1),Tube=StudioMesh.Solid(true,1),Sleeve=StudioMesh.Solid(true,.76);
         private static readonly StudioMesh CushionMesh=StudioMesh.Cushion(20,12),SmallCushion=StudioMesh.Cushion(12,8);
         private static readonly StudioMesh Cone=StudioMesh.Solid(true,.05,24),Shade=StudioMesh.Solid(true,.52,24);
-        private static readonly StudioMesh Ball=StudioMesh.Globe(22,14),Detail=StudioMesh.Globe(9,6),Tiny=StudioMesh.Globe(6,4);
+        private static readonly StudioMesh Ball=StudioMesh.Globe(36,24),Detail=StudioMesh.Globe(14,9),Tiny=StudioMesh.Globe(8,5);
         private static readonly StudioMesh SmallTube=StudioMesh.Solid(true,1,7),SmallSleeve=StudioMesh.Solid(true,.76,7);
         private ScreenVertex[] vertices=new ScreenVertex[200];
         private readonly int width,height;
-        private readonly int[] colors,selection,baseColors,baseSelection;
-        private readonly float[] depth,baseDepth;
-        private readonly Bitmap image;
+        private readonly int[] colors;
+        private int[] selection,frontSelection,baseColors,baseSelection;
+        private readonly float[] depth;
+        private float[] baseDepth;
+        internal CancellationToken RenderToken;
+        private Bitmap image,frontImage;
         private double sin,cos,tilt,rise,scale,offsetX,offsetY;
         internal int ObjectId;
         internal int Lighting=1;
         internal int TextureMode;
-        internal bool Fast;
+        internal bool Fast,Preview;
         internal bool InFront{get{return cos>.95 && tilt<.56;}}
         internal void Cushion(StudioFrame f,double x,double y,double z,double w,double h,double d,int color)
         {Shape(!Fast && w*scale>48?CushionMesh:SmallCushion,f,x,y,z,w,h,d,color);}
@@ -96,8 +100,7 @@ namespace QuotaDesk
         internal StudioRenderer(int w,int h,StudioFloor floor,double yaw,double pitch,double zoom,bool focus=false)
         {
             width=w;height=h;SetView(floor,yaw,pitch,zoom,focus);
-            colors=new int[w*h];baseColors=new int[w*h];selection=new int[w*h];baseSelection=new int[w*h];depth=new float[w*h];baseDepth=new float[w*h];
-            image=new Bitmap(w,h,PixelFormat.Format32bppRgb);
+            colors=new int[w*h];selection=new int[w*h];depth=new float[w*h];
         }
         internal void SetView(StudioFloor floor,double yaw,double pitch,double zoom,bool focus)
         {
@@ -147,15 +150,17 @@ namespace QuotaDesk
             double x=offsetX,y=offsetY,k=scale,s=sin,c=cos,t=tilt,v=rise;
             return p=>new PointF((float)(x+(p.X*c-p.Z*s)*k),(float)(y+((p.X*s+p.Z*c)*t-p.Y*v)*k));
         }
-        internal int Pick(int x,int y){return x>=0 && y>=0 && x<width && y<height?selection[y*width+x]:Scenery;}
+        internal int Pick(int x,int y){return x>=0 && y>=0 && x<width && y<height?(frontSelection??selection)[y*width+x]:Scenery;}
         internal void Clear(bool dark)
         {
             ClearGradient(dark?0x19262b:0xe6eeee,dark?0x273438:0xf8efdf);
         }
         internal void ClearGradient(int a,int b)
         {
-            ObjectId=Scenery;
+            ObjectId=Scenery;TextureMode=0;
+            if(selection==null)selection=new int[colors.Length];
             for(int y=0,id=0;y<height;y++){
+                if((y&63)==0)RenderToken.ThrowIfCancellationRequested();
                 double t=(double)y/height;int col=Blend(a,b,t);
                 for(int x=0;x<width;x++,id++){colors[id]=col;depth[id]=float.MinValue;selection[id]=Scenery;}
             }
@@ -166,20 +171,43 @@ namespace QuotaDesk
             int g=(int)(((a>>8)&255)*(1-t)+((b>>8)&255)*t);
             return (r<<16)|(g<<8)|(int)((a&255)*(1-t)+(b&255)*t);
         }
-        internal void SaveRoom(){Array.Copy(colors,baseColors,colors.Length);Array.Copy(depth,baseDepth,depth.Length);Array.Copy(selection,baseSelection,selection.Length);}
-        internal void BeginFrame(){Array.Copy(baseColors,colors,colors.Length);Array.Copy(baseDepth,depth,depth.Length);Array.Copy(baseSelection,selection,selection.Length);}
+        internal void SaveRoom()
+        {
+            if(baseColors==null){
+                baseColors=new int[colors.Length];baseDepth=new float[colors.Length];baseSelection=new int[colors.Length];
+            }
+            Array.Copy(colors,baseColors,colors.Length);Array.Copy(depth,baseDepth,depth.Length);Array.Copy(selection,baseSelection,selection.Length);
+        }
+        internal void BeginFrame()
+        {
+            if(selection==null)selection=new int[colors.Length];
+            Array.Copy(baseColors,colors,colors.Length);Array.Copy(baseDepth,depth,depth.Length);Array.Copy(baseSelection,selection,selection.Length);
+        }
+        // Only the worker touches the back buffers. The UI swaps the bitmap and
+        // picking map together, after it accepts the matching camera projection.
+        internal Bitmap Publish(out int[] map)
+        {
+            // Allocate a second set only if the worker renders another frame.
+            // In particular, do not allocate a full-size bitmap in a UI callback.
+            var back=frontImage;
+            var ids=frontSelection;
+            frontImage=image;image=back;frontSelection=selection;selection=ids;
+            map=frontSelection;return frontImage;
+        }
         internal Bitmap Image()
         {
+            if(image==null)image=new Bitmap(width,height,PixelFormat.Format32bppRgb);
             var bits=image.LockBits(new Rectangle(0,0,width,height),ImageLockMode.WriteOnly,PixelFormat.Format32bppRgb);
             try{Marshal.Copy(colors,0,bits.Scan0,colors.Length);}finally{image.UnlockBits(bits);}return image;
         }
         internal void Box(StudioFrame f,double x,double y,double z,double w,double h,double d,int color){Shape(Block,f,x,y,z,w,h,d,color);}
         internal void Oval(StudioFrame f,double x,double y,double z,double w,double h,double d,int color)
         {Shape(ScaleMesh(Math.Max(w,Math.Max(h,d))*scale),f,x,y,z,w,h,d,color);}
-        private StudioMesh ScaleMesh(double size){return size>32 && !Fast?Ball:size>8?Detail:Tiny;}
-        internal void Cylinder(StudioFrame f,double x,double y,double z,double w,double h,double d,int color){Shape(Tube,f,x,y,z,w,h,d,color);}
+        private StudioMesh ScaleMesh(double size){if(Preview)return size>36?Detail:Tiny;return size>42 && !Fast?Ball:size>(Fast?15:8)?Detail:Tiny;}
+        internal void Cylinder(StudioFrame f,double x,double y,double z,double w,double h,double d,int color){Shape(Preview?SmallTube:Tube,f,x,y,z,w,h,d,color);}
         private void Shape(StudioMesh m,StudioFrame f,double x,double y,double z,double w,double h,double d,int color)
         {
+            RenderToken.ThrowIfCancellationRequested();
             Mesh(m,f.At(x,y,z),new StudioPoint(f.Cos,0,-f.Sin),new StudioPoint(0,1,0),new StudioPoint(f.Sin,0,f.Cos),w,h,d,color);
         }
         private static StudioPoint Cross(StudioPoint a,StudioPoint b){return new StudioPoint(a.Y*b.Z-a.Z*b.Y,a.Z*b.X-a.X*b.Z,a.X*b.Y-a.Y*b.X);}
@@ -187,7 +215,7 @@ namespace QuotaDesk
         {
             var delta=b.Minus(a);double length=delta.Length;if(length<.00001)return;
             var up=delta.Times(1/length);var side=Cross(up,Math.Abs(up.Z)<.88?new StudioPoint(0,0,1):new StudioPoint(0,1,0)).Unit();
-            Mesh(diameter*scale>12?(tapered?Sleeve:Tube):(tapered?SmallSleeve:SmallTube),StudioPoint.Between(a,b,.5),side,up,Cross(side,up),diameter,length,thick,color);
+            Mesh(!Preview && diameter*scale>12?(tapered?Sleeve:Tube):(tapered?SmallSleeve:SmallTube),StudioPoint.Between(a,b,.5),side,up,Cross(side,up),diameter,length,thick,color);
         }
         internal void Leaf(StudioPoint a,StudioPoint b,double width,double thickness,int color)
         {
@@ -253,7 +281,7 @@ namespace QuotaDesk
                     if(u<-.0001f || v<-.0001f || u+v>1.0001f)continue;
                     float z=a.Z+u*dz1+v*dz2;if(z<=depth[id])continue;
                     float l=a.Light+u*dl1+v*dl2;
-                    if(TextureMode!=0){
+                    if(TextureMode!=0 && !Preview){
                         int hash=unchecked((x*17317+y*3343)^(id*19421));hash^=hash>>9;
                         if(TextureMode==1)l+=((hash&63)-31)*.0021f;
                         else if(TextureMode==2)l+=((hash&15)-8)*.002f+(((y*23+(x>>4))&31)-15)*.0017f;
@@ -314,6 +342,7 @@ namespace QuotaDesk
             if(tilt<.001 || Fast)return;
             double dx=(cos-sin*.58)/scale;
             for(int y=0;y<height;y++){
+                if((y&31)==0)RenderToken.ThrowIfCancellationRequested();
                 double z=(y-offsetY)/(tilt*scale);
                 double line=(sin+cos*.58)*z-dx*offsetX-edge;
                 for(int x=0,id=y*width;x<width;x++,id++,line+=dx){
@@ -337,11 +366,18 @@ namespace QuotaDesk
             // Run once for a fixed room, never for an animation tick.
             int step=Math.Max(1,(int)(scale*.032));
             for(int y=step;y<height-step;y++)for(int x=step,id=y*width+step;x<width-step;x++,id++){
+                if(x==step && (y&31)==0)RenderToken.ThrowIfCancellationRequested();
                 float z=depth[id];if(z==float.MinValue)continue;
                 float amount=0;
                 if(depth[id-step]-z>.11 && depth[id-step]-z<.7)amount+=.067f;
                 if(depth[id+step]-z>.11 && depth[id+step]-z<.7)amount+=.067f;
                 if(depth[id-width*step]-z>.11 && depth[id-width*step]-z<.7)amount+=.105f;
+                if(!Fast){
+                    // Softer, diagonal contact penumbra under chair feet, trim and props.
+                    float left=depth[id-width*step-step]-z,right=depth[id-width*step+step]-z;
+                    if(left>.09 && left<.62)amount+=.047f;
+                    if(right>.09 && right<.62)amount+=.035f;
+                }
                 if(amount>0)colors[id]=Blend(colors[id],0x341e22,amount);
                 int color=colors[id];
                 // Warm, narrow bounce below under-desk light strips.
@@ -354,6 +390,6 @@ namespace QuotaDesk
                 }
             }
         }
-        public void Dispose(){image.Dispose();}
+        public void Dispose(){if(image!=null)image.Dispose();if(frontImage!=null)frontImage.Dispose();}
     }
 }

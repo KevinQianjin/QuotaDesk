@@ -25,7 +25,7 @@ namespace QuotaDesk
 
         internal static Button CloseButton(Form form)
         {
-            var b = Ui.Button("關閉", false, null);
+            var b = Ui.Button(Loc.T("關閉"), false, null);
             b.DialogResult = DialogResult.Cancel;
             form.CancelButton = b;
             b.Dock = DockStyle.Right;
@@ -34,7 +34,7 @@ namespace QuotaDesk
 
         internal static string Time(DateTime? value, DateTime now)
         {
-            return value.HasValue ? LocalTime.Display(value.Value) + "  ·  " + LocalTime.Age(value.Value, now) : "尚無紀錄";
+            return value.HasValue ? LocalTime.Display(value.Value) + "  ·  " + LocalTime.Age(value.Value, now) : Loc.T("尚無紀錄");
         }
     }
 
@@ -42,16 +42,16 @@ namespace QuotaDesk
     {
         internal AskQuotaForm(QuotaTarget target, Scholar actor, QuotaMood mood, Func<int, string> answer)
         {
-            var grid = QuotaToolUi.Layout(this, "問這個額度", new Size(524, 298), 35, 45, -1, 40);
+            var grid = QuotaToolUi.Layout(this, Loc.T("問這個額度"), new Size(524, 298), 35, 45, -1, 40);
             grid.Controls.Add(Ui.Label(target.ToString(), Ui.Title, Ui.Ink), 0, 0);
             var choices = new ComboBox
             {
                 Name = "QuotaQuestion",
-                AccessibleName = "想問的問題",
+                AccessibleName = Loc.T("想問的問題"),
                 Dock = DockStyle.Top,
                 DropDownStyle = ComboBoxStyle.DropDownList
             };
-            choices.Items.AddRange(new[] { "跟上次比呢？", "這筆資料有多新？", "什麼時候重設？" });
+            choices.Items.AddRange(new[] { Loc.T("跟上次比呢？"), Loc.T("這筆資料有多新？"), Loc.T("什麼時候重設？") });
             grid.Controls.Add(choices, 0, 1);
             var speech = Ui.Table(2, 1);
             Ui.Col(speech, 120);
@@ -82,18 +82,18 @@ namespace QuotaDesk
         };
         internal SyncDiagnosticForm(string service, Func<string[]> status, Func<Task<bool>> probe, bool canConfigure)
         {
-            var grid = QuotaToolUi.Layout(this, "同步診斷", new Size(610, 405), 40, -1, 43, 42);
+            var grid = QuotaToolUi.Layout(this, Loc.T("同步診斷"), new Size(610, 405), 40, -1, 43, 42);
             grid.Controls.Add(Ui.Label(Services.Caption(service), Ui.Title, Ui.Ink), 0, 0);
             var rows = Ui.Table(2, 5);
             Ui.Col(rows, 129);
             Ui.Col(rows, -100);
             var names = new[]
             {
-                "上次實際檢查",
-                "最新額度回報",
-                "顯示資料來源",
-                "預計下次檢查",
-                "目前狀態"
+                Loc.T("上次實際檢查"),
+                Loc.T("最新額度回報"),
+                Loc.T("顯示資料來源"),
+                Loc.T("預計下次檢查"),
+                Loc.T("目前狀態")
             };
             var labels = new List<Label>();
             for (int i = 0; i < names.Length; i++)
@@ -125,12 +125,12 @@ namespace QuotaDesk
             };
             if (probe != null)
             {
-                var test = Ui.Button("測試接收器", false, null);
+                var test = Ui.Button(Loc.T("測試接收器"), false, null);
                 bar.Controls.Add(test);
                 test.Click += async (s, e) =>
                 {
                     test.Enabled = false;
-                    testResult.Text = "正在測試本機接收器…";
+                    testResult.Text = Loc.T("正在測試本機接收器…");
                     bool ok = false;
                     try
                     {
@@ -143,12 +143,12 @@ namespace QuotaDesk
                     if (IsDisposed || Disposing)
                         return;
                     test.Enabled = true;
-                    testResult.Text = ok ? "接收器測試通過。額度回報時間取自 CLI。" : "接收器測試失敗，可開啟同步設定檢查或修復。";
+                    testResult.Text = ok ? Loc.T("接收器測試通過。額度回報時間取自 CLI。") : Loc.T("接收器測試失敗，可開啟同步設定檢查或修復。");
                 };
             }
 
             if (canConfigure)
-                bar.Controls.Add(Ui.Button("同步設定…", false, (s, e) =>
+                bar.Controls.Add(Ui.Button(Loc.T("同步設定…"), false, (s, e) =>
                 {
                     DialogResult = DialogResult.Retry;
                 }));
@@ -172,8 +172,8 @@ namespace QuotaDesk
         internal WorkForm(List<QuotaSeries> options, string preferred, WorkSession work, QuotaTarget selectedTarget=null)
         {
             var active = work.Active;
-            var grid = QuotaToolUi.Layout(this, "開工模式", new Size(570, 405), 38, 38, -1, 64, 42);
-            grid.Controls.Add(Ui.Label(active == null ? "這次工作要看哪些額度？" : "工作中的額度", Ui.Title, Ui.Ink), 0, 0);
+            var grid = QuotaToolUi.Layout(this, Loc.T("開工模式"), new Size(570, 405), 38, 38, -1, 64, 42);
+            grid.Controls.Add(Ui.Label(active == null ? Loc.T("這次工作要看哪些額度？") : Loc.T("工作中的額度"), Ui.Title, Ui.Ink), 0, 0);
             var timing = new FlowLayoutPanel
             {
                 Dock = DockStyle.Fill,
@@ -183,7 +183,7 @@ namespace QuotaDesk
             var length = new NumericUpDown
             {
                 Name = "WorkMinutes",
-                AccessibleName = "工作分鐘",
+                AccessibleName = Loc.T("工作分鐘"),
                 Minimum = 15,
                 Maximum = 240,
                 Increment = 5,
@@ -192,11 +192,11 @@ namespace QuotaDesk
                 Enabled = active == null
             };
             timing.Controls.Add(length);
-            timing.Controls.Add(new Label { Text = active == null ? "分鐘" : "分鐘  ·  至 " + LocalTime.Display(active.End), AutoSize = true, Margin = new Padding(6, 6, 0, 0) });
+            timing.Controls.Add(new Label { Text = active == null ? Loc.T("分鐘") : Loc.T("分鐘  ·  至 ") + LocalTime.Display(active.End), AutoSize = true, Margin = new Padding(6, 6, 0, 0) });
             var list = new CheckedListBox
             {
                 Name = "WorkQuotas",
-                AccessibleName = "工作額度",
+                AccessibleName = Loc.T("工作額度"),
                 Dock = DockStyle.Fill,
                 CheckOnClick = true,
                 IntegralHeight = false,
@@ -221,7 +221,7 @@ namespace QuotaDesk
                 var selected = list.SelectedItem as QuotaTarget;
                 var current = options.FirstOrDefault(s => s.Target.Equals(selected) && (active == null || active.Items.Any(i => i.FileKey == s.FileKey)));
                 info.Text = work.Problem ?? (current != null ? QuotaPoint.Value(current.Current.Amount, current.Target.Unit) + "  ·  " + work.Estimate(current, (int)length.Value, DateTime.UtcNow) :
-                    active != null ? "正在等候這個額度的回報。" : targets.Count == 0 ? "尚無可選額度。收到回報或儲存手動記錄後即可開始。" : "選取一個額度可查看工作紀錄。");
+                    active != null ? Loc.T("正在等候這個額度的回報。") : targets.Count == 0 ? Loc.T("尚無可選額度。收到回報或儲存手動記錄後即可開始。") : Loc.T("選取一個額度可查看工作紀錄。"));
             };
             list.SelectedIndexChanged += (s, e) => explain();
             length.ValueChanged += (s, e) => explain();
@@ -235,7 +235,7 @@ namespace QuotaDesk
                 WrapContents = false
             };
             bar.Controls.Add(QuotaToolUi.CloseButton(this));
-            var go = Ui.Button(active == null ? "開始工作" : "結束本次工作", true, (s, e) =>
+            var go = Ui.Button(active == null ? Loc.T("開始工作") : Loc.T("結束本次工作"), true, (s, e) =>
             {
                 if (active != null)
                 {
@@ -247,7 +247,7 @@ namespace QuotaDesk
                 Minutes = (int)length.Value;
                 if (Chosen.Count == 0)
                 {
-                    info.Text = "請勾選至少一項額度。";
+                    info.Text = Loc.T("請勾選至少一項額度。");
                     return;
                 }
 
@@ -255,7 +255,7 @@ namespace QuotaDesk
             });
             go.Enabled = active != null || options.Count > 0;
             bar.Controls.Add(go);
-            if (active == null) bar.Controls.Add(Ui.Button("範本與提醒…", false, (s,e) => {
+            if (active == null) bar.Controls.Add(Ui.Button(Loc.T("範本與提醒…"), false, (s,e) => {
                 var draft = Preset ?? new WorkPreset();
                 draft.Minutes = (int)length.Value;
                 draft.Targets = list.CheckedItems.Cast<QuotaTarget>().ToList();
@@ -268,8 +268,8 @@ namespace QuotaDesk
             }));
             else
             {
-                bar.Controls.Add(Ui.Button("延後 15 分鐘", false, (s,e) => { work.Silence(false,DateTime.UtcNow.AddMinutes(15),list.SelectedItem as QuotaTarget); Close(); }));
-                bar.Controls.Add(Ui.Button(active.Muted ? "恢復提醒" : "本次靜音", false, (s,e) => { work.Silence(!active.Muted,null); Close(); }));
+                bar.Controls.Add(Ui.Button(Loc.T("延後 15 分鐘"), false, (s,e) => { work.Silence(false,DateTime.UtcNow.AddMinutes(15),list.SelectedItem as QuotaTarget); Close(); }));
+                bar.Controls.Add(Ui.Button(active.Muted ? Loc.T("恢復提醒") : Loc.T("本次靜音"), false, (s,e) => { work.Silence(!active.Muted,null); Close(); }));
             }
             grid.Controls.Add(bar, 0, 4);
             AcceptButton = go;

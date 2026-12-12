@@ -9,7 +9,17 @@ namespace QuotaDesk
     // Only the visible portion of a long conversation owns native text boxes and buttons.
     internal sealed class CardConversation : UserControl
     {
-        private sealed class ReadingBox : RichTextBox { internal string Displayed; }
+        private sealed class ReadingBox : RichTextBox
+        {
+            internal string Displayed;
+            internal int RequiredHeight;
+            protected override void OnContentsResized(ContentsResizedEventArgs e)
+            {
+                base.OnContentsResized(e);
+                RequiredHeight=e.NewRectangle.Height;
+            }
+        }
+        private bool measureQueued;
         private sealed class Entry
         {
             internal string Key, Author, Time, Body, Preview, Revision, FollowId, DiscussId, DetailId, Repair;
@@ -33,7 +43,7 @@ namespace QuotaDesk
         }
 
         private readonly Panel viewport = new Panel { Dock = DockStyle.Fill };
-        private readonly VScrollBar scroll = new VScrollBar { Dock = DockStyle.Right, AccessibleName = "捲動對話紀錄" };
+        private readonly VScrollBar scroll = new VScrollBar { Dock = DockStyle.Right, AccessibleName = Loc.T("捲動對話紀錄") };
         private readonly List<Entry> entries = new List<Entry>(), messages=new List<Entry>();
         private readonly Dictionary<string,bool> expansion=new Dictionary<string,bool>();
         private readonly Dictionary<Entry, Control> visibleRows = new Dictionary<Entry, Control>();
@@ -58,7 +68,7 @@ namespace QuotaDesk
         internal void SetFiles(IEnumerable<RelayExport> files)
         {
             fileLabels=files.Where(f=>!string.IsNullOrEmpty(f.Turn)).GroupBy(f=>f.Turn)
-                .ToDictionary(g=>g.Key,g=>g.First().Path.EndsWith(".docx",StringComparison.OrdinalIgnoreCase)?"開啟 Word":"開啟文件");
+                .ToDictionary(g=>g.Key,g=>g.First().Path.EndsWith(".docx",StringComparison.OrdinalIgnoreCase)?Loc.T("開啟 Word"):Loc.T("開啟文件"));
         }
         private bool lastBusy;
         private int contentHeight;
@@ -87,31 +97,37 @@ namespace QuotaDesk
         {
             openDraft = draft;followDiscussion=follow;detailReply=detail;readReply=read;
             Name = "CardHistory";
-            AccessibleName = "任務對話紀錄";
+            AccessibleName = Loc.T("任務對話紀錄");
             Dock = DockStyle.Fill;
             BackColor = viewport.BackColor = Ui.Page;
             Margin = Padding.Empty;
             Controls.Add(viewport);
             Controls.Add(scroll);
             scroll.Visible = false;
-            newReply=WorkspaceFileUi.Button("JumpToReply","有新回覆 ↓",true,()=>{scroll.Value=Limit;});
-            newReply.AccessibleName="移到最新回覆";newReply.Visible=false;Controls.Add(newReply);newReply.BringToFront();
+            newReply=WorkspaceFileUi.Button("JumpToReply",Loc.T("有新回覆 ↓"),true,()=>{scroll.Value=Limit;});
+            newReply.AccessibleName=Loc.T("移到最新回覆");newReply.Visible=false;Controls.Add(newReply);newReply.BringToFront();
             Resize+=(s,e)=>newReply.Location=new Point(Math.Max(0,(ClientSize.Width-newReply.Width)/2),Math.Max(0,Height-newReply.Height-8));
             scroll.ValueChanged += (s, e) => {PlaceRows();if(AtEnd())newReply.Visible=false;};
             MouseWheel += Wheel;
             viewport.MouseWheel += Wheel;
             Ui.StyleMenu(copyMenu);
-            copyMenu.Items.Add("複製全部對話", null, (s, e) => { if (messages.Count > 0) Clipboard.SetText(Transcript); });
+            copyMenu.Items.Add(Loc.T("複製全部對話"), null, (s, e) => { if (messages.Count > 0) Clipboard.SetText(Transcript); });
             viewport.ContextMenuStrip = copyMenu;
             if(discuss!=null)
             {
-                Ui.StyleMenu(replyMenu);replyMenu.Items.Add("引用這則回覆開討論",null,(s,e)=>{
+                Ui.StyleMenu(replyMenu);replyMenu.Items.Add(Loc.T("引用這則回覆開討論"),null,(s,e)=>{
                     var source=replyMenu.SourceControl;var id=source==null?null:source.Tag as string;
                     if(id!=null)discuss(id);
                 });
-                replyMenu.Items.Add("複製全部對話",null,(s,e)=>{if(messages.Count>0)Clipboard.SetText(Transcript);});
+                replyMenu.Items.Add(Loc.T("複製全部對話"),null,(s,e)=>{if(messages.Count>0)Clipboard.SetText(Transcript);});
             }
-            SizeChanged += (s, e) => Reflow(AtEnd(), scroll.Value);
+            resizeTimer.Tick += (s,e) => {resizeTimer.Stop();Reflow(AtEnd(),scroll.Value);};
+            VisibleChanged+=(s,e)=>{if(Visible && !IsDisposed)Reflow(AtEnd(),scroll.Value);else resizeTimer.Stop();};
+            SizeChanged += (s,e) => {
+                if(!Visible)return;
+                if(!sizing) Reflow(AtEnd(),scroll.Value);
+                else if(!resizeTimer.Enabled) resizeTimer.Start();
+            };
         }
 
         private int Px(float value) { return Math.Max(1, (int)Math.Round(value * scale)); }
@@ -134,36 +150,36 @@ namespace QuotaDesk
                 var local = new DateTime(turn.Time, DateTimeKind.Utc).ToLocalTime();
                 if (local.Date != lastDay)
                 {
-                    next.Add(new Entry { Day = true, Body = local.ToString("yyyy 年 M 月 d 日") });
+                    next.Add(new Entry { Day = true, Body = local.ToString(Loc.T("yyyy 年 M 月 d 日")) });
                     lastDay = local.Date;
                 }
                 string time = local.ToString("HH:mm");
                 string key=turn.Id??("local-"+turn.Time+"-"+next.Count);
                 if (turn.Discussion == null || turn.OpensDiscussion)
-                    next.Add(new Entry { Key="u-"+key,User = true, Author = turn.Assignment==null?"你":"團隊分工", Time = time, Body = turn.Assignment??((turn.OpensDiscussion && !turn.Solo ? "多模型工作\n" : "") + (turn.Message ?? "")) });
-                string state = turn.State == "處理中" && !busy ? "上次交接中斷，請核對" : turn.State;
+                    next.Add(new Entry { Key="u-"+key,User = true, Author = turn.Assignment==null?Loc.T("你"):Loc.T("團隊分工"), Time = time, Body = Loc.Assignment(turn.Assignment)??((turn.OpensDiscussion && !turn.Solo ? Loc.T("多模型工作\n") : "") + (turn.Message ?? "")) });
+                string state = turn.State == "處理中" && !busy ? Loc.T("上次交接中斷，請核對") : turn.State;
                 var parts = new List<string>();
                 if (!string.IsNullOrWhiteSpace(turn.Reply)) parts.Add(turn.Assignment==null?turn.Reply:CrewDirector.DisplayVerdict(turn.Reply));
-                if (!string.IsNullOrEmpty(turn.TransferNote) && turn.TransferNote != turn.Note) parts.Add(turn.TransferNote);
-                if (!string.IsNullOrEmpty(turn.Note) && turn.Note != "已回覆" && turn.Note != "草稿待確認") parts.Add(turn.Note);
+                if (!string.IsNullOrEmpty(turn.TransferNote) && turn.TransferNote != turn.Note) parts.Add(Loc.Notice(turn.TransferNote));
+                if (!string.IsNullOrEmpty(turn.Note) && turn.Note != "已回覆" && turn.Note != "草稿待確認") parts.Add(Loc.Notice(turn.Note));
                 string version = turn.Revision != null && saved.Contains(turn.Revision) ? turn.Revision : null;
                 if (version == null && turn.Edit && legacyFlow != null && turn.Flow == legacyFlow) version = "";
-                string status = state == "已完成" ? time : time + "  ·  " + state;
-                if (parts.Count == 0) parts.Add(state == "處理中" ? "正在準備回覆…" : state ?? "");
+                string status = state == "已完成" ? time : time + "  ·  " + Loc.T(state);
+                if (parts.Count == 0) parts.Add(state == "處理中" ? Loc.T("正在準備回覆…") : Loc.T(state) ?? "");
                 if(!string.IsNullOrWhiteSpace(turn.Model) || turn.Discussion!=null)status+="  ·  "+CardModels.Label(turn.Model);
-                status+=turn.Effort==null && turn.Discussion!=null && turn.Model!=null?" · 推理預設":CardModels.EffortLabel(turn.Effort);
-                if(turn.Discussion!=null && !string.IsNullOrEmpty(turn.Phase) && (!onPaper || turn.Phase!="回覆"))status+="  ·  "+turn.Phase;
-                string repair=FixTurn!=null && turn.State=="待存檔"?"只重存檔案":FixTurn==null || (turn.State!="需處理" && (turn.State!="處理中" || busy))?null:
-                    turn.FinishReason=="length"?"調整輸出上限":turn.Target==Services.Codex && turn.CodexTurnId!=null?"核對原回覆":
-                    turn.BlockingReceipt!=null?"核對這筆費用":turn.Discussion!=null?"處理這一步":"調整本輪設定";
+                status+=turn.Effort==null && turn.Discussion!=null && turn.Model!=null?Loc.T(" · 推理預設"):CardModels.EffortLabel(turn.Effort);
+                if(turn.Discussion!=null && !string.IsNullOrEmpty(turn.Phase) && (!onPaper || turn.Phase!="回覆"))status+="  ·  "+Loc.Phase(turn.Phase);
+                string repair=FixTurn!=null && turn.State=="待存檔"?Loc.T("只重存檔案"):FixTurn==null || (turn.State!="需處理" && (turn.State!="處理中" || busy))?null:
+                    turn.FinishReason=="length"?Loc.T("調整輸出上限"):turn.Target==Services.Codex && turn.CodexTurnId!=null?Loc.T("核對原回覆"):
+                    turn.BlockingReceipt!=null?Loc.T("核對這筆費用"):turn.Discussion!=null?Loc.T("處理這一步"):Loc.T("調整本輪設定");
                 string label;fileLabels.TryGetValue(key,out label);
                 next.Add(new Entry { Key=key,FileCaption=label,Stored=turn.ReplyHash,Excerpt=turn.Reply,Repair=repair,Replace=repair!=null && ChangeProvider!=null && turn.State!="待存檔" && !busy && TaskRoutes.ServicesList.Contains(turn.Target),Pending=busy && turn.Target==Services.Codex && turn.State=="處理中",Answer=(state=="已完成" || state=="待存檔") && !string.IsNullOrWhiteSpace(turn.Reply),Summary=turn.GroupFinal || turn.Phase=="討論總結",DetailId=detailReply!=null && state=="已完成" && !string.IsNullOrWhiteSpace(turn.Reply)?turn.Id:null,Error = state == "需處理" || (turn.State=="處理中" && !busy), DiscussId=turn.Discussion==null && turn.State=="已完成" && !string.IsNullOrWhiteSpace(turn.Reply)?turn.Id:null,
                     FollowId = followDiscussion!=null && (turn.GroupFinal || turn.Phase=="討論總結") && turn.State=="已完成" ? turn.Id : null,
                     Author = turn.Target, Time = status, Body = string.Join("\n", parts), Revision = version });
             }
             if (next.Count == 0)
-                next.Add(new Entry { Empty = true, Author = string.IsNullOrWhiteSpace(goal) ? "任務對話" : "工作目標",
-                    Body = string.IsNullOrWhiteSpace(goal) ? "選擇工具，寫下第一個問題。" : goal });
+                next.Add(new Entry { Empty = true, Author = string.IsNullOrWhiteSpace(goal) ? Loc.T("任務對話") : Loc.T("工作目標"),
+                    Body = string.IsNullOrWhiteSpace(goal) ? Loc.T("選擇工具，寫下第一個問題。") : goal });
             return next;
         }
         internal void Bind(IList<CardTurn> turns,string goal,bool busy,ISet<string> saved,string legacyFlow,bool newJob,bool earlier=false,IDictionary<string,ReplyDocument> prepared=null)
@@ -202,6 +218,7 @@ namespace QuotaDesk
             }
         }
 
+        internal bool HasPending(string turn){return messages.Any(e=>e.Pending && e.Key==turn);}
         internal void ShowLive(CardLiveReply sample)
         {
             if(sample==null || !Visible)return;
@@ -341,7 +358,7 @@ namespace QuotaDesk
         private int Footer(Entry entry,Control row,int top)
         {
             int inset=Px(16),room=Math.Max(1,entry.Width-2*inset),gap=Px(7),x=0,y=gap;
-            int height=Math.Max(Px(29),TextRenderer.MeasureText("回覆",Ui.Small).Height+Px(9));bool any=false;
+            int height=Math.Max(Px(29),TextRenderer.MeasureText(Loc.T("回覆"),Ui.Small).Height+Px(9));bool any=false;
             Action<string,string> add=(name,label)=>{
                 int w=Math.Min(room,TextRenderer.MeasureText(label,Ui.Small).Width+Px(19));
                 if(x>0 && x+w>room){x=0;y+=height+gap;}
@@ -350,15 +367,15 @@ namespace QuotaDesk
             };
             if(entry.FileCaption!=null){
                 add("OpenTurnFile",entry.FileCaption);
-                if(ViewLocation!=null)add("TurnLocation","儲存位置");
+                if(ViewLocation!=null)add("TurnLocation",Loc.T("儲存位置"));
             }
-            if(entry.Revision!=null)add("ReplyDraft","查看草稿");
-            if(CanRead(entry))add("ReadArticle","閱讀全文");
+            if(entry.Revision!=null)add("ReplyDraft",Loc.T("查看草稿"));
+            if(CanRead(entry))add("ReadArticle",Loc.T("閱讀全文"));
             if(entry.Repair!=null)add("FixTurn",entry.Repair);
-            if(entry.Replace)add("ReplaceModel","更換模型");
-            if(NeedsExpand(entry))add("ReadFull",entry.Error?"查看完整錯誤":entry.Expanded?"收合":"展開全文");
-            if(entry.DetailId!=null)add("ExplainReply",onPaper?"追問":"請詳細說明");
-            if(entry.FollowId!=null)add("FollowDiscussion","帶入交接對話");
+            if(entry.Replace)add("ReplaceModel",Loc.T("更換模型"));
+            if(NeedsExpand(entry))add("ReadFull",entry.Error?Loc.T("查看完整錯誤"):entry.Expanded?Loc.T("收合"):Loc.T("展開全文"));
+            if(entry.DetailId!=null)add("ExplainReply",onPaper?Loc.T("追問"):Loc.T("請詳細說明"));
+            if(entry.FollowId!=null)add("FollowDiscussion",Loc.T("帶入交接對話"));
             return any?y+height:0;
         }
 
@@ -437,7 +454,7 @@ namespace QuotaDesk
             var author = Ui.Label(entry.Author, Ui.Bold, Ui.Ink); author.Name = "Author"; author.Dock = DockStyle.None;
             var time = Ui.Label(entry.Time ?? "", Ui.Small, Ui.Muted); time.Name = "Time"; time.Dock = DockStyle.None;
             if (!entry.Continuation && !entry.User && !entry.Empty && TaskRoutes.ServicesList.Contains(entry.Author)) row.Controls.Add(new PictureBox { Name = "Brand", Image = QuotaRing.Mark(entry.Author), SizeMode = PictureBoxSizeMode.Zoom });
-            var body = new ReadingBox { Name = "MessageText",  AccessibleName = entry.Author + "的訊息", ReadOnly = true,
+            var body = new ReadingBox { Name = "MessageText",  AccessibleName = entry.Author + Loc.T("的訊息"), ReadOnly = true,
                 TabStop = false, Font = Ui.Body, BorderStyle = BorderStyle.None, ScrollBars = RichTextBoxScrollBars.None,
                 DetectUrls = false, BackColor = row.BackColor, ForeColor = Ui.Ink, Margin = Padding.Empty };
             row.Controls.AddRange(new Control[] { author, time, body });
@@ -445,40 +462,40 @@ namespace QuotaDesk
             if(entry.DiscussId!=null && replyMenu.Items.Count>0){body.Tag=entry.DiscussId;body.ContextMenuStrip=replyMenu;}
             if(CanRead(entry))
             {
-                var read=(SoftButton)Ui.Button("閱讀全文",false,(s,e)=>readReply(entry.Key));read.Name="ReadArticle";read.Tag=entry.Key;read.AccessibleName="閱讀完整回覆與存成文件";
+                var read=(SoftButton)Ui.Button(Loc.T("閱讀全文"),false,(s,e)=>readReply(entry.Key));read.Name="ReadArticle";read.Tag=entry.Key;read.AccessibleName=Loc.T("閱讀完整回覆與存成文件");
                 read.AutoSize=false;read.Font=Ui.Small;read.Padding=Padding.Empty;read.SetColors(ButtonTone.Quiet);row.Controls.Add(read);
             }
             if(entry.FileCaption!=null && OpenFile!=null){
                 var file=WorkspaceFileUi.Button("OpenTurnFile",entry.FileCaption,true,()=>OpenFile(entry.Key));file.AutoSize=false;file.Font=Ui.Small;file.Padding=Padding.Empty;row.Controls.Add(file);
                 if(ViewLocation!=null){
-                    var place=WorkspaceFileUi.Button("TurnLocation","儲存位置",false,()=>ViewLocation(entry.Key));
+                    var place=WorkspaceFileUi.Button("TurnLocation",Loc.T("儲存位置"),false,()=>ViewLocation(entry.Key));
                     place.AutoSize=false;place.Font=Ui.Small;place.Padding=Padding.Empty;row.Controls.Add(place);
                 }
             }
             if (entry.Revision != null)
             {
-                var link = (SoftButton)Ui.Button("查看草稿", false, (s, e) => openDraft(entry.Revision));
+                var link = (SoftButton)Ui.Button(Loc.T("查看草稿"), false, (s, e) => openDraft(entry.Revision));
                 link.Name = "ReplyDraft"; link.Tag = entry.Revision; link.Pill = true; link.SetColors(ButtonTone.Quiet);
                 link.AutoSize = false; link.Font = Ui.Small; link.Padding = Padding.Empty; row.Controls.Add(link);
             }
             if(entry.Replace){
-                var replace=WorkspaceFileUi.Button("ReplaceModel","更換模型",false,()=>ChangeProvider(entry.Key));replace.Font=Ui.Small;replace.Padding=Padding.Empty;replace.AutoSize=false;row.Controls.Add(replace);
+                var replace=WorkspaceFileUi.Button("ReplaceModel",Loc.T("更換模型"),false,()=>ChangeProvider(entry.Key));replace.Font=Ui.Small;replace.Padding=Padding.Empty;replace.AutoSize=false;row.Controls.Add(replace);
             }
             if(entry.Repair!=null){
                 var fix=WorkspaceFileUi.Button("FixTurn",entry.Repair,true,()=>FixTurn(entry.Key));fix.Font=Ui.Small;fix.Padding=Padding.Empty;fix.AutoSize=false;row.Controls.Add(fix);
             }
             if (NeedsExpand(entry))
             {
-                var full = Ui.Button(entry.Error ? "查看完整錯誤" : entry.Expanded?"收合":"展開全文", false, (s, e) => Toggle(entry));
+                var full = Ui.Button(entry.Error ? Loc.T("查看完整錯誤") : entry.Expanded?Loc.T("收合"):Loc.T("展開全文"), false, (s, e) => Toggle(entry));
                 full.Name = "ReadFull"; full.Font = Ui.Small; full.Padding = Padding.Empty; full.AutoSize = false; row.Controls.Add(full);
             }
             if(entry.DetailId!=null)
             {
-                var detail=(SoftButton)Ui.Button(onPaper?"追問":"請詳細說明",false,(s,e)=>detailReply(entry.DetailId));if(onPaper)detail.SetColors(ButtonTone.Quiet);detail.AccessibleName="請詳細說明這則回覆";detail.Name="ExplainReply";detail.Font=Ui.Small;detail.AutoSize=false;detail.Padding=Padding.Empty;row.Controls.Add(detail);
+                var detail=(SoftButton)Ui.Button(onPaper?Loc.T("追問"):Loc.T("請詳細說明"),false,(s,e)=>detailReply(entry.DetailId));if(onPaper)detail.SetColors(ButtonTone.Quiet);detail.AccessibleName=Loc.T("請詳細說明這則回覆");detail.Name="ExplainReply";detail.Font=Ui.Small;detail.AutoSize=false;detail.Padding=Padding.Empty;row.Controls.Add(detail);
             }
             if(entry.FollowId!=null)
             {
-                var follow=(SoftButton)Ui.Button("帶入交接對話",true,(s,e)=>followDiscussion(entry.FollowId));
+                var follow=(SoftButton)Ui.Button(Loc.T("帶入交接對話"),true,(s,e)=>followDiscussion(entry.FollowId));
                 follow.Name="FollowDiscussion";follow.Font=Ui.Small;follow.Pill=true;follow.AutoSize=false;follow.Padding=Padding.Empty;row.Controls.Add(follow);
             }
             row.MouseWheel += Wheel;
@@ -499,6 +516,19 @@ namespace QuotaDesk
             var body = (ReadingBox)row.Controls["MessageText"];
             body.SetBounds(pad, y + entry.HeaderHeight + Px(8), Math.Max(1, row.Width - 2 * pad), entry.BodyHeight);
             if(body.Displayed!=entry.Preview){entry.Document.Show(body,entry.Offset,entry.Preview);body.Displayed=entry.Preview;}
+            // RichEdit can wrap differently from GDI for fallback fonts, long
+            // paths and CJK. Grow only measured, visible rows, preserving scroll.
+            if(body.RequiredHeight>entry.BodyHeight+2 && body.RequiredHeight<32000 && IsHandleCreated){
+                int delta=body.RequiredHeight+Px(6)-entry.BodyHeight;
+                entry.BodyHeight+=delta;entry.Height+=delta;
+                if(!measureQueued){
+                    measureQueued=true;
+                    BeginInvoke((Action)(()=>{
+                        measureQueued=false;
+                        if(!IsDisposed && Visible)Reflow(AtEnd(),scroll.Value);
+                    }));
+                }
+            }
             Footer(entry,row,body.Bottom);
         }
 
@@ -508,20 +538,20 @@ namespace QuotaDesk
             {
                 var resume=entry.Error && PendingCrewAction!=null?PendingCrewAction(entry.Key):null;
                 var billing=entry.Error && PendingChargeAction!=null?PendingChargeAction(entry.Key):null;
-                var grid=QuotaToolUi.Layout(dialog,entry.Author+(entry.Error?"的完整錯誤":"的完整訊息"),new Size(612,350),-1,48);
+                var grid=QuotaToolUi.Layout(dialog,entry.Author+(entry.Error?Loc.T("的完整錯誤"):Loc.T("的完整訊息")),new Size(612,350),-1,48);
                 dialog.FormBorderStyle=FormBorderStyle.Sizable;dialog.MaximizeBox=true;dialog.MinimumSize=new Size(330,220);
                 string details=entry.Body;
-                if(billing!=null)details+="\n\n上一筆費用可稍後核對。接續工作時會保留原帳目供查閱。";
-                if(resume!=null)details+="\n\n回到中斷席位可以先查看檔案，再決定是否接續這一步。";
+                if(billing!=null)details+=Loc.T("\n\n上一筆費用可稍後核對。接續工作時會保留原帳目供查閱。");
+                if(resume!=null)details+=Loc.T("\n\n回到中斷席位可以先查看檔案，再決定是否接續這一步。");
                 var body=new RichTextBox{Name="TurnDetails",Text=details,Dock=DockStyle.Fill,BorderStyle=BorderStyle.None,ScrollBars=RichTextBoxScrollBars.Vertical,
                     ReadOnly=true,DetectUrls=false,WordWrap=true,Font=Ui.Body,BackColor=Ui.Card,ForeColor=Ui.Ink};
                 grid.Controls.Add(body,0,0);
                 var actions=new CommandStrip{Name="TurnErrorCommands"};grid.Controls.Add(actions,0,1);
                 if(billing!=null){
-                    var settle=WorkspaceFileUi.Button("ReviewPendingCharge","核對上筆費用",resume==null,()=>billing(dialog));actions.Add(settle);
-                    settle.Click+=(s,e)=>{if(PendingChargeAction(entry.Key)==null){settle.Text="費用已核對";settle.Enabled=false;}};
+                    var settle=WorkspaceFileUi.Button("ReviewPendingCharge",Loc.T("核對上筆費用"),resume==null,()=>billing(dialog));actions.Add(settle);
+                    settle.Click+=(s,e)=>{if(PendingChargeAction(entry.Key)==null){settle.Text=Loc.T("費用已核對");settle.Enabled=false;}};
                 }
-                if(resume!=null)actions.Add(WorkspaceFileUi.Button("OpenPendingSeat","前往中斷席位",true,()=>dialog.DialogResult=DialogResult.OK));
+                if(resume!=null)actions.Add(WorkspaceFileUi.Button("OpenPendingSeat",Loc.T("前往中斷席位"),true,()=>dialog.DialogResult=DialogResult.OK));
                 var close=QuotaToolUi.CloseButton(dialog);actions.Add(close,64,false,true);dialog.CancelButton=close;
                 Action fit=()=>{if(dialog.IsHandleCreated)grid.RowStyles[1].Height=actions.RequiredHeight(Math.Max(1,grid.ClientSize.Width-grid.Padding.Horizontal))+6;};
                 dialog.Shown+=(s,e)=>fit();grid.SizeChanged+=(s,e)=>fit();
@@ -529,9 +559,19 @@ namespace QuotaDesk
             }
         }
 
+        // Interactive sizing can post many changes between frames. Keep the last
+        // scroll anchor, then do an exact synchronous layout when the drag ends.
+        private readonly Timer resizeTimer=new Timer{Interval=32};
+        private bool sizing;
+        internal void InteractiveResize(bool value)
+        {
+            sizing=value;
+            if(!sizing){resizeTimer.Stop();if(Visible)Reflow(AtEnd(),scroll.Value);}
+        }
+
         protected override void Dispose(bool disposing)
         {
-            if (disposing){copyMenu.Dispose();replyMenu.Dispose();codeFont.Dispose();}
+            if (disposing){resizeTimer.Dispose();copyMenu.Dispose();replyMenu.Dispose();codeFont.Dispose();}
             base.Dispose(disposing);
         }
     }

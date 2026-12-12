@@ -168,14 +168,14 @@ namespace QuotaDesk
 
         public FloatingForm(Icon icon, Action reveal, Action settings, Action disable)
         {
-            this.reveal = reveal; Name = "FloatingQuota"; Text = "額度速覽"; AccessibleName = Text; Icon = icon;
+            this.reveal = reveal; Name = "FloatingQuota"; Text = Loc.T("額度速覽"); AccessibleName = Text; Icon = icon;
             FormBorderStyle = FormBorderStyle.None; MaximizeBox = MinimizeBox = ShowInTaskbar = false;
             AutoScaleMode = AutoScaleMode.None; StartPosition = FormStartPosition.Manual; TopMost = true; DoubleBuffered = true;
             SetStyle(ControlStyles.ResizeRedraw | ControlStyles.StandardDoubleClick, true); Cursor = Cursors.SizeAll;
-            menu.Items.Add("開啟總覽", null, (s,e) => reveal());
-            menu.Items.Add("懸浮窗設定…", null, (s,e) => settings());
+            menu.Items.Add(Loc.T("開啟總覽"), null, (s,e) => reveal());
+            menu.Items.Add(Loc.T("懸浮窗設定…"), null, (s,e) => settings());
             menu.Items.Add(new ToolStripSeparator());
-            closeItem = menu.Items.Add("關閉懸浮窗", null, (s, e) => disable());
+            closeItem = menu.Items.Add(Loc.T("關閉懸浮窗"), null, (s, e) => disable());
             BindPointer(this);
             motion = new ValueMotion(t => { foreach (var glyph in glyphs) glyph.Frame(t); });
             FormClosing += (s,e) => { if (e.CloseReason == CloseReason.UserClosing) { e.Cancel = true; disable(); } };
@@ -183,10 +183,10 @@ namespace QuotaDesk
             RefreshTheme();
         }
         internal void Workbench(Action open)
-        { menu.Items.Insert(1,new ToolStripMenuItem("目前工作…",null,(s,e)=>open())); }
+        { menu.Items.Insert(1,new ToolStripMenuItem(Loc.T("目前工作…"),null,(s,e)=>open())); }
         internal void SetWork(bool working)
         {
-            closeItem.Text = working ? "結束本次工作" : "關閉懸浮窗";
+            closeItem.Text = working ? Loc.T("結束本次工作") : Loc.T("關閉懸浮窗");
         }
 
         internal void SetAppearance(string choice, int transparency)
@@ -327,8 +327,8 @@ namespace QuotaDesk
             }
             for (int i = 0; i < glyphs.Count; i++) glyphs[i].SetBounds(px + i*(tile+gap), py, tile, tile);
             if (portrait != null) portrait.SetBounds(px + glyphs.Count * (tile + gap), py, tile, tile);
-            AccessibleDescription = glyphs.Count == 0 ? "尚未選擇卡片。右鍵開啟設定。" :
-                Docked ? "固定在工作列上方，點一下開啟總覽。" : "拖曳可移動，連按兩下開啟總覽。";
+            AccessibleDescription = glyphs.Count == 0 ? Loc.T("尚未選擇卡片。右鍵開啟設定。") :
+                Docked ? Loc.T("固定在工作列上方，點一下開啟總覽。") : Loc.T("拖曳可移動，連按兩下開啟總覽。");
             if (Docked) AnchorToTaskbar();
             else if (!dragging && Visible) Location = FitToScreen(Location, Size, screen);
             if (start) { foreach (var glyph in glyphs) glyph.BeginFrame(); motion.Start(); }

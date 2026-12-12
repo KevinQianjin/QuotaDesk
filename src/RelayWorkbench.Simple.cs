@@ -31,24 +31,24 @@ namespace QuotaDesk
             var grid=Grid(1,46,-1,50);grid.Name="SimpleWorkbench";grid.Padding=new Padding(18);
             var middle=Grid(1,-1,48,58,46,-1);middle.Padding=new Padding(10);middle.BackColor=Ui.Card;
             middle.Controls.Add(homeTitle,0,1);middle.Controls.Add(homeInfo,0,2);
-            resume=Button("繼續交接",()=>ReviewCurrent(false));resume.Name="ResumeHandoff";
-            choose=Button("選 Codex 對話",()=>Link(true),true);choose.Name="BrowseCodex";
-            var ant=Button("選 Antigravity 專案",PickAntigravity,true);ant.Name="BrowseAntigravity";
-            homeFlow=Button("查看交接流程",ShowFlow);homeFlow.Name="OpenFlow";
-            openCard=Button("任務對話",()=>ShowTaskCard(null),true);openCard.Name="OpenTaskCard";
+            resume=Button(Loc.T("繼續交接"),()=>ReviewCurrent(false));resume.Name="ResumeHandoff";
+            choose=Button(Loc.T("選 Codex 對話"),()=>Link(true),true);choose.Name="BrowseCodex";
+            var ant=Button(Loc.T("選 Antigravity 專案"),PickAntigravity,true);ant.Name="BrowseAntigravity";
+            homeFlow=Button(Loc.T("查看交接流程"),ShowFlow);homeFlow.Name="OpenFlow";
+            openCard=Button(Loc.T("任務對話"),()=>ShowTaskCard(null),true);openCard.Name="OpenTaskCard";
             sources=new CommandStrip();sources.Add(choose,0,true);sources.Add(ant,0,true);choices=new CommandStrip();choices.Add(openCard,0,true);choices.Add(resume);choices.Add(homeFlow);
             var center=new Panel{Dock=DockStyle.Fill,Margin=Padding.Empty};center.Controls.Add(sources);center.Controls.Add(choices);middle.Controls.Add(center,0,3);
-            sourcesMenu.Items.Add("選 Codex 對話",null,(s,e)=>Link(true));
-            sourcesMenu.Items.Add("選 Antigravity 專案",null,(s,e)=>Safe(PickAntigravity));Ui.StyleMenu(sourcesMenu);
-            otherSource=Button("切換來源 ▾",()=>sourcesMenu.Show(otherSource,new Point(0,otherSource.Height)));
-            var shortcuts=new CommandStrip();shortcuts.Add(Button("工作專案",Projects));shortcuts.Add(otherSource);
-            shortcuts.Add(Button("查看程式檔案",()=>DataFiles(false)));shortcuts.Add(Button("清理程式檔案",()=>DataFiles(true)));
+            sourcesMenu.Items.Add(Loc.T("選 Codex 對話"),null,(s,e)=>Link(true));
+            sourcesMenu.Items.Add(Loc.T("選 Antigravity 專案"),null,(s,e)=>Safe(PickAntigravity));Ui.StyleMenu(sourcesMenu);
+            otherSource=Button(Loc.T("切換來源 ▾"),()=>sourcesMenu.Show(otherSource,new Point(0,otherSource.Height)));
+            var shortcuts=new CommandStrip();shortcuts.Add(Button(Loc.T("工作專案"),Projects));shortcuts.Add(otherSource);
+            shortcuts.Add(Button(Loc.T("查看程式檔案"),()=>DataFiles(false)));shortcuts.Add(Button(Loc.T("清理程式檔案"),()=>DataFiles(true)));
             grid.Controls.Add(shortcuts,0,0);grid.Controls.Add(middle,0,1);
             var actions=new CommandStrip();
-            settingsButton=Button("進階設定",()=>ShowAdvanced(true));settingsButton.Name="AdvancedWorkbench";
-            homePause=Button("暫停付費",Pause);homePause.Name="HomePausePaid";
-            homeFailure=Button("查看失敗原因",()=>Details(recentFailure));homeFailure.Name="HomeFailure";
-            closeHome=Button("關閉",Close);
+            settingsButton=Button(Loc.T("進階設定"),()=>ShowAdvanced(true));settingsButton.Name="AdvancedWorkbench";
+            homePause=Button(Loc.T("暫停付費"),Pause);homePause.Name="HomePausePaid";
+            homeFailure=Button(Loc.T("查看失敗原因"),()=>Details(recentFailure));homeFailure.Name="HomeFailure";
+            closeHome=Button(Loc.T("關閉"),Close);
             actions.Add(homeFailure);actions.Add(homePause);
             actions.Add(settingsButton,0,false,true);actions.Add(closeHome);
             grid.Controls.Add(actions,0,2);Controls.Add(grid);home=grid;
@@ -139,21 +139,21 @@ namespace QuotaDesk
             homeFailure.Visible=recentFailure!=null;
             homePause.Visible=hasCurrent && current.Paid;openCard.Enabled=hasCurrent;
             resume.Visible=homeFlow.Visible=hasCurrent;
-            resume.Text=hasCurrent && current.Draft!=null?"查看修訂草稿":"繼續交接";
+            resume.Text=hasCurrent && current.Draft!=null?Loc.T("查看修訂草稿"):Loc.T("繼續交接");
             choices.Visible=otherSource.Visible=hasCurrent;sources.Visible=!hasCurrent;
             if(hasCurrent)choices.BringToFront();else sources.BringToFront();
-            homeTitle.Text=hasCurrent?current.Name:"從哪裡接續工作？";
-            homeInfo.Text=hasCurrent?(string.IsNullOrEmpty(current.Goal)?current.Progress:current.Goal):"選一段 Codex 對話，或開啟 Antigravity 的工作資料夾。";
-            if(recentFailure!=null)homeInfo.Text=recentFailure.Service+" 上次交接失敗。"+Environment.NewLine+
-                "本工作估算 "+rows.Where(r=>r.Currency==current.Currency).Sum(r=>r.Cost).ToString("0.00")+" / 預算 "+current.Budget.ToString("0.00")+" "+current.Currency;
-            if(hasCurrent && !current.Paid && current.PausedAt!=0)homeInfo.Text="已暫停付費。"+homeInfo.Text;
+            homeTitle.Text=hasCurrent?current.Name:Loc.T("從哪裡接續工作？");
+            homeInfo.Text=hasCurrent?(string.IsNullOrEmpty(current.Goal)?Loc.Notice(current.Progress):current.Goal):Loc.T("選一段 Codex 對話，或開啟 Antigravity 的工作資料夾。");
+            if(recentFailure!=null)homeInfo.Text=recentFailure.Service+Loc.T(" 上次交接失敗。")+Environment.NewLine+
+                Loc.T("本工作估算 ")+rows.Where(r=>r.Currency==current.Currency).Sum(r=>r.Cost).ToString("0.00")+Loc.T(" / 預算 ")+current.Budget.ToString("0.00")+" "+current.Currency;
+            if(hasCurrent && !current.Paid && current.PausedAt!=0)homeInfo.Text=Loc.T("已暫停付費。")+homeInfo.Text;
         }
-        private void Status(string message){state.Text=message;homeInfo.Text=message;}
+        private void Status(string message){state.Text=Loc.Notice(message);homeInfo.Text=state.Text;}
         private void WorkProblem(Exception ex)
         {
             if(IsDisposed || closed.IsCancellationRequested)return;
             ShowHomeJob();
-            string msg=ex is OperationCanceledException?(Current!=null && Current.PausedAt!=0 && !Current.Paid?"已暫停後續付費呼叫。":"本次操作已取消。"):ex.Message;
+            string msg=ex is OperationCanceledException?(Current!=null && Current.PausedAt!=0 && !Current.Paid?Loc.T("已暫停後續付費呼叫。"):Loc.T("本次操作已取消。")):ex.Message;
             Status(msg);
         }
         private RelayProject ForThread(RelayThread t)
@@ -179,9 +179,9 @@ namespace QuotaDesk
                 {
                     using(var d=new RelayThreadPicker(hub)){if(d.ShowDialog(this)!=DialogResult.OK)return;selected=d.Selected.Id;}
                 }
-                else {selected=Input("本機 Codex 對話連結或識別碼","",false);if(string.IsNullOrWhiteSpace(selected))return;}
+                else {selected=Input(Loc.T("本機 Codex 對話連結或識別碼"),"",false);if(string.IsNullOrWhiteSpace(selected))return;}
                 reading=true;string originalId=id;var token=closed.Token;
-                Status("正在整理所選對話用過的檔案…");
+                Status(Loc.T("正在整理所選對話用過的檔案…"));
                 var t=await Task.Run(()=>hub.Discover(selected,token),token);
                 if(IsDisposed || id!=originalId)return;
                 var project=ForThread(t);
@@ -197,7 +197,7 @@ namespace QuotaDesk
             if(reading)return;
             try
             {
-                using(var folder=new FolderBrowserDialog{Description="選擇你在 Antigravity 使用的專案資料夾",ShowNewFolderButton=false})
+                using(var folder=new FolderBrowserDialog{Description=Loc.T("選擇你在 Antigravity 使用的專案資料夾"),ShowNewFolderButton=false})
                 {
                     if(folder.ShowDialog(this)!=DialogResult.OK)return;
                     await OpenAntigravityProject(folder.SelectedPath);
@@ -243,7 +243,7 @@ namespace QuotaDesk
                 if(t==null && p.OriginalProvider==Services.Codex && !string.IsNullOrEmpty(p.Thread))
                 {
                     var token=closed.Token;
-                    Status("正在整理這段對話的檔案…");
+                    Status(Loc.T("正在整理這段對話的檔案…"));
                     t=await Task.Run(()=>hub.Discover(p.Thread,token),token);
                     if(IsDisposed || id!=p.Id)return;
                 }
@@ -265,14 +265,14 @@ namespace QuotaDesk
                     using(var d=new SaveFileDialog{FileName="handoff.md",Filter="Markdown|*.md"})
                     {
                         if(d.ShowDialog(this)!=DialogResult.OK)return;
-                        hub.DataFiles.SaveHandoff(p,d.FileName,body);Status("已匯出交接單。");
+                        hub.DataFiles.SaveHandoff(p,d.FileName,body);Status(Loc.T("已匯出交接單。"));
                     }
                     return;
                 }
                 hub.AcceptReview(chosen,card==null);
             }
             finally{hub.EndReview(projectId);}
-            Reload(projectId);Status("正在交接…");
+            Reload(projectId);Status(Loc.T("正在交接…"));
             var operation=card==null?hub.Start(projectId,body,true):hub.SendCard(card);
             if(card==null)ShowFlow();else ShowTaskCard(null);
             await operation;

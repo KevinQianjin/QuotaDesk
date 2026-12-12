@@ -15,7 +15,7 @@ namespace QuotaDesk
             { "紙帶跑通了！", "猜下一位？", "寫段指令！" }
         };
         internal static int RepliesPerCharacter { get { return replies.GetLength(1); } }
-        internal static string ReplyText(Scholar who, int index) { return replies[(int)who, index]; }
+        internal static string ReplyText(Scholar who, int index) { return Loc.T(replies[(int)who, index]); }
 
         internal static void DrawReply(Graphics g, RectangleF area, Size viewport, Font font, Scholar who,
             int index, float progress, bool animate, bool compact)

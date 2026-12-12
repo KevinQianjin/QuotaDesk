@@ -110,19 +110,19 @@ namespace QuotaDesk
             string folder=hub.Documents.WorkFolder(p,s.Members[s.Next].Writes && (s.NeedsDocument || WorkspaceDocuments.Requested(s.Directive)));
             var policy=hub.Cards.Read(p,false).Journal;
             foreach(var member in s.Members)policy.CheckService(member.Service);
-            var seats=s.Members.Select((m,i)=>(i+1)+"   "+m.Role+"   ·   "+m.Service+"   "+CardModels.Label(m.Model)+CardModels.EffortLabel(m.Effort)+(m.Writes?"   可寫入":m.Reviewer?"   驗核":"   唯讀")+"\n     "+m.Task);
-            string scope=s.Continuous?"持續到你停止":s.AutoAccept?"通過即結束，最多修訂 "+s.Rounds+" 次":"共 "+s.Rounds+" 輪";
-            string format=s.NeedsDocument || WorkspaceDocuments.Requested(s.Directive)?"\n預計交付　"+WorkspaceDocuments.Suggested(WorkspaceDocuments.Requested(s.Directive)?s.Directive:s.Goal,p.Name):"";
-            string schedule=s.Goal+format+"\n\n"+string.Join("\n\n",seats)+"\n\n"+scope+(s.Parallel?" · 獨立唯讀席並行":" · 逐席執行")+
-                "\n工作資料夾　"+folder+"\n下一步　"+s.Phase()+(p.AutoReview?"\n已啟用本機存檔核對與自動審核。":"")+
-                "\n"+policy.Sharing+"\n各席會收到本次協作的先前發言，執行、驗核席會收到交付正文。"+
-                (s.ShareNative?"包含本輪 CLI 產生的受支援文件。":"CLI 直接寫出的文件只提供摘要。");
+            var seats=s.Members.Select((m,i)=>(i+1)+"   "+Loc.T(m.Role)+"   ·   "+m.Service+"   "+CardModels.Label(m.Model)+CardModels.EffortLabel(m.Effort)+(m.Writes?Loc.T("   可寫入"):m.Reviewer?Loc.T("   驗核"):Loc.T("   唯讀"))+"\n     "+Loc.T(m.Task));
+            string scope=s.Continuous?Loc.T("持續到你停止"):s.AutoAccept?Loc.T("通過即結束，最多修訂 ")+s.Rounds+Loc.T(" 次"):Loc.English?s.Rounds+(s.Rounds==1?" round":" rounds"):"共 "+s.Rounds+" 輪";
+            string format=s.NeedsDocument || WorkspaceDocuments.Requested(s.Directive)?Loc.T("\n預計交付　")+WorkspaceDocuments.Suggested(WorkspaceDocuments.Requested(s.Directive)?s.Directive:s.Goal,p.Name):"";
+            string schedule=s.Goal+format+"\n\n"+string.Join("\n\n",seats)+"\n\n"+scope+(s.Parallel?Loc.T(" · 獨立唯讀席並行"):Loc.T(" · 逐席執行"))+
+                Loc.T("\n工作資料夾　")+folder+Loc.T("\n下一步　")+Loc.Phase(s.Phase())+(p.AutoReview?Loc.T("\n已啟用本機存檔核對與自動審核。"):"")+
+                "\n"+Loc.Sharing(policy.Sharing)+Loc.T("\n各席會收到本次協作的先前發言，執行、驗核席會收到交付正文。")+
+                (s.ShareNative?Loc.T("包含本輪 CLI 產生的受支援文件。"):Loc.T("CLI 直接寫出的文件只提供摘要。"));
             if(s.Members.Any(m=>m.Service==Services.DeepSeek)){
                 int paid=s.Members.Count(m=>m.Service==Services.DeepSeek);
-                schedule+="\nDeepSeek 每完整輪 "+paid+" 席，按 API 用量計費，預算提醒額 "+p.Budget.ToString("0.00")+" "+p.Currency+(s.ContinueLong?"。每席截斷可再請求最多兩次。":"。");
+                schedule+=Loc.T("\nDeepSeek 每完整輪 ")+paid+Loc.T(" 席，按 API 用量計費，預算提醒額 ")+p.Budget.ToString("0.00")+" "+p.Currency+(s.ContinueLong?Loc.T("。每席截斷可再請求最多兩次。"):"。");
             }
-            if(context.Length>0)schedule+="\n本次到暫停或結束前，所有模型席會收到下方已確認的附件或引用。";
-            if(attach && p.Files.Length>0)schedule+="\n參考檔案　"+string.Join("、",p.Files);
+            if(context.Length>0)schedule+=Loc.T("\n本次到暫停或結束前，所有模型席會收到下方已確認的附件或引用。");
+            if(attach && p.Files.Length>0)schedule+=Loc.T("\n參考檔案　")+string.Join("、",p.Files);
             string packet="";
             foreach(int i in Enumerable.Range(s.Next,Pair(s)?2:1)){
                 var step=BuildSeat(p,s,folder,i,context);var plan=step.Plan;
@@ -137,7 +137,7 @@ namespace QuotaDesk
             foreach(var pair in new[]{new[]{"[PASS]","通過"},new[]{"[REVISE]","退回修改"},new[]{"[NEEDS_INPUT]","待補資料"}})
                 if(line.StartsWith(pair[0],StringComparison.OrdinalIgnoreCase)){
                     string body=line.Substring(pair[0].Length).TrimStart();
-                    return pair[1]+(body.Length==0?"":"　"+body);
+                    return Loc.T(pair[1])+(body.Length==0?"":"　"+body);
                 }
             return reply;
         }

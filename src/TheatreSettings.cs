@@ -29,34 +29,34 @@ namespace QuotaDesk
                 .ThenBy(q => q.Window, StringComparer.Ordinal).ThenBy(q => q.Unit, StringComparer.Ordinal).ThenBy(q => q.Occurrence).ToList();
             var layout = Ui.Table(2, 3);
             Ui.Col(layout, -53); Ui.Col(layout, -47); Ui.Row(layout, 34); Ui.Row(layout, -1); Ui.Row(layout, 42);
-            layout.Controls.Add(Ui.Label("角色與演出", Ui.Bold, Ui.Ink), 0, 0);
+            layout.Controls.Add(Ui.Label(Loc.T("角色與演出"), Ui.Bold, Ui.Ink), 0, 0);
             var fields = Ui.Table(1, 7); Ui.Col(fields, -100);
             foreach (int h in new[] { 24, 37, 24, 37, 24, 37, -1 }) Ui.Row(fields, h);
             fields.Padding = new Padding(0, 0, 14, 0);
-            mode = Choice(fields, 0, "角色模式", "TheatreMode", new[] { "關閉", "只顯示靜態表情", "只在事件時播放", "持續動作" });
+            mode = Choice(fields, 0, Loc.T("角色模式"), "TheatreMode", new[] { Loc.T("關閉"), Loc.T("只顯示靜態表情"), Loc.T("只在事件時播放"), Loc.T("持續動作") });
             mode.SelectedIndex = (int)current.Theatre;
-            var scopes = new List<string> { "全部服務（預設角色）" };
+            var scopes = new List<string> { Loc.T("全部服務（預設角色）") };
             foreach (var id in Services.DefaultOrder) scopes.Add(Services.Caption(id));
             scopes.AddRange(targets.Select(q => q.ToString()));
-            scope = Choice(fields, 2, "套用範圍（服務或個別額度）", "TheatreScope", scopes.ToArray());
+            scope = Choice(fields, 2, Loc.T("套用範圍（服務或個別額度）"), "TheatreScope", scopes.ToArray());
             scope.DropDownWidth = 440; scope.MaxDropDownItems = 12;
-            character = Choice(fields, 4, "人物", "TheatreCharacter", new string[0]);
-            fields.Controls.Add(Ui.Label("回到主頁點一下人物，再點可換一句回應。", Ui.Small, Ui.Muted), 0, 6);
+            character = Choice(fields, 4, Loc.T("人物"), "TheatreCharacter", new string[0]);
+            fields.Controls.Add(Ui.Label(Loc.T("回到主頁點一下人物，再點可換一句回應。"), Ui.Small, Ui.Muted), 0, 6);
             layout.Controls.Add(fields, 0, 1); layout.Controls.Add(preview, 1, 1);
-            layout.Controls.Add(Ui.Label("試播表情", Ui.Body, Ui.Ink), 1, 0);
+            layout.Controls.Add(Ui.Label(Loc.T("試播表情"), Ui.Body, Ui.Ink), 1, 0);
             var audition = Ui.Table(4, 1); Ui.Row(audition, -1);
-            string[] labels = { "偏低", "中等", "充裕", "重設" };
+            string[] labels = { Loc.T("偏低"), Loc.T("中等"), Loc.T("充裕"), Loc.T("重設") };
             var moods = new[] { QuotaMood.Low, QuotaMood.Working, QuotaMood.High, QuotaMood.Waiting };
             for (int i = 0; i < labels.Length; i++)
             {
                 Ui.Col(audition, -25); QuotaMood mood = moods[i];
                 var button = Ui.Button(labels[i], false, (s, e) => { pose = mood; ShowPose(true); });
-                button.Name = "Preview" + mood; button.AccessibleName = "試播" + labels[i];
+                button.Name = "Preview" + mood; button.AccessibleName = Loc.T("試播") + labels[i];
                 button.AutoSize = false; button.Dock = DockStyle.Fill; button.Padding = Padding.Empty; button.Margin = new Padding(1, 3, 1, 3);
                 audition.Controls.Add(button, i, 0);
             }
             layout.Controls.Add(audition, 1, 2);
-            layout.Controls.Add(Ui.Label("Windows 減少動畫時會顯示靜態表情。", Ui.Small, Ui.Muted), 0, 2);
+            layout.Controls.Add(Ui.Label(Loc.T("Windows 減少動畫時會顯示靜態表情。"), Ui.Small, Ui.Muted), 0, 2);
             Controls.Add(layout);
             scope.SelectedIndexChanged += (s, e) => LoadCharacter();
             character.SelectedIndexChanged += (s, e) =>
@@ -99,8 +99,8 @@ namespace QuotaDesk
             try
             {
                 character.Items.Clear();
-                if (Target != null) character.Items.Add("跟隨服務（" + ScholarArt.Names[(int)ServiceCharacter()] + "）");
-                else if (scope.SelectedIndex > 0) character.Items.Add("跟隨預設（" + ScholarArt.Names[(int)defaultCharacter] + "）");
+                if (Target != null) character.Items.Add(Loc.T("跟隨服務（") + ScholarArt.Names[(int)ServiceCharacter()] + "）");
+                else if (scope.SelectedIndex > 0) character.Items.Add(Loc.T("跟隨預設（") + ScholarArt.Names[(int)defaultCharacter] + "）");
                 character.Items.AddRange(ScholarArt.Names);
                 Scholar choice;
                 character.SelectedIndex = scope.SelectedIndex == 0 ? (int)defaultCharacter :

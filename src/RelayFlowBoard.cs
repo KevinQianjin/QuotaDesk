@@ -23,9 +23,9 @@ namespace QuotaDesk
         private readonly Label status=Ui.Label("",Ui.Bold,Color.White),clock=Ui.Label("",Ui.Small,Ui.HeaderSub);
         private readonly Label heading=Ui.Label("",Ui.Heading,Ui.Ink),caption=Ui.Label("",Ui.Small,Ui.Muted);
         private readonly ListBox contents=new ListBox{Name="FlowContents",Dock=DockStyle.Fill,DrawMode=DrawMode.OwnerDrawFixed,
-            BorderStyle=BorderStyle.None,IntegralHeight=false,AccessibleName="這個步驟的內容"};
+            BorderStyle=BorderStyle.None,IntegralHeight=false,AccessibleName=Loc.T("這個步驟的內容")};
         private readonly RichTextBox reader=new RichTextBox{Name="FlowDetail",Dock=DockStyle.Fill,ReadOnly=true,DetectUrls=false,
-            BorderStyle=BorderStyle.None,ScrollBars=RichTextBoxScrollBars.Vertical,AccessibleName="流程詳情"};
+            BorderStyle=BorderStyle.None,ScrollBars=RichTextBoxScrollBars.Vertical,AccessibleName=Loc.T("流程詳情")};
         private readonly PictureBox brand=new PictureBox{Dock=DockStyle.Fill,SizeMode=PictureBoxSizeMode.Zoom,Padding=new Padding(8)};
         private readonly Button follow,primary;
         internal readonly Button Back;
@@ -61,7 +61,7 @@ namespace QuotaDesk
             var body=Ui.Table(2,1);Ui.Col(body,-29);Ui.Col(body,-71);Ui.Row(body,-1);surface.Controls.Add(body);
             var side=Ui.Table(1,2);Ui.Col(side,-1);Ui.Row(side,33);Ui.Row(side,-1);
             side.Padding=new Padding(8,2,8,8);side.BackColor=Ui.Pale;
-            side.Controls.Add(Ui.Label("查看內容",Ui.Bold,Ui.Ink),0,0);side.Controls.Add(contents,0,1);
+            side.Controls.Add(Ui.Label(Loc.T("查看內容"),Ui.Bold,Ui.Ink),0,0);side.Controls.Add(contents,0,1);
             contents.BackColor=Ui.Pale;contents.ForeColor=Ui.Ink;contents.ItemHeight=Math.Max(33,Ui.Body.Height+13);
             contents.DrawItem+=DrawPage;contents.SelectedIndexChanged+=(s,e)=>{if(!binding)ShowPage();};
             var document=Ui.Table(1,3);Ui.Col(document,-1);Ui.Row(document,24);Ui.Row(document,43);Ui.Row(document,-1);
@@ -69,9 +69,9 @@ namespace QuotaDesk
             document.Controls.Add(caption,0,0);document.Controls.Add(heading,0,1);document.Controls.Add(reader,0,2);
             body.Controls.Add(side,0,0);body.Controls.Add(document,1,0);grid.Controls.Add(surface,0,2);
             var footer=Ui.Table(4,1);Ui.Col(footer,110);Ui.Col(footer,-1);Ui.Col(footer,142);Ui.Col(footer,141);Ui.Row(footer,-1);
-            Back=ControlButton("返回工作","FlowBack",()=>back());follow=ControlButton("跟隨目前步驟","FollowFlow",()=>SelectStep(LatestStage(),true));
-            primary=ControlButton("查看修訂草稿","FlowAction",Act,true);
-            if(ask!=null){var discuss=ControlButton("問這段／任務對話","DiscussFlow",()=>{var page=contents.SelectedItem as Page;ask(page!=null && page.Key.StartsWith("diff/",StringComparison.Ordinal)?page.Title+"\n"+(reader.SelectionLength>0?reader.SelectedText:RelayJson.Short(reader.Text,3200)):null);});footer.Controls.Add(discuss,1,0);}
+            Back=ControlButton(Loc.T("返回工作"),"FlowBack",()=>back());follow=ControlButton(Loc.T("跟隨目前步驟"),"FollowFlow",()=>SelectStep(LatestStage(),true));
+            primary=ControlButton(Loc.T("查看修訂草稿"),"FlowAction",Act,true);
+            if(ask!=null){var discuss=ControlButton(Loc.T("問這段／任務對話"),"DiscussFlow",()=>{var page=contents.SelectedItem as Page;ask(page!=null && page.Key.StartsWith("diff/",StringComparison.Ordinal)?page.Title+"\n"+(reader.SelectionLength>0?reader.SelectedText:RelayJson.Short(reader.Text,3200)):null);});footer.Controls.Add(discuss,1,0);}
             footer.Controls.Add(Back,0,0);footer.Controls.Add(follow,2,0);footer.Controls.Add(primary,3,0);grid.Controls.Add(footer,0,3);
             Controls.Add(grid);
             refresh.Tick+=(s,e)=>UpdateBoard(false);VisibleChanged+=(s,e)=>{refresh.Enabled=Visible && projectId!=null;};
@@ -116,26 +116,26 @@ namespace QuotaDesk
                     var all=hub.Store.Entries(project.Job);legacy=flow==null?RelayStore.LastHandoff(all):null;
                     receipts=flow==null?new List<RelayReceipt>():all.Where(r=>flow.Receipts.Contains(r.Id)).ToList();
                     string service=flow!=null?flow.Service:legacy!=null?legacy.Service:null;
-                    title.Text=string.IsNullOrEmpty(service)?"交接流程":service+" 交接流程";
+                    title.Text=string.IsNullOrEmpty(service)?Loc.T("交接流程"):service+Loc.T(" 交接流程");
                     brand.Image=service==Services.DeepSeek || service==Services.Kimi?QuotaRing.Mark(service):null;
-                    route.Text=project.Name+(flow==null?"":"　·　"+flow.Source+" → "+(flow.Model??"待選模型"));
-                    status.Text=flow==null?(legacy==null?"尚未開始":legacy.StatusLabel):
-                        flow.Last.State==FlowState.Review?"草稿待確認":RelayFlowStep.Titles[(int)flow.Last.Stage]+" · "+RelayFlowStep.StateText(flow.Last.State);
+                    route.Text=project.Name+(flow==null?"":"　·　"+Loc.T(flow.Source)+" → "+(flow.Model??Loc.T("待選模型")));
+                    status.Text=flow==null?(legacy==null?Loc.T("尚未開始"):Loc.T(legacy.StatusLabel)):
+                        flow.Last.State==FlowState.Review?Loc.T("草稿待確認"):Loc.T(RelayFlowStep.Titles[(int)flow.Last.Stage])+" · "+RelayFlowStep.StateText(flow.Last.State);
                     bool draft=project.Draft!=null && !busy;
                     primary.Visible=draft || (flow!=null && !flow.Ended && project.Paid);
-                    primary.Text=draft?"查看修訂草稿":"暫停付費";
+                    primary.Text=draft?Loc.T("查看修訂草稿"):Loc.T("暫停付費");
                     if(previous!=null && flow!=null && previous.Id!=flow.Id){tracking=true;shownPage=null;}
                     SelectStep(tracking?LatestStage():stage,tracking);
                 }
                 if(flow==null){clock.Text=legacy==null?"":Time(legacy.Time);return;}
                 long end=flow.Ended?flow.Last.Time:DateTime.UtcNow.Ticks;
                 var span=TimeSpan.FromTicks(Math.Max(0,end-flow.Started));
-                string elapsed=end<=0?"":(span.Days>0?span.Days+" 天 ":"")+span.ToString(@"hh\:mm\:ss");
+                string elapsed=end<=0?"":(span.Days>0?span.Days+Loc.T(" 天 "):"")+span.ToString(@"hh\:mm\:ss");
                 int received=hub.Store.Flows.Received(flow);
                 clock.Text=!flow.Ended && flow.Last.Stage==FlowStage.Model && received>0?
-                    "已收到 "+received.ToString("N0")+" 字元":elapsed.Length>0?"經過 "+elapsed:"";
+                    Loc.T("已收到 ")+received.ToString("N0")+Loc.T(" 字元"):elapsed.Length>0?Loc.T("經過 ")+elapsed:"";
             }
-            catch(Exception ex){shownPage=null;caption.Text="無法讀取流程";heading.Text="流程資料暫時無法讀取";reader.Text=RelayFiles.Scrub(ex.Message);version=-1;}
+            catch(Exception ex){shownPage=null;caption.Text=Loc.T("無法讀取流程");heading.Text=Loc.T("流程資料暫時無法讀取");reader.Text=Loc.Notice(RelayFiles.Scrub(ex.Message));version=-1;}
         }
         private void Act()
         {
@@ -145,9 +145,9 @@ namespace QuotaDesk
             UpdateBoard(true);
         }
         private static string Time(long ticks)
-        {return ticks<=0?"時間未記錄":new DateTime(ticks,DateTimeKind.Utc).ToLocalTime().ToString("HH:mm:ss",CultureInfo.CurrentCulture);}
+        {return ticks<=0?Loc.T("時間未記錄"):new DateTime(ticks,DateTimeKind.Utc).ToLocalTime().ToString("HH:mm:ss",CultureInfo.CurrentCulture);}
         private static string EventTitle(FlowEvent entry)
-        {return "●  "+Time(entry.Time)+"   "+RelayFlowStep.Titles[(int)entry.Stage]+"  ·  "+RelayFlowStep.StateText(entry.State);}
+        {return "●  "+Time(entry.Time)+"   "+Loc.T(RelayFlowStep.Titles[(int)entry.Stage])+"  ·  "+RelayFlowStep.StateText(entry.State);}
         private void SelectStep(FlowStage selected,bool automatic)
         {
             var prior=contents.SelectedItem as Page;bool same=stage==selected && shownPage!=null;
@@ -172,10 +172,10 @@ namespace QuotaDesk
         {return string.Join(Environment.NewLine,files.Select(f=>"•  "+f));}
         private string Charges(IEnumerable<RelayReceipt> rows)
         {
-            var list=rows.ToList();if(list.Count==0)return "尚無這次交接的 API 帳目。";
-            return string.Join("\n\n",list.Select(r=>r.Service+" · "+r.Model+"　"+r.StatusLabel+"\n"+
-                (r.Status=="已送出" || r.Status=="待核對"?"預留 "+r.Reserved.ToString("0.00")+" "+r.Currency+"（待核對用量）":
-                "估算 "+r.Cost.ToString("0.00")+" "+r.Currency+"　·　輸入 "+r.Input.ToString("N0")+" / 輸出 "+r.Output.ToString("N0")+" token")+
+            var list=rows.ToList();if(list.Count==0)return Loc.T("尚無這次交接的 API 帳目。");
+            return string.Join("\n\n",list.Select(r=>r.Service+" · "+r.Model+"　"+Loc.T(r.StatusLabel)+"\n"+
+                (r.Status=="已送出" || r.Status=="待核對"?Loc.T("預留 ")+r.Reserved.ToString("0.00")+" "+r.Currency+Loc.T("（待核對用量）"):
+                Loc.T("估算 ")+r.Cost.ToString("0.00")+" "+r.Currency+Loc.T("　·　輸入 ")+r.Input.ToString("N0")+Loc.T(" / 輸出 ")+r.Output.ToString("N0")+" token")+
                 (string.IsNullOrEmpty(r.Reason)?"":"\n"+r.Reason)));
         }
         private List<Page> Pages()
@@ -183,45 +183,45 @@ namespace QuotaDesk
             var result=new List<Page>();
             if(flow==null)
             {
-                result.Add(legacy==null?Item("none","尚無這次交接的紀錄","從工作首頁選取對話並確認交接後，這裡會顯示各步驟。"):
-                    Item("legacy","舊版交接帳目","舊版留下了這筆用量紀錄。逐步流程從 2.17.0 開始保存。\n\n"+Charges(new[]{legacy})));
+                result.Add(legacy==null?Item("none",Loc.T("尚無這次交接的紀錄"),Loc.T("從工作首頁選取對話並確認交接後，這裡會顯示各步驟。")):
+                    Item("legacy",Loc.T("舊版交接帳目"),Loc.T("舊版留下了這筆用量紀錄。逐步流程從 2.17.0 開始保存。\n\n")+Charges(new[]{legacy})));
                 return result;
             }
-            var last=flow.LastAt(stage);string state=last==null?(flow.Ended?"本次未執行這個步驟。":"尚未進入這個步驟。"):last.Text;
+            var last=flow.LastAt(stage);string state=last==null?(flow.Ended?Loc.T("本次未執行這個步驟。"):Loc.T("尚未進入這個步驟。")):Loc.Notice(last.Text);
             switch(stage)
             {
                 case FlowStage.Prepare:
-                    result.Add(Item("goal","交接目標",flow.Goal));result.Add(Item("files","選取的檔案",BulletFiles(flow.Files)));break;
+                    result.Add(Item("goal",Loc.T("交接目標"),flow.Goal));result.Add(Item("files",Loc.T("選取的檔案"),BulletFiles(flow.Files)));break;
                 case FlowStage.Model:
                     string reply=flow.ReplySummary??flow.Summary;
-                    result.Add(Item("request","模型回覆紀錄",state+(string.IsNullOrEmpty(reply)?"":"\n\n"+flow.Service+" 回覆摘要\n"+reply)+"\n\n"+Charges(receipts)));
-                    if(flow.Receipts.Count>0 || flow.HasPacket)result.Add(Item("files","傳送的檔案",BulletFiles(flow.Files)));
-                    if(flow.HasPacket){result.Add(Item("packet","實際送出的文字",null));result.Add(Item("instructions","模型指示",null));}break;
+                    result.Add(Item("request",Loc.T("模型回覆紀錄"),state+(string.IsNullOrEmpty(reply)?"":"\n\n"+flow.Service+Loc.T(" 回覆摘要\n")+reply)+"\n\n"+Charges(receipts)));
+                    if(flow.Receipts.Count>0 || flow.HasPacket)result.Add(Item("files",Loc.T("傳送的檔案"),BulletFiles(flow.Files)));
+                    if(flow.HasPacket){result.Add(Item("packet",Loc.T("實際送出的文字"),null));result.Add(Item("instructions",Loc.T("模型指示"),null));}break;
                 case FlowStage.Revision:
                     foreach(var f in flow.Changes)result.Add(Item("diff/"+f.Path,f.Path,f.Difference));
-                    result.Add(Item("summary","修訂摘要",string.IsNullOrWhiteSpace(flow.Summary)?state:flow.Summary));break;
+                    result.Add(Item("summary",Loc.T("修訂摘要"),string.IsNullOrWhiteSpace(flow.Summary)?state:flow.Summary));break;
                 case FlowStage.Verify:
-                    result.Add(Item("check","驗證結果",state+(string.IsNullOrWhiteSpace(flow.Report)?"":"\n\n"+flow.Report)));break;
+                    result.Add(Item("check",Loc.T("驗證結果"),state+(string.IsNullOrWhiteSpace(flow.Report)?"":"\n\n"+flow.Report)));break;
                 case FlowStage.Result:
-                    result.Add(Item("result","交接結果",state+(string.IsNullOrWhiteSpace(flow.Summary)?"":"\n\n"+flow.Summary)+
+                    result.Add(Item("result",Loc.T("交接結果"),state+(string.IsNullOrWhiteSpace(flow.Summary)?"":"\n\n"+flow.Summary)+
                         (flow.Changes.Count==0?"":"\n\n"+BulletFiles(flow.Changes.Select(c=>c.Path)))));
-                    if(receipts.Count>0)result.Add(Item("charges","本次用量",Charges(receipts)));break;
+                    if(receipts.Count>0)result.Add(Item("charges",Loc.T("本次用量"),Charges(receipts)));break;
             }
-            result.Add(Item("events","事件時間軸",string.Join("\n\n",flow.Events.AsEnumerable().Reverse().Select(e=>EventTitle(e)+"\n"+e.Text))));
+            result.Add(Item("events",Loc.T("事件時間軸"),string.Join("\n\n",flow.Events.AsEnumerable().Reverse().Select(e=>EventTitle(e)+"\n"+Loc.Notice(e.Text)))));
             return result;
         }
         private void ShowPage()
         {
             var page=contents.SelectedItem as Page;if(page==null)return;
             bool differences=page.Key.StartsWith("diff/",StringComparison.Ordinal);
-            caption.Text=RelayFlowStep.Titles[(int)stage]+(differences?"　·　＋ 新增　－ 移除":page.Key=="events"?"　·　最新事件在上方":"")+
-                (flow!=null && flow.StorageIssue?"　·　部分紀錄僅在本次程式中可見":"");
+            caption.Text=Loc.T(RelayFlowStep.Titles[(int)stage])+(differences?Loc.T("　·　＋ 新增　－ 移除"):page.Key=="events"?Loc.T("　·　最新事件在上方"):"")+
+                (flow!=null && flow.StorageIssue?Loc.T("　·　部分紀錄僅在本次程式中可見"):"");
             heading.Text=page.Title;
             string body=page.Body;
             if(page.Key=="packet" || page.Key=="instructions")
             {
-                try{var saved=hub.Store.Flows.Packet(flow);body=saved==null?"此交接內容已清理。":page.Key=="packet"?saved.Body:saved.Instruction;}
-                catch(Exception){body="暫時無法讀取保存的交接內容。";}
+                try{var saved=hub.Store.Flows.Packet(flow);body=saved==null?Loc.T("此交接內容已清理。"):page.Key=="packet"?saved.Body:saved.Instruction;}
+                catch(Exception){body=Loc.T("暫時無法讀取保存的交接內容。");}
             }
             string run=flow!=null?flow.Id:legacy!=null?legacy.Id:projectId;
             string normalized=(body??"").Replace("\r\n","\n");

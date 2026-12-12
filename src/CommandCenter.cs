@@ -18,7 +18,7 @@ namespace QuotaDesk
         private readonly ListBox list=new ListBox{Name="CommandResults",Dock=DockStyle.Fill,BorderStyle=BorderStyle.None,
             IntegralHeight=false,DrawMode=DrawMode.OwnerDrawFixed,BackColor=Ui.Card,ForeColor=Ui.Ink,Font=Ui.Body};
         private readonly TextBox query=new TextBox{Name="CommandQuery",Dock=DockStyle.Fill,BorderStyle=BorderStyle.None,
-            BackColor=Ui.Card,ForeColor=Ui.Ink,Font=Ui.Heading,AccessibleName="搜尋功能"};
+            BackColor=Ui.Card,ForeColor=Ui.Ink,Font=Ui.Heading,AccessibleName=Loc.T("搜尋功能")};
         private readonly List<Option> options=new List<Option>();
         private readonly Label hint=Ui.Label("",Ui.Small,Ui.Muted);
 
@@ -40,7 +40,7 @@ namespace QuotaDesk
         private CommandCenter(ContextMenuStrip menu)
         {
             Name="CommandCenter";
-            var grid=QuotaToolUi.Layout(this,"搜尋功能   ·   Ctrl + K",new Size(630,478),64,-1,44);
+            var grid=QuotaToolUi.Layout(this,Loc.T("搜尋功能   ·   Ctrl + K"),new Size(630,478),64,-1,44);
             var top=new Surface{CornerRadius=16,Padding=new Padding(17,11,17,5)};
             var results=new Surface{CornerRadius=16,Padding=new Padding(8)};
             top.Controls.Add(query);results.Controls.Add(list);
@@ -69,7 +69,7 @@ namespace QuotaDesk
             }
             if(list.Items.Count!=0)list.SelectedIndex=0;
             list.EndUpdate();
-            hint.Text=list.Items.Count==0?"找不到這個功能。試試「角色」、「額度」或「記憶」。":"↑ ↓ 選擇     Enter 開啟     Esc 關閉";
+            hint.Text=list.Items.Count==0?Loc.T("找不到這個功能。試試「角色」、「額度」或「記憶」。"):Loc.T("↑ ↓ 選擇     Enter 開啟     Esc 關閉");
         }
         private void PaintItem(object sender,DrawItemEventArgs e)
         {

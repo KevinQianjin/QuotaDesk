@@ -38,11 +38,11 @@ namespace QuotaDesk
         {
             var cached=night?dark:light;if(cached!=null)return cached;
             var map=new Bitmap(144,100);
-            var basis=Ui.ColorPair(0xF4F5FA,0x161922,night);
-            var lilac=Ui.ColorPair(0xDDDDF7,0x32344C,night);
-            var blue=Ui.ColorPair(0xD3E9FD,0x253A54,night);
-            var turquoise=Ui.ColorPair(0xD8F0EC,0x223F40,night);
-            var mauve=Ui.ColorPair(0xECE6F2,0x342D41,night);
+            var basis=Ui.ColorPair(0xF0F4FF,0x0F192F,night);
+            var lilac=Ui.ColorPair(0xE3E7FF,0x202D50,night);
+            var blue=Ui.ColorPair(0xE1F3FF,0x253A54,night);
+            var turquoise=Ui.ColorPair(0xDCF3FB,0x18394C,night);
+            var mauve=Ui.ColorPair(0xF0EAFE,0x272B46,night);
             for(int y=0;y<map.Height;y++)for(int x=0;x<map.Width;x++)
             {
                 double u=x/(double)(map.Width-1),v=y/(double)(map.Height-1);

@@ -110,12 +110,12 @@ namespace QuotaDesk
                 string part=RelayJson.Str(p,"delta");
                 if(delta.Length+part.Length>RelayJson.MaxBytes){delta=null;return;}
                 delta.Append(part);
-                if(preview==null || silent || part.Length==0 || pace.IsRunning && pace.ElapsedMilliseconds<120)return;
+                if(preview==null || silent || part.Length==0 || pace.IsRunning && pace.ElapsedMilliseconds<65)return;
                 int start=0;while(start<delta.Length && char.IsWhiteSpace(delta[start]))start++;
                 if(start==delta.Length)return;
                 // Structured document actions and edit patches are interpreted only after completion.
                 if(delta[start]=='[' || delta[start]=='{'){
-                    silent=true;preview("Codex 正在整理工作成果…");return;
+                    silent=true;preview(Loc.T("Codex 正在整理工作成果…"));return;
                 }
                 int from=Math.Max(start,delta.Length-880);
                 if(from>start && char.IsLowSurrogate(delta[from]))from++;
@@ -252,8 +252,8 @@ namespace QuotaDesk
                 if(methodName=="item/started"){
                     answer.Started(item);string kind=RelayJson.Str(item,"type");
                     if(preview.LiveText!=null){
-                        if(kind=="reasoning")preview.LiveText("Codex 正在思考…");
-                        else if(kind=="fileChange" || kind=="commandExecution")preview.LiveText("Codex 正在處理工作檔案…");
+                        if(kind=="reasoning")preview.LiveText(Loc.T("Codex 正在思考…"));
+                        else if(kind=="fileChange" || kind=="commandExecution")preview.LiveText(Loc.T("Codex 正在處理工作檔案…"));
                     }
                     if(preview.Activity!=null){
                         if(kind=="fileChange")preview.Activity("typing");else if(kind=="reasoning")preview.Activity("thinking");else if(kind=="agentMessage")preview.Activity("speaking");

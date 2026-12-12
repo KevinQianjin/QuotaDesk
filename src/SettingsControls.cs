@@ -247,7 +247,7 @@ namespace QuotaDesk
             set
             {
                 face = value ?? InterfaceTypeface.Find(null);
-                AccessibleDescription = face + "，剩餘額度 Codex，86.00%";
+                AccessibleDescription = face + Loc.T("，剩餘額度 Codex，86.00%");
                 Invalidate();
             }
         }
@@ -255,7 +255,7 @@ namespace QuotaDesk
         internal TypefacePreview(InterfaceTypeface current)
         {
             Name = "TypefacePreview";
-            AccessibleName = "字體預覽";
+            AccessibleName = Loc.T("字體預覽");
             AccessibleRole = AccessibleRole.StaticText;
             Dock = DockStyle.Fill;
             BackColor = Ui.Card;
@@ -278,7 +278,7 @@ namespace QuotaDesk
             int inset = (int)(14 * scale), split = Width * 57 / 100;
             if(sampleFrame<1) { float d=Math.Min(Height*.55f,24*scale); using(var pen=new Pen(Ui.Pine,2*scale)) g.DrawArc(pen,inset,(Height-d)/2,d,d,-90,Math.Max(1,310*sampleFrame)); inset+=(int)(d+5*scale); }
             var flags = TextFormatFlags.NoPadding | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter;
-            TextRenderer.DrawText(g, "剩餘額度 · Codex", SettingsLayout.FontFor(this, face.For(TextRole.Title)), new Rectangle(inset, 0, Math.Max(1, split - inset), Height),
+            TextRenderer.DrawText(g, Loc.T("剩餘額度 · Codex"), SettingsLayout.FontFor(this, face.For(TextRole.Title)), new Rectangle(inset, 0, Math.Max(1, split - inset), Height),
                 Ui.Ink, flags | TextFormatFlags.EndEllipsis);
             TextRenderer.DrawText(g, "86.00%", SettingsLayout.FontFor(this, face.For(TextRole.Number)), new Rectangle(split, 0, Math.Max(1, Width - split - inset), Height),
                 Ui.ColorPair(0x494D86, 0xCDD3FF), flags | TextFormatFlags.Right);

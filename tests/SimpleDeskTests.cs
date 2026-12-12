@@ -33,7 +33,7 @@ namespace QuotaDesk
                 var quota=cards.Single(c=>c.Name==Services.Codex);var target=cards.Single(c=>c.Name==Services.DeepSeek);
                 Check(!cards.Any(c=>Descendants(c).OfType<Button>().Any(b=>b.Visible)),"overview keeps tools in context menus");
                 Until(()=>HasText(target,"24.80"),"fixture balance rendered");
-                SaveDialogShot(home,shots,"QuotaDesk-3.0.0-overview");
+                SaveDialogShot(home,shots,"QuotaDesk-3.1.1-overview");
                 var ring=quota.Dials.First().Ring;
                 InDialog<Form>(()=>{
                     var click=new MouseEventArgs(MouseButtons.Left,1,ring.Width/2,ring.Height/2,0);
@@ -111,10 +111,10 @@ namespace QuotaDesk
                 entry.Text=goal;Application.DoEvents();
                 var smart=desk.Controls.Find("SmartTeam",true).Single();
                 Check(smart.Visible && smart.Height<smart.Parent.Height/3 && !smart.Parent.Controls.OfType<Label>().Any(l=>l.Bounds.IntersectsWith(smart.Bounds)),"welcome button stays below text");
-                SaveDialogShot(desk,shots,"QuotaDesk-3.0.0-conversation");
+                SaveDialogShot(desk,shots,"QuotaDesk-3.1.1-conversation");
                 InDialog<Form>(()=>provider.SelectedItem="智慧推薦",panel=>{
                     Check(panel.Name=="SmartProposal" && HasText(panel,".docx") && HasText(panel,"驗核者") && HasText(panel,"唯讀") && HasText(panel,"可寫入"),"written permissions on proposal");
-                    SaveDialogShot(panel,shots,"QuotaDesk-3.0.0-proposal");
+                    SaveDialogShot(panel,shots,"QuotaDesk-3.1.1-proposal");
                     ((Button)panel.Controls.Find("CancelPlan",true).Single()).PerformClick();
                 });
                 Check(entry.Text==goal && send.Text=="查看建議" && !hub.Busy(p.Id) && !api.Packets.Any(),"no dispatch or draft loss on cancellation");
@@ -122,7 +122,7 @@ namespace QuotaDesk
                     var q=picker.Controls.Find("CommandQuery",true).Single();
                     var list=(ListBox)picker.Controls.Find("CommandResults",true).Single();
                     q.Text="角色";Check(list.Items.Count>0,"command aliases match role editing");
-                    q.Text="記憶";SaveDialogShot(picker,shots,"QuotaDesk-3.0.0-search");
+                    q.Text="記憶";SaveDialogShot(picker,shots,"QuotaDesk-3.1.1-search");
                     Shortcut(picker,Keys.Escape);
                 });
                 InDialog<MemoryForm>(()=>desk.RunSetting("WorkspaceMemory"),memory=>{
@@ -147,7 +147,7 @@ namespace QuotaDesk
                     var types=(ListBox)sheet.Controls.Find("PlaceList",true).Single();var path=sheet.Controls.Find("FullLocation",true).Single();
                     Check(path.Text==folder,"custom save location");
                     types.SelectedIndex=1;Check(path.Text!=folder && path.Text==hub.Documents.WorkFolder(p,false),"save location can differ from the CLI folder");
-                    types.SelectedIndex=0;SaveDialogShot(sheet,shots,"QuotaDesk-3.0.0-locations");sheet.Close();
+                    types.SelectedIndex=0;SaveDialogShot(sheet,shots,"QuotaDesk-3.1.1-locations");sheet.Close();
                 });
                 desk.ClientSize=new Size(490,443);Application.DoEvents();
                 CommandCaptions((CommandStrip)desk.Controls.Find("DocumentCommands",true).First(item=>item.Visible));

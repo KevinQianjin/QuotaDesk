@@ -31,16 +31,40 @@ namespace QuotaDesk
                 }
             }catch(Exception ex){
                 if(!IsDisposed && projectLoad==generation){
-                    openingHistory=false;settingsButton.Enabled=pages.Enabled=workView.Enabled=true;UpdateButtons();
-                    status.Text="無法載入工作紀錄。"+RelayFiles.Scrub(ex.Message);
+                    var issue=ex as MemoryStoreException;
+                    if(issue!=null){BlockLoad(issue,openingHistory?input.Text:null);return;}
+                    openingHistory=false;settingsButton.Enabled=workView.Enabled=true;UpdateButtons();
+                    status.Text=Loc.T("無法載入工作紀錄。")+RelayFiles.Scrub(ex.Message);
                 }
             }
         }
 
+        // One pending UI callback at most, regardless of the number of tokens.
+        // Never transport text in the callback: read the current project and
+        // receipt again in case the user has navigated or the turn has ended.
+        private int liveQueued;
+        private void ReceiveLive(string id)
+        {
+            if(id!=projectId || !IsHandleCreated || IsDisposed ||
+                System.Threading.Interlocked.Exchange(ref liveQueued,1)!=0)return;
+            try{
+                BeginInvoke((Action)(()=>{
+                    System.Threading.Interlocked.Exchange(ref liveQueued,0);
+                    if(IsDisposed || !Visible || openingHistory || loadFailure!=null || WindowState==System.Windows.Forms.FormWindowState.Minimized)return;
+                    var sample=hub.LiveReply(projectId);
+                    if(sample==null || sample.Job!=job)return;
+                    if(activeView==WorkspaceView.Studio && crewPage!=null)crewPage.PresentLive(sample);
+                    else if(activeView==WorkspaceView.Conversation){
+                        if(history.HasPending(sample.Turn))history.ShowLive(sample);
+                        else if(!refreshingIndex)TickWorkspace();
+                    }
+                }));
+            }catch(InvalidOperationException){System.Threading.Interlocked.Exchange(ref liveQueued,0);}
+        }
         private async void TickWorkspace()
         {
-            if(IsDisposed || openingHistory || refreshingIndex)return;
-            refreshingIndex=true;
+            if(IsDisposed || openingHistory || loadFailure!=null || refreshingIndex)return;
+            refreshingIndex=true;int generation=projectLoad;
             try{
                 var p=Current;
                 if(activeView==WorkspaceView.Handoff || activeView==WorkspaceView.Studio && crewPage!=null && !crewPage.Projected){
@@ -50,7 +74,6 @@ namespace QuotaDesk
                 if(p!=null){
                     long version=hub.Cards.VersionFor(p.Job);
                     if(loadedVersion!=version){
-                        int generation=projectLoad;
                         var next=await Task.Run(()=>hub.Cards.ReadIndex(p));
                         if(IsDisposed || generation!=projectLoad || openingHistory || hub.Cards.VersionFor(p.Job)!=version)return;
                         viewState=next;loadedVersion=version;
@@ -58,7 +81,14 @@ namespace QuotaDesk
                 }
                 RefreshWork(false);
                 if(activeView==WorkspaceView.Conversation)history.ShowLive(hub.LiveReply(projectId));
-            }catch(Exception ex){if(!IsDisposed)status.Text=RelayFiles.Scrub(ex.Message);}
+            }catch(Exception ex){
+                if(IsDisposed || generation!=projectLoad || loadFailure!=null)return;
+                var issue=ex as MemoryStoreException;
+                if(issue!=null && !preparing && Current!=null && !hub.Busy(projectId)){
+                    if(viewState!=null && !RelayFiles.HasCredential(input.Text))drafts[job]=input.Text;
+                    BlockLoad(issue,null);
+                }else status.Text=Loc.Notice(RelayFiles.Scrub(ex.Message));
+            }
             finally{refreshingIndex=false;}
         }
     }

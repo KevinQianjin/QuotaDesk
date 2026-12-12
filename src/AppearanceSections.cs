@@ -23,8 +23,8 @@ namespace QuotaDesk
             Ui.Col(navigation, -50);
             Ui.Col(navigation, -50);
             Ui.Row(navigation, -1);
-            lookButton = SectionButton("外觀", false);
-            limitsButton = SectionButton("額度門檻", true);
+            lookButton = SectionButton(Loc.T("外觀"), false);
+            limitsButton = SectionButton(Loc.T("額度門檻"), true);
             navigation.Controls.Add(lookButton, 0, 0);
             navigation.Controls.Add(limitsButton, 1, 0);
             Controls.AddRange(new Control[] { navigation, look, limits });
@@ -46,8 +46,8 @@ namespace QuotaDesk
         internal void SelectSection(bool thresholds)
         {
             limitsSelected = thresholds;
-            lookButton.AccessibleDescription = thresholds ? "" : "目前顯示";
-            limitsButton.AccessibleDescription = thresholds ? "目前顯示" : "";
+            lookButton.AccessibleDescription = thresholds ? "" : Loc.T("目前顯示");
+            limitsButton.AccessibleDescription = thresholds ? Loc.T("目前顯示") : "";
             ((SoftButton)lookButton).SetColors(thresholds ? ButtonTone.Secondary : ButtonTone.Primary);
             ((SoftButton)limitsButton).SetColors(thresholds ? ButtonTone.Primary : ButtonTone.Secondary);
             PerformLayout();

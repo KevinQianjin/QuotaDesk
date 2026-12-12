@@ -15,20 +15,20 @@ namespace QuotaDesk
             Ui.Col(grid, -66);
             foreach (var height in new[] { 38, 38, 38, 38, 38, 40, -1 })
                 Ui.Row(grid, height);
-            ask = Switch(grid, 0, "Ask", "問人物", options.CanAsk, "在額度圈按右鍵，詢問變化、來源與重設時間。");
-            diagnostics = Switch(grid, 1, "Diagnostics", "同步診斷", options.CanDiagnose, "點卡片更新時間，查看最近檢查與資料回報。");
-            replay = Switch(grid, 2, "Replay", "額度回放", options.CanReplay, "在本機記錄最近七天。點額度數字即可回看。");
-            focus = Switch(grid, 3, "FocusMode", "開工模式", options.FocusMode, "在卡片選單選擇工作時長和要放進浮窗的額度。");
-            duet = Switch(grid, 4, "Duets", "雙人劇場", options.Duets, "收到新週期的可用額度後，讓兩位人物合演。");
-            var partner = Ui.Label("合演搭檔", Ui.Body, Ui.Ink);
+            ask = Switch(grid, 0, "Ask", Loc.T("問人物"), options.CanAsk, Loc.T("在額度圈按右鍵，詢問變化、來源與重設時間。"));
+            diagnostics = Switch(grid, 1, "Diagnostics", Loc.T("同步診斷"), options.CanDiagnose, Loc.T("點卡片更新時間，查看最近檢查與資料回報。"));
+            replay = Switch(grid, 2, "Replay", Loc.T("額度回放"), options.CanReplay, Loc.T("在本機記錄最近七天。點額度數字即可回看。"));
+            focus = Switch(grid, 3, "FocusMode", Loc.T("開工模式"), options.FocusMode, Loc.T("在卡片選單選擇工作時長和要放進浮窗的額度。"));
+            duet = Switch(grid, 4, "Duets", Loc.T("雙人劇場"), options.Duets, Loc.T("收到新週期的可用額度後，讓兩位人物合演。"));
+            var partner = Ui.Label(Loc.T("合演搭檔"), Ui.Body, Ui.Ink);
             grid.Controls.Add(partner, 0, 5);
             var actors = Ui.Table(2, 1);
             Ui.Col(actors, -50);
             Ui.Col(actors, -50);
             Ui.Row(actors, -1);
             grid.Controls.Add(actors, 1, 5);
-            first = Actor(actors, 0, "第一位搭檔", options.FirstActor);
-            second = Actor(actors, 1, "第二位搭檔", options.SecondActor);
+            first = Actor(actors, 0, Loc.T("第一位搭檔"), options.FirstActor);
+            second = Actor(actors, 1, Loc.T("第二位搭檔"), options.SecondActor);
             first.SelectedIndexChanged += (s, e) => Separate(first, second);
             second.SelectedIndexChanged += (s, e) => Separate(second, first);
             Action update = () => { actors.Enabled = actors.Visible = partner.Visible = duet.Checked; };
@@ -36,7 +36,7 @@ namespace QuotaDesk
             update();
             if(workbench!=null)
             {
-                var open=Ui.Button("套用並開啟工作台…",false,(s,e)=>{ var form=FindForm(); if(form!=null) form.BeginInvoke(workbench); });
+                var open=Ui.Button(Loc.T("套用並開啟工作台…"),false,(s,e)=>{ var form=FindForm(); if(form!=null) form.BeginInvoke(workbench); });
                 open.Dock=DockStyle.Top; grid.Controls.Add(open,1,6);
             }
             Controls.Add(grid);

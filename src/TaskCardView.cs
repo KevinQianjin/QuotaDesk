@@ -48,8 +48,8 @@ namespace QuotaDesk
             title.Name="CardProjectTitle";status.Name="CardOwner";
             names.Controls.Add(title,0,0);names.Controls.Add(status,0,1);
             headerLine.Controls.Add(mark,0,0);headerLine.Controls.Add(names,1,0);
-            Back=Button("返回工作","CardBack",back);
-            var more=MakeButton("更多 ▾","CardMore",null);
+            Back=Button(Loc.T("返回工作"),"CardBack",back);
+            var more=MakeButton(Loc.T("更多 ▾"),"CardMore",null);
             more.Click+=(s,e)=>menu.Show(more,new Point(0,more.Height));
             foreach(var b in new[]{Back,more})
             {
@@ -57,40 +57,40 @@ namespace QuotaDesk
                 ((SoftButton)b).Pill=true;
                 ((SoftButton)b).SetColors(ButtonTone.Quiet);
             }
-            discussionButton=Button("模型討論","CardDiscussion",DiscussionAction);((SoftButton)discussionButton).Pill=true;discussionButton.Margin=Back.Margin;
+            discussionButton=Button(Loc.T("模型討論"),"CardDiscussion",DiscussionAction);((SoftButton)discussionButton).Pill=true;discussionButton.Margin=Back.Margin;
             headerLine.Controls.Add(discussionButton,2,0);headerLine.Controls.Add(Back,3,0);headerLine.Controls.Add(more,4,0);main.Controls.Add(header,0,0);
             Ui.StyleMenu(menu);more.ContextMenuStrip=menu;
-            MenuLink("交接流程","CardFlow",showFlow);
-            MenuLink("草稿版本","CardVersions",()=>Versions());
-            queueItem=MenuLink("排隊指示","CardQueue",QueueMenu);
-            MenuLink("接手設定","CardOptions",Options);
-            pauseItem=MenuLink("暫停這項工作","CardPause",Pause);
+            MenuLink(Loc.T("交接流程"),"CardFlow",showFlow);
+            MenuLink(Loc.T("草稿版本"),"CardVersions",()=>Versions());
+            queueItem=MenuLink(Loc.T("排隊指示"),"CardQueue",QueueMenu);
+            MenuLink(Loc.T("接手設定"),"CardOptions",Options);
+            pauseItem=MenuLink(Loc.T("暫停這項工作"),"CardPause",Pause);
 
-            dropSummary=MenuLink("移除帶入的討論總結","DropDiscussionSummary",()=>{summaryRef=null;UpdateComposer();});dropSummary.Visible=false;
+            dropSummary=MenuLink(Loc.T("移除帶入的討論總結"),"DropDiscussionSummary",()=>{summaryRef=null;UpdateComposer();});dropSummary.Visible=false;
             history=new CardConversation(id=>Guard(()=>Versions(id)),id=>Guard(()=>FollowDiscussion(id)),id=>OpenDiscussion(id),DetailReply,id=>Guard(()=>WorkspaceFileUi.ReadReply(this,hub,hub.Store.Get(projectId),id)));main.Controls.Add(history,0,1);
             history.PendingChargeAction=id=>ChargeReview.For(hub,hub.Store.Get(projectId),id);
             tray=new Surface{Name="CardComposer",CornerRadius=23};main.Controls.Add(tray,0,2);
             compose=Ui.Table(1,3);Ui.Col(compose,-1);Ui.Row(compose,44);Ui.Row(compose,-1);Ui.Row(compose,27);tray.Controls.Add(compose);
 
-            pick.Add(Ui.Label("本輪交給",Ui.Small,Ui.Muted));
+            pick.Add(Ui.Label(Loc.T("本輪交給"),Ui.Small,Ui.Muted));
             for(int i=0;i<targets.Length;i++)
             {
                 var option=targets[i];pick.Add(option,80,true);
                 option.CheckedChanged+=(s,e)=>{if(option.Checked){target=option.Text;UpdateComposer();}};
             }
-            kind.Name="CardKind";kind.AccessibleName="本輪用途";kind.Items.AddRange(new[]{"問一句","修改草稿"});kind.SelectedIndex=0;
+            kind.Name="CardKind";kind.AccessibleName=Loc.T("本輪用途");kind.Items.AddRange(new[]{Loc.T("問一句"),Loc.T("修改草稿")});kind.SelectedIndex=0;
             kind.Anchor=AnchorStyles.Left | AnchorStyles.Right;kind.Dock=DockStyle.None;kind.Margin=new Padding(8,0,1,0);pick.Add(kind,91);compose.Controls.Add(pick,0,0);
             editor=Columns(-1,125);compose.Controls.Add(editor,0,1);
             inputWell=new Surface{BackColor=Ui.Pale,CornerRadius=16,Margin=new Padding(0,3,4,2)};
-            input.Font=Ui.Body;input.BackColor=Ui.Pale;input.ForeColor=Ui.Ink;input.AccessibleName="輸入下一步或追問";
+            input.Font=Ui.Body;input.BackColor=Ui.Pale;input.ForeColor=Ui.Ink;input.AccessibleName=Loc.T("輸入下一步或追問");
             input.BorderStyle=BorderStyle.None;input.ScrollBars=ScrollBars.None;input.Margin=Padding.Empty;
             inputWell.Controls.Add(input);editor.Controls.Add(inputWell,0,0);
-            send=Button("預覽送出","CardSend",Submit,true);((SoftButton)send).Pill=true;send.Margin=new Padding(6,5,0,4);editor.Controls.Add(send,1,0);
+            send=Button(Loc.T("預覽送出"),"CardSend",Submit,true);((SoftButton)send).Pill=true;send.Margin=new Padding(6,5,0,4);editor.Controls.Add(send,1,0);
             foot=Columns(180,185,-1,0);route.Name="CardDirection";hint.Name="CardHint";
-            modelButton=Button("選型號 ▾","CardModel",PickModel);modelButton.Font=Ui.Small;modelButton.Margin=new Padding(2,0,5,0);
-            modelButton.AccessibleName="選擇本輪型號及查看建議";((SoftButton)modelButton).Pill=true;
+            modelButton=Button(Loc.T("選型號 ▾"),"CardModel",PickModel);modelButton.Font=Ui.Small;modelButton.Margin=new Padding(2,0,5,0);
+            modelButton.AccessibleName=Loc.T("選擇本輪型號及查看建議");((SoftButton)modelButton).Pill=true;
             foot.Controls.Add(route,0,0);foot.Controls.Add(modelButton,1,0);foot.Controls.Add(hint,2,0);compose.Controls.Add(foot,0,2);
-            contextAction=Button("查看草稿","CardContext",ContextAction);((SoftButton)contextAction).SetColors(ButtonTone.Quiet);
+            contextAction=Button(Loc.T("查看草稿"),"CardContext",ContextAction);((SoftButton)contextAction).SetColors(ButtonTone.Quiet);
             contextAction.Font=Ui.Small;contextAction.Margin=new Padding(2,0,0,0);foot.Controls.Add(contextAction,3,0);
             pick.MetricsChanged+=FitLayout;VisibleChanged+=(s,e)=>FitLayout();HandleCreated+=(s,e)=>FitLayout();
             SizeChanged+=(s,e)=>FitLayout();
@@ -157,7 +157,7 @@ namespace QuotaDesk
             var turn=hub.Cards.Read(p).Turns.LastOrDefault(t=>t.Id==id && t.State=="已完成");if(turn==null)return;
             ChooseTarget(turn.Target);models[turn.Target]=turn.Model;efforts[turn.Target]=turn.Effort;
             quote=RelayJson.Short(turn.Reply,4000);summaryRef=null;kind.SelectedIndex=0;
-            if(input.TextLength==0)input.Text="請詳細說明這則回覆的依據，並舉一個具體例子。";UpdateComposer();input.Focus();
+            if(input.TextLength==0)input.Text=Loc.T("請詳細說明這則回覆的依據，並舉一個具體例子。");UpdateComposer();input.Focus();
         }
         private string CurrentEffort {get{string value;return target!=null && efforts.TryGetValue(target,out value)?value:null;}}
         private string CurrentModel {get{string value;return target!=null && models.TryGetValue(target,out value)?value:null;}}
@@ -169,7 +169,7 @@ namespace QuotaDesk
             if(t==null)throw new RelayRefused("這份討論總結已不在目前任務卡。");
             string service=t.ContinueTo??state.Owner;models[service]=t.ContinueModel;efforts[service]=t.ContinueEffort;
             ChooseTarget(service);summaryRef=id;quote=null;kind.SelectedIndex=0;
-            if(string.IsNullOrWhiteSpace(input.Text))input.Text="請根據討論總結，繼續這項任務。";
+            if(string.IsNullOrWhiteSpace(input.Text))input.Text=Loc.T("請根據討論總結，繼續這項任務。");
             UpdateComposer();input.Focus();input.SelectAll();
         }
         private void PickModel()
@@ -185,21 +185,21 @@ namespace QuotaDesk
         {
             if(send==null || lastOwner==null || target==null)return;
             bool transfer=target!=lastOwner;
-            modelButton.Text="型號 · "+(CurrentModel==null?"沿用預設":RelayJson.Short(CurrentModel,18))+CardModels.EffortLabel(CurrentEffort)+" ▾";
-            modelButton.AccessibleDescription="本輪型號 · "+CardModels.Label(CurrentModel)+CardModels.EffortLabel(CurrentEffort);
-            route.Text=transfer?lastOwner+"  →  "+target:"繼續與 "+target+" 對話";
+            modelButton.Text=Loc.T("型號 · ")+(CurrentModel==null?Loc.T("沿用預設"):RelayJson.Short(CurrentModel,18))+CardModels.EffortLabel(CurrentEffort)+" ▾";
+            modelButton.AccessibleDescription=Loc.T("本輪型號 · ")+CardModels.Label(CurrentModel)+CardModels.EffortLabel(CurrentEffort);
+            route.Text=transfer?lastOwner+"  →  "+target:Loc.T("繼續與 ")+target+Loc.T(" 對話");
             dropSummary.Visible=summaryRef!=null;
-            hint.Text=summaryRef!=null?"已帶入討論總結全文。":quote!=null?"已引用段落 · "+RelayJson.Short(quote.Replace("\n"," "),72):
-                queueToken!=null?"已有一條指示等待下一輪。":
-                working?"可以先寫下給 "+target+" 的下一步。":
-                CarryGoal && string.IsNullOrWhiteSpace(input.Text)?"留空會沿用工作目標。":"";
-            if(discussing)hint.Text="新發言會依序顯示在對話中。";
+            hint.Text=summaryRef!=null?Loc.T("已帶入討論總結全文。"):quote!=null?Loc.T("已引用段落 · ")+RelayJson.Short(quote.Replace("\n"," "),72):
+                queueToken!=null?Loc.T("已有一條指示等待下一輪。"):
+                working?Loc.T("可以先寫下給 ")+target+Loc.T(" 的下一步。"):
+                CarryGoal && string.IsNullOrWhiteSpace(input.Text)?Loc.T("留空會沿用工作目標。"):"";
+            if(discussing)hint.Text=Loc.T("新發言會依序顯示在對話中。");
             modelButton.Enabled=kind.Enabled=!discussing;
-            send.Text=discussing?"討論中":working?"排入下一輪":transfer?"預覽交接":"預覽送出";
+            send.Text=discussing?Loc.T("討論中"):working?Loc.T("排入下一輪"):transfer?Loc.T("預覽交接"):Loc.T("預覽送出");
             UpdateSendState();
         }
         private void UpdateSendState(){send.Enabled=!composing && !discussing && (!string.IsNullOrWhiteSpace(input.Text) || CarryGoal);}
-        private void Guard(Action action){try{action();}catch(Exception ex){hint.Text=RelayFiles.Scrub(ex.Message);}}
+        private void Guard(Action action){try{action();}catch(Exception ex){hint.Text=Loc.Notice(RelayFiles.Scrub(ex.Message));}}
         internal void Open(string id,string selected)
         {
             var p=hub.Store.Get(id);
@@ -225,17 +225,17 @@ namespace QuotaDesk
             signature=change;var state=hub.Cards.Read(p,false);
             var active=hub.Store.Flows.Read(p);
             discussing=busy && hub.Discussing(projectId);
-            discussionButton.Text=discussing?"停止討論":"模型討論";discussionButton.Enabled=!busy || discussing;
+            discussionButton.Text=discussing?Loc.T("停止討論"):Loc.T("模型討論");discussionButton.Enabled=!busy || discussing;
             string owner=!discussing && busy && active!=null && !active.Ended && TaskRoutes.ServicesList.Contains(active.Service)?active.Service:state.Owner;
             working=busy;goal=p.Goal;hasDraft=p.Draft!=null;queueToken=state.Queue==null?null:state.Queue.Id;
             foreach(var option in targets)option.Enabled=!discussing && TaskRoutes.Allowed(owner,option.Text) && (!busy || option.Text==owner);
             bool ownerChanged=lastOwner!=owner;lastOwner=owner;
             if(ownerChanged || target==null || busy)ChooseTarget(owner);
-            title.Text=p.Name;status.Text="目前由 "+owner+" 處理"+(busy?"  ·  進行中":hasDraft?"  ·  草稿待確認":"");
+            title.Text=p.Name;status.Text=Loc.T("目前由 ")+owner+Loc.T(" 處理")+(busy?Loc.T("  ·  進行中"):hasDraft?Loc.T("  ·  草稿待確認"):"");
             if(discussing)
             {
                 var speaker=state.Turns.LastOrDefault();
-                status.Text=speaker!=null && speaker.Discussion!=null?"模型討論 · "+speaker.Phase+" · "+speaker.Target:"正在開始模型討論";
+                status.Text=speaker!=null && speaker.Discussion!=null?Loc.T("模型討論 · ")+Loc.Phase(speaker.Phase)+" · "+speaker.Target:Loc.T("正在開始模型討論");
             }
             mark.Image=QuotaRing.Mark(owner);
             queueItem.Visible=state.Queue!=null;pauseItem.Enabled=busy || p.Watch || p.Paid || state.AutoTo.Count>0;
@@ -255,7 +255,7 @@ namespace QuotaDesk
             }
             contextAction.Visible=!discussing && (busy || state.Queue!=null || (hasDraft && !history.HasDraftLink));
             foot.ColumnStyles[3].Width=contextAction.Visible?Math.Max(80,(int)(101*lastScale)):0;
-            contextAction.Text=busy?"暫停":state.Queue!=null?"排隊指示":"查看草稿";
+            contextAction.Text=busy?Loc.T("暫停"):state.Queue!=null?Loc.T("排隊指示"):Loc.T("查看草稿");
             UpdateComposer();
         }
         private CardRequest Request()
@@ -288,29 +288,29 @@ namespace QuotaDesk
                 composing=false;RefreshState(true);
                 await run;
             }
-            catch(Exception ex){if(!IsDisposed && projectId==id){RefreshState(true);hint.Text=RelayFiles.Scrub(ex.Message);}}
+            catch(Exception ex){if(!IsDisposed && projectId==id){RefreshState(true);hint.Text=Loc.Notice(RelayFiles.Scrub(ex.Message));}}
             finally{composing=false;if(!IsDisposed && projectId==id && jobId==job){RefreshState(false);UpdateSendState();}}
         }
         private bool ConfirmQueue(CardRequest request)
         {
-            string note=request.Target+" · "+(request.Target==Services.DeepSeek?CardModels.Rate(hub.Store.Get(projectId),request.Target,request.Model).Model:CardModels.Label(request.Model))+CardModels.EffortLabel(request.Effort)+"\n"+request.Message+"\n\n本輪成功結束後，將帶入這次回覆與同一組工作檔的最新草稿。排隊期間可修改或撤回。"+
-                (request.Target==Services.DeepSeek?" 下一輪將使用專案的 API 預算。":" 下一輪使用官方 CLI 帳戶額度。");
-            return MessageBox.Show(this,note,"確認排入下一輪",MessageBoxButtons.OKCancel,MessageBoxIcon.Information)==DialogResult.OK;
+            string note=request.Target+" · "+(request.Target==Services.DeepSeek?CardModels.Rate(hub.Store.Get(projectId),request.Target,request.Model).Model:CardModels.Label(request.Model))+CardModels.EffortLabel(request.Effort)+"\n"+request.Message+Loc.T("\n\n本輪成功結束後，將帶入這次回覆與同一組工作檔的最新草稿。排隊期間可修改或撤回。")+
+                (request.Target==Services.DeepSeek?Loc.T(" 下一輪將使用專案的 API 預算。"):Loc.T(" 下一輪使用官方 CLI 帳戶額度。"));
+            return MessageBox.Show(this,note,Loc.T("確認排入下一輪"),MessageBoxButtons.OKCancel,MessageBoxIcon.Information)==DialogResult.OK;
         }
         private void QueueMenu()
         {
             var p=hub.Store.Get(projectId);var state=hub.Cards.Read(p);if(state.Queue==null)return;var item=state.Queue;
             using(var d=new Form())
             {
-                var grid=QuotaToolUi.Layout(d,"排隊的下一步",new Size(540,260),43,-1,48);
-                grid.Controls.Add(Ui.Label(item.Request.Target+"  ·  "+(hub.Busy(projectId)?"等待本輪結束":"等待你確認"),Ui.Heading,Ui.Ink),0,0);
+                var grid=QuotaToolUi.Layout(d,Loc.T("排隊的下一步"),new Size(540,260),43,-1,48);
+                grid.Controls.Add(Ui.Label(item.Request.Target+"  ·  "+(hub.Busy(projectId)?Loc.T("等待本輪結束"):Loc.T("等待你確認")),Ui.Heading,Ui.Ink),0,0);
                 var body=Reader("QueuedText");body.Text=item.Request.Message;grid.Controls.Add(body,0,1);
                 var buttons=Ui.Table(3,1);foreach(var n in new[]{1,2,3})Ui.Col(buttons,-1);Ui.Row(buttons,-1);
-                buttons.Controls.Add(MakeButton("返回","QueueBack",d.Close),0,0);
-                buttons.Controls.Add(MakeButton("撤回","QueueCancel",()=>{Guard(()=>hub.DropQueue(p.Id,p.Job,item.Id));d.Close();}),1,0);
-                buttons.Controls.Add(MakeButton("取回修改","QueueEdit",()=>{
+                buttons.Controls.Add(MakeButton(Loc.T("返回"),"QueueBack",d.Close),0,0);
+                buttons.Controls.Add(MakeButton(Loc.T("撤回"),"QueueCancel",()=>{Guard(()=>hub.DropQueue(p.Id,p.Job,item.Id));d.Close();}),1,0);
+                buttons.Controls.Add(MakeButton(Loc.T("取回修改"),"QueueEdit",()=>{
                     try{hub.DropQueue(p.Id,p.Job,item.Id);models[item.Request.Target]=item.Request.Model;efforts[item.Request.Target]=item.Request.Effort;summaryRef=item.Request.SummaryTurnId;input.Text=item.Request.Message;quote=item.Request.Quote;ChooseTarget(item.Request.Target);kind.SelectedIndex=item.Request.Edit?1:0;UpdateComposer();}
-                    catch(Exception ex){hint.Text=ex.Message;}d.Close();
+                    catch(Exception ex){hint.Text=Loc.Notice(ex.Message);}d.Close();
                 },true),2,0);grid.Controls.Add(buttons,0,2);d.ShowDialog(this);
             }
         }

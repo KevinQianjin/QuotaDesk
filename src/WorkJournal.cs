@@ -83,18 +83,18 @@ namespace QuotaDesk
                 .ThenBy(g=>g.Average(x=>x.Seconds)).FirstOrDefault();
             return ranked==null?null:ranked.Last();
         }
-        private static string Pct(int n,int total){return total==0?"尚無紀錄":(n*100.0/total).ToString("0.0")+"%";}
+        private static string Pct(int n,int total){return total==0?Loc.T("尚無紀錄"):(n*100.0/total).ToString("0.0")+"%";}
         internal string Scores(IEnumerable<RelayReceipt> ledger)
         {
-            var blocks=new List<string>{"本專案最近 "+Samples.Count+" 次回覆，依工作類型和型號分組。同一型號在相同類型滿 3 次才用於推薦，優先看成功、交付與驗收紀錄，同分比較平均時間。用量來自本專案帳目，按型號與幣別合計。"};
+            var blocks=new List<string>{Loc.T("本專案最近 ")+Samples.Count+Loc.T(" 次回覆，依工作類型和型號分組。同一型號在相同類型滿 3 次才用於推薦，優先看成功、交付與驗收紀錄，同分比較平均時間。用量來自本專案帳目，按型號與幣別合計。")};
             foreach(var g in Samples.GroupBy(x=>new{x.Service,x.Model,x.Kind})){
                 var verified=g.Where(x=>x.Checked).ToList();
-                blocks.Add(g.Key.Service+" · "+g.Key.Model+" · "+g.Key.Kind+"（"+g.Count()+" 次）\n回覆成功 "+Pct(g.Count(x=>x.Ok),g.Count())+
-                    "　平均 "+g.Average(x=>x.Seconds).ToString("0.0")+" 秒　文件交付 "+Pct(g.Count(x=>x.Delivered),g.Count(x=>x.Document))+
-                    "\n驗收通過 "+Pct(verified.Count(x=>x.Passed),verified.Count)+"　平均修訂 "+(verified.Count==0?"—":verified.Average(x=>x.Edits).ToString("0.0"))+" 次");
+                blocks.Add(g.Key.Service+" · "+g.Key.Model+" · "+Loc.T(g.Key.Kind)+(Loc.English?" (":"（")+g.Count()+Loc.T(" 次）\n回覆成功 ")+Pct(g.Count(x=>x.Ok),g.Count())+
+                    Loc.T("　平均 ")+g.Average(x=>x.Seconds).ToString("0.0")+Loc.T(" 秒　文件交付 ")+Pct(g.Count(x=>x.Delivered),g.Count(x=>x.Document))+
+                    Loc.T("\n驗收通過 ")+Pct(verified.Count(x=>x.Passed),verified.Count)+Loc.T("　平均修訂 ")+(verified.Count==0?"—":verified.Average(x=>x.Edits).ToString("0.0"))+(Loc.English?"":" 次"));
             }
             foreach(var group in ledger.GroupBy(r=>new{r.Service,r.Model,r.Currency}))
-                blocks.Add(group.Key.Service+" · "+group.Key.Model+"　已記錄估算 "+group.Sum(r=>r.Cost).ToString("0.00")+" "+group.Key.Currency+"　待核對 "+group.Count(r=>r.Status=="待核對")+" 筆");
+                blocks.Add(group.Key.Service+" · "+group.Key.Model+Loc.T("　已記錄估算 ")+group.Sum(r=>r.Cost).ToString("0.00")+" "+group.Key.Currency+Loc.T("　待核對 ")+group.Count(r=>r.Status=="待核對")+Loc.T(" 筆"));
             return string.Join("\n\n",blocks);
         }
     }

@@ -29,7 +29,7 @@ namespace QuotaDesk
     {
         private readonly Process process;
         private readonly CancellationTokenSource deadline;
-        private readonly CancellationToken caller;
+        private CancellationToken caller;
         private readonly StreamWriter writer;
         private readonly CancellationTokenRegistration registration;
         private int sequence;
@@ -188,7 +188,7 @@ namespace QuotaDesk
         {
             try { if (writer!=null) writer.Dispose(); process.StandardInput.Close(); if (!process.WaitForExit(1500)) {process.Kill();process.WaitForExit(1000);} }
             catch (InvalidOperationException) {} catch (IOException) {} catch (System.ComponentModel.Win32Exception) {}
-            finally { registration.Dispose(); deadline.Dispose(); process.Dispose(); }
+            finally { activeCancellation.Dispose(); registration.Dispose(); deadline.Dispose(); process.Dispose(); }
         }
     }
 }

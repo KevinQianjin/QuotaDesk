@@ -11,6 +11,13 @@ namespace QuotaDesk
         private readonly Timer relayTimer=new Timer { Interval=6500 };
         private bool relayBalloon;
         private GroupWorkspace studio;
+        private void UpdateCoverage(object sender,EventArgs e)
+        {
+            if(closing || resourcesDisposed || IsDisposed || !IsHandleCreated)return;
+            bool covered=studio!=null && !studio.IsDisposed && studio.Visible &&
+                studio.WindowState!=FormWindowState.Minimized && studio.Bounds.Contains(RectangleToScreen(ClientRectangle));
+            overview.SetCovered(covered);
+        }
         private void OpenStudio(){OpenDesk(false);}
         private void OpenRelay(){OpenDesk(true);}
         private void OpenDesk(bool handoff)
@@ -18,9 +25,12 @@ namespace QuotaDesk
             if(!writable || closing)return;
             try{
                 LoadRelay();
-                if(studio==null || studio.IsDisposed)
+                if(studio==null || studio.IsDisposed){
                     studio=new GroupWorkspace(relay,(service,owner)=>ManageKey(service==Services.Kimi?kimi:deep,owner),
                         allowMotion:CurrentDisplay().MotionEnabled && Ui.AllowsMotion());
+                    studio.VisibleChanged+=UpdateCoverage;studio.Resize+=UpdateCoverage;
+                    studio.LocationChanged+=UpdateCoverage;studio.FormClosed+=(s,e)=>UpdateCoverage(s,e);
+                }
                 studio.RecordLocation=store;
                 studio.DisplayPage=page=>ConfigureDisplay(false,null,page);
                 studio.ConnectionPage=ConnectionSettings;
@@ -28,7 +38,7 @@ namespace QuotaDesk
                 if(studio.WindowState==FormWindowState.Minimized)studio.WindowState=FormWindowState.Normal;
                 if(handoff)studio.ShowHandoff();
                 studio.Activate();
-            }catch(Exception ex){MessageBox.Show(this,ex.Message,"工作台");}
+            }catch(Exception ex){MessageBox.Show(this,Loc.T(ex.Message),Loc.T("工作台"));}
         }
         internal Action PendingLocalReset;
 
@@ -65,7 +75,7 @@ namespace QuotaDesk
             relay.Store.Balance(Services.Kimi,data.Kimi); relay.Store.Balance(Services.DeepSeek,data.DeepSeek);
             relay.Notice+=message=>{
                 if(closing || IsDisposed || !IsHandleCreated)return;
-                BeginInvoke((Action)(()=>{ if(!closing) { relayBalloon=true;tray.ShowBalloonTip(4200,"目前工作",message,ToolTipIcon.Info); } }));
+                BeginInvoke((Action)(()=>{ if(!closing) { relayBalloon=true;tray.ShowBalloonTip(4200,Loc.T("目前工作"),message,ToolTipIcon.Info); } }));
             };
             relayTimer.Tick+=(s,e)=>{ if(!closing && relay!=null)relay.Tick(); };
             relayTimer.Start();

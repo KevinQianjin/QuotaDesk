@@ -21,6 +21,12 @@ goto :done
 "%CSC%" /lib:"%REFDIR%" %OPTS% /target:exe /main:QuotaDesk.Tests /out:bin\QuotaDesk.Tests.exe src\*.cs tests\*.cs
 if errorlevel 1 goto :done
 bin\QuotaDesk.Tests.exe --ui
+if errorlevel 1 goto :done
+bin\QuotaDesk.Tests.exe --english
+if errorlevel 1 goto :done
+bin\QuotaDesk.Tests.exe --layout --english
+if errorlevel 1 goto :done
+bin\QuotaDesk.Tests.exe --memory-recovery
 goto :done
 :missing
 echo .NET Framework 4.7.2 or newer is required.

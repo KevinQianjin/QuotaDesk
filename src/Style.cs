@@ -16,13 +16,13 @@ namespace QuotaDesk
         { return ColorPair(light, dark, Dark); }
         internal static Color ColorPair(int light, int dark, bool darkMode)
         { return Color.FromArgb(unchecked((int)0xff000000) | (darkMode ? dark : light)); }
-        public static Color Page { get { return ColorPair(0xF4F6FA, 0x131720); } }
-        public static Color Card { get { return ColorPair(0xFFFFFF, 0x202632); } }
-        public static Color Pine { get { return ColorPair(0x195DCC, 0xB5D4FF); } }
-        public static Color Ink { get { return ColorPair(0x172437, 0xF5F7FB); } }
+        public static Color Page { get { return ColorPair(0xEFF3FC, 0x10192E); } }
+        public static Color Card { get { return ColorPair(0xFFFFFF, 0x1A2740); } }
+        public static Color Pine { get { return ColorPair(0x3056E6, 0xA8C0FF); } }
+        public static Color Ink { get { return ColorPair(0x111F3B, 0xF5F7FB); } }
         public static Color Muted { get { return ColorPair(0x56647A, 0xBDC8DB); } }
         public static Color Line { get { return ColorPair(0xDDE4EF, 0x394354); } }
-        public static Color Pale { get { return ColorPair(0xF0F4F9, 0x2C3544); } }
+        public static Color Pale { get { return ColorPair(0xEDF2FC, 0x273755); } }
         public static Color Error { get { return ColorPair(0xA83D37, 0xFFA39B); } }
         public static Color Warning { get { return ColorPair(0x9A4C06, 0xFFBE71); } }
         public static Color HeaderFill { get { return ColorPair(0x25344E, 0x26344E); } }
@@ -106,14 +106,14 @@ namespace QuotaDesk
 
         public static Label Label(string text, Font font, Color color)
         {
-            return new Label { Text = text, Font = font, ForeColor = color, AutoSize = false,
+            return new Label { Text = Loc.T(text), Font = font, ForeColor = color, AutoSize = false,
                 Dock = DockStyle.Fill, AutoEllipsis = true, TextAlign = ContentAlignment.MiddleLeft,
                 Margin = Padding.Empty, UseMnemonic = false };
         }
 
         public static Button Button(string text, bool primary, EventHandler click)
         {
-            var button = new SoftButton { Text = text, Font = Bold, AutoSize = true,
+            var button = new SoftButton { Text = Loc.T(text), Font = Bold, AutoSize = true,
                 AutoSizeMode = AutoSizeMode.GrowAndShrink, Padding = new Padding(10, 4, 10, 4),
                 Margin = new Padding(0, 0, 6, 0), FlatStyle = FlatStyle.Flat, Cursor = Cursors.Hand,
                 UseVisualStyleBackColor = false, UseMnemonic = false };
@@ -124,7 +124,7 @@ namespace QuotaDesk
 
         public static TableLayoutPanel Table(int columns, int rows)
         {
-            return new TableLayoutPanel { ColumnCount = columns, RowCount = rows, Dock = DockStyle.Fill,
+            return new LayoutGrid { ColumnCount = columns, RowCount = rows, Dock = DockStyle.Fill,
                 BackColor = Color.Transparent, Margin = Padding.Empty, Padding = Padding.Empty };
         }
 
@@ -142,12 +142,13 @@ namespace QuotaDesk
         {
             string url = Services.Url(service, international);
             try { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }); }
-            catch (Exception) { MessageBox.Show(owner, "請在瀏覽器開啟 " + url, "官方查詢入口"); }
+            catch (Exception) { MessageBox.Show(owner, Loc.T("請在瀏覽器開啟 ") + url, Loc.T("官方查詢入口")); }
         }
 
         public static void ConfigureForm(Form form, string title, Size size, bool fitOverview = false, bool manualScale = false)
         {
-            form.Text = title;
+            ResizeGuard.Attach(form);
+            form.Text = Loc.T(title);
             form.Font = Body;
             if (fitOverview || manualScale) form.AutoScaleMode = AutoScaleMode.None;
             else
@@ -220,7 +221,7 @@ namespace QuotaDesk
         internal static void StyleMenu(ContextMenuStrip menu, bool darkMode)
         {
             menu.Font = Body;
-            menu.BackColor = ColorPair(0xFFFFFF, 0x202632, darkMode); menu.ForeColor = ColorPair(0x172437, 0xF5F7FB, darkMode);
+            menu.BackColor = ColorPair(0xFFFFFF, 0x1A2740, darkMode); menu.ForeColor = ColorPair(0x111F3B, 0xF5F7FB, darkMode);
             menu.Renderer = new ToolStripProfessionalRenderer(new MenuColors(darkMode));
         }
 
@@ -229,7 +230,7 @@ namespace QuotaDesk
             private readonly Color background, selected, border;
             public MenuColors(bool darkMode)
             {
-                background = ColorPair(0xFFFFFF, 0x202632, darkMode); selected = ColorPair(0xF0F4F9, 0x2C3544, darkMode);
+                background = ColorPair(0xFFFFFF, 0x1A2740, darkMode); selected = ColorPair(0xEDF2FC, 0x273755, darkMode);
                 border = ColorPair(0xDDE4EF, 0x394354, darkMode);
             }
             public override Color ToolStripDropDownBackground { get { return background; } }
@@ -290,6 +291,9 @@ namespace QuotaDesk
     internal sealed class SoftButton : Button
     {
         private bool hover;
+        private int captionWidth;
+        protected override void OnTextChanged(EventArgs e){captionWidth=0;base.OnTextChanged(e);}
+        protected override void OnFontChanged(EventArgs e){captionWidth=0;base.OnFontChanged(e);}
         private ButtonTone tone;
         internal bool Pill { get; set; }
         internal void RefreshTone(){SetColors(tone);}
@@ -327,8 +331,23 @@ namespace QuotaDesk
             {
                 g.FillPath(fill, path); if (FlatAppearance.BorderSize > 0) g.DrawPath(pen, path);
             }
-            TextRenderer.DrawText(g, Text, Font, ClientRectangle, Enabled ? ForeColor : Ui.Muted,
-                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
+            var ink=Enabled?ForeColor:Ui.Muted;
+            var flags=TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter|TextFormatFlags.NoPrefix|
+                TextFormatFlags.NoPadding|TextFormatFlags.EndEllipsis;
+            var bounds=Rectangle.Inflate(ClientRectangle,-Math.Min(5,Width/6),-1);
+            if(captionWidth==0)captionWidth=TextRenderer.MeasureText(g,Text,Font,Size.Empty,
+                TextFormatFlags.NoPadding|TextFormatFlags.NoPrefix|TextFormatFlags.SingleLine).Width;
+            if(captionWidth<=bounds.Width)
+                TextRenderer.DrawText(g,Text,Font,bounds,ink,flags|TextFormatFlags.SingleLine);
+            else if(bounds.Height>=Font.Height*2 && TextRenderer.MeasureText(g,Text,Font,new Size(bounds.Width,int.MaxValue),
+                TextFormatFlags.NoPrefix|TextFormatFlags.NoPadding|TextFormatFlags.WordBreak).Height<=bounds.Height)
+                TextRenderer.DrawText(g,Text,Font,bounds,ink,flags|TextFormatFlags.WordBreak);
+            else
+            {
+                float scale=Math.Max(.85f,bounds.Width/(float)captionWidth);
+                using(var fit=new Font(Font.FontFamily,Font.Size*scale,Font.Style,Font.Unit))
+                    TextRenderer.DrawText(g,Text,fit,bounds,ink,flags|TextFormatFlags.SingleLine);
+            }
             if (Focused && ShowFocusCues) ControlPaint.DrawFocusRectangle(g, Rectangle.Inflate(ClientRectangle, -5, -5));
         }
     }
@@ -338,7 +357,7 @@ namespace QuotaDesk
         public bool Header;
         internal bool Frosted;
         internal int CornerRadius = 18;
-        public Surface() { BackColor = Ui.Card; DoubleBuffered = true; Dock = DockStyle.Fill; Margin = Padding.Empty; }
+        public Surface() { BackColor = Ui.Card; ResizeRedraw=true; DoubleBuffered = true; Dock = DockStyle.Fill; Margin = Padding.Empty; }
         protected override void OnPaintBackground(PaintEventArgs e)
         {
             if(!GlassMaterial.Slice(e.Graphics,this))e.Graphics.Clear(Ui.BackgroundOf(this));

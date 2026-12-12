@@ -100,13 +100,13 @@ namespace QuotaDesk
                 input.Text="幫我建立「12月3日日記」.docx";
                 var send=(Button)group.Controls.Find("GroupStart",true).Single();Check(send.Text=="建立文件","normal composer identifies a local document request");
                 send.PerformClick();
-                var pages=(SegmentedBar)group.Controls.Find("GroupPages",true).Single();
+                var pages=(SegmentedBar)group.Controls.Find("WorkView",true).Single();
                 Until(()=>pages.SelectedIndex==0 && !hub.Busy(p.Id) && group.Controls.Find("OpenTurnFile",true).Any(b=>b.Text=="開啟 Word"),"creating a local document offers Word inline and preserves the current view");
                 InDialog<LocalLocations>(()=>((Button)group.Controls.Find("TurnLocation",true).Single()).PerformClick(),sheet=>{
                     Check(sheet.Controls.Find("FullLocation",true).Single().Text==hub.Documents.List(p).Single().Path,"the saved reply opens the actual Word file location");
                     sheet.Close();
                 });
-                pages.SelectedIndex=1;Application.DoEvents();
+                pages.SelectedIndex=2;Application.DoEvents();
                 var list=(ListView)group.Controls.Find("LocalDocumentList",true).Single();
                 Check(list.Items.Count==1 && list.SelectedItems[0].Text=="12月3日日記.docx","document displayed next to local file actions");
                 SaveDialogShot(group,shots,"QuotaDesk-2.27.0-documents");
@@ -131,7 +131,7 @@ namespace QuotaDesk
                 }group.Size=bounds;Application.DoEvents();
                 var manage=(Button)group.Controls.Find("GroupManage",true).Single();var newWork=(Button)group.Controls.Find("GroupNew",true).Single();
                 Check(newWork.Width>newWork.Height && manage.Width>manage.Height,"workspace actions keep their button shape at current scale");
-                pages.SelectedIndex=1;Application.DoEvents();list.ContextMenuStrip.Items[0].PerformClick();Application.DoEvents();
+                pages.SelectedIndex=2;Application.DoEvents();list.ContextMenuStrip.Items[0].PerformClick();Application.DoEvents();
                 Check(pages.SelectedIndex==0 && input.Text.Contains("12月3日日記.docx") && hub.Store.Get(p.Id).Files.Single()=="12月3日日記.docx" && send.Text=="送出修訂","existing local document becomes the actual input to a reviewed edit in the same workspace");
                 group.Close();
             }

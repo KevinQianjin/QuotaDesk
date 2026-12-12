@@ -27,9 +27,9 @@ namespace QuotaDesk
         {
             switch (service)
             {
-                case Gemini: return "Gemini 聊天版";
+                case Gemini: return Loc.T("Gemini 聊天版");
                 case Antigravity: return "Antigravity · Gemini";
-                case Other: return "Antigravity · 其他模型";
+                case Other: return Loc.T("Antigravity · 其他模型");
                 case Kimi: return "Kimi · Moonshot API";
                 default: return service;
             }
@@ -39,10 +39,10 @@ namespace QuotaDesk
         {
             switch (service)
             {
-                case Codex: return "新回報自動更新 · 每 " + CodexSeconds + " 秒補查";
-                case Antigravity: return "每 " + AntigravitySeconds + " 秒讀取 CLI 最新回報";
-                case Kimi: case DeepSeek: return "每 " + ApiMinutes + " 分鐘查詢官方 API";
-                default: return "儲存手動記錄時更新";
+                case Codex: return Loc.T("新回報自動更新 · 每 ") + CodexSeconds + Loc.T(" 秒補查");
+                case Antigravity: return Loc.T("每 ") + AntigravitySeconds + Loc.T(" 秒讀取 CLI 最新回報");
+                case Kimi: case DeepSeek: return Loc.T("每 ") + ApiMinutes + Loc.T(" 分鐘查詢官方 API");
+                default: return Loc.T("儲存手動記錄時更新");
             }
         }
 
@@ -51,14 +51,14 @@ namespace QuotaDesk
             switch (service)
             {
                 case Codex:
-                    return "啟用本機同步後，Codex 一寫入額度回報，總覽與浮窗就會更新。每 " + CodexSeconds + " 秒也會補查本機記錄。閒置時可在卡片上按右鍵選「立即查詢帳戶額度」，透過已登入 ChatGPT 的官方 CLI 查詢。";
+                    return Loc.T("啟用本機同步後，Codex 一寫入額度回報，總覽與浮窗就會更新。每 ") + CodexSeconds + Loc.T(" 秒也會補查本機記錄。閒置時可在卡片上按右鍵選「立即查詢帳戶額度」，透過已登入 ChatGPT 的官方 CLI 查詢。");
                 case Antigravity:
-                    return "啟用「CLI 同步」後，面板每 " + AntigravitySeconds + " 秒或按「重新整理」時讀取本機回報。新數值來自已登入的 Windows 版 Antigravity CLI。可在 CLI 輸入 /usage 查看額度，按 Esc 回到提示列，讓狀態列送出回報。";
+                    return Loc.T("啟用「CLI 同步」後，面板每 ") + AntigravitySeconds + Loc.T(" 秒或按「重新整理」時讀取本機回報。新數值來自已登入的 Windows 版 Antigravity CLI。可在 CLI 輸入 /usage 查看額度，按 Esc 回到提示列，讓狀態列送出回報。");
                 case DeepSeek:
                 case Kimi:
-                    return "連接並驗證" + (service == Kimi ? "所選地區的 Moonshot" : " DeepSeek") + " API 金鑰後，啟動面板、按「重新整理」及每 " + ApiMinutes + " 分鐘會查詢官方餘額。成功即更新金額和時間。若服務要求稍後再試，卡片會顯示可重試的時間。";
+                    return Loc.T("連接並驗證") + (service == Kimi ? Loc.T("所選地區的 Moonshot") : " DeepSeek") + Loc.T(" API 金鑰後，啟動面板、按「重新整理」及每 ") + ApiMinutes + Loc.T(" 分鐘會查詢官方餘額。成功即更新金額和時間。若服務要求稍後再試，卡片會顯示可重試的時間。");
                 default:
-                    return "在卡片按「記錄額度」或「編輯記錄」並儲存後更新。重設時間由你填寫，到時會等候下一筆記錄。";
+                    return Loc.T("在卡片按「記錄額度」或「編輯記錄」並儲存後更新。重設時間由你填寫，到時會等候下一筆記錄。");
             }
         }
 
@@ -79,10 +79,10 @@ namespace QuotaDesk
         {
             switch (service)
             {
-                case Codex: return "在官方用量頁或 Codex 的 /status 查看剩餘額度。";
-                case Gemini: return "在 Gemini 聊天版開啟「設定 → 用量限制」。";
-                case Antigravity: return "在 Antigravity 輸入 /usage，或查看模型設定。";
-                default: return "連接 API 金鑰後，每 5 分鐘自動查詢餘額。";
+                case Codex: return Loc.T("在官方用量頁或 Codex 的 /status 查看剩餘額度。");
+                case Gemini: return Loc.T("在 Gemini 聊天版開啟「設定 → 用量限制」。");
+                case Antigravity: return Loc.T("在 Antigravity 輸入 /usage，或查看模型設定。");
+                default: return Loc.T("連接 API 金鑰後，每 5 分鐘自動查詢餘額。");
             }
         }
     }
@@ -98,6 +98,7 @@ namespace QuotaDesk
         [DataMember(EmitDefaultValue = false)] public decimal LowUsd;
         [DataMember(EmitDefaultValue = false)] public string Theme;
         [DataMember(EmitDefaultValue = false)] public string Typeface;
+        [DataMember(EmitDefaultValue = false)] public string Language;
         [DataMember(EmitDefaultValue = false)] public bool Floating;
         [DataMember(EmitDefaultValue = false)] public string FloatPlacement;
         [DataMember(EmitDefaultValue = false)] public List<string> ClockServices;
@@ -210,7 +211,7 @@ namespace QuotaDesk
         public DisplayOptions Copy()
         {
             return new DisplayOptions { Order = new List<string>(Order), Hidden = new List<string>(Hidden), ShowDeepSeekUsd = ShowDeepSeekUsd,
-                LowPercent = LowPercent, LowCny = LowCny, LowUsd = LowUsd, Theme = Theme, Typeface = Typeface,
+                LowPercent = LowPercent, LowCny = LowCny, LowUsd = LowUsd, Theme = Theme, Typeface = Typeface, Language = Language,
                 HighPercent = HighPercent, HighCny = HighCny, HighUsd = HighUsd, Theatre = Theatre, Character = Character,
                 Ask = Ask,
                 Diagnostics = Diagnostics,
@@ -270,6 +271,7 @@ namespace QuotaDesk
                 QuotaCharacters = QuotaCharacters.Where(p => p.Key.Valid && Enum.IsDefined(typeof(Scholar), p.Value))
                     .ToDictionary(p => p.Key, p => p.Value);
             Typeface = InterfaceTypeface.Find(Typeface).Key;
+            if (Language != "zh-TW") Language = null;
             if (Theme != "light" && Theme != "dark") Theme = null;
             if (FloatMode.HasValue && !Enum.IsDefined(typeof(TheatreMode), FloatMode.Value)) FloatMode = null;
             if (FloatCharacter.HasValue && !Enum.IsDefined(typeof(Scholar), FloatCharacter.Value)) FloatCharacter = null;
@@ -285,21 +287,21 @@ namespace QuotaDesk
         internal static string Age(DateTime stamp, DateTime now)
         {
             TimeSpan elapsed = now - stamp;
-            if (elapsed.TotalMinutes < -1) return "時間超前";
-            if (elapsed.TotalMinutes < 1) return "剛剛";
-            if (elapsed.TotalHours < 1) return (int)elapsed.TotalMinutes + " 分鐘前";
-            if (elapsed.TotalDays < 1) return (int)elapsed.TotalHours + " 小時前";
-            return elapsed.Days + " 天前";
+            if (elapsed.TotalMinutes < -1) return Loc.T("時間超前");
+            if (elapsed.TotalMinutes < 1) return Loc.T("剛剛");
+            if (elapsed.TotalHours < 1) return (int)elapsed.TotalMinutes + Loc.T(" 分鐘前");
+            if (elapsed.TotalDays < 1) return (int)elapsed.TotalHours + Loc.T(" 小時前");
+            return elapsed.Days + Loc.T(" 天前");
         }
 
         internal static string Remaining(DateTime end, DateTime now)
         {
             var minutes = (long)Math.Ceiling((end - now).TotalMinutes);
-            if (minutes <= 0) return "已到重設時間";
-            if (minutes < 60) return minutes + " 分鐘";
+            if (minutes <= 0) return Loc.T("已到重設時間");
+            if (minutes < 60) return minutes + Loc.T(" 分鐘");
             long hours = minutes / 60;
-            if (hours < 24) return hours + " 小時" + (minutes % 60 == 0 ? "" : " " + (minutes % 60) + " 分");
-            return (hours / 24) + " 天" + (hours % 24 == 0 ? "" : " " + (hours % 24) + " 小時");
+            if (hours < 24) return hours + Loc.T(" 小時") + (minutes % 60 == 0 ? "" : " " + (minutes % 60) + Loc.T(" 分"));
+            return (hours / 24) + Loc.T(" 天") + (hours % 24 == 0 ? "" : " " + (hours % 24) + Loc.T(" 小時"));
         }
 
         public static string Display(DateTime utc)

@@ -54,7 +54,7 @@ namespace QuotaDesk
             {
                 BackColor = Ui.Page,
                 TabIndex = 0,
-                AccessibleName = "設定類別"
+                AccessibleName = Loc.T("設定類別")
             };
             brand = Ui.Label("QuotaDesk", Ui.Title, Ui.Ink);
             brand.Dock = DockStyle.None;
@@ -86,8 +86,8 @@ namespace QuotaDesk
                 rail.Controls.Add(link);
             }
 
-            more=Ui.Button("更多設定 ▾",false,(s,e)=>extra.Show(more,new Point(0,more.Height)));
-            more.Name="MoreSettings";more.AccessibleName="更多設定";more.AutoSize=false;more.Padding=Padding.Empty;
+            more=Ui.Button(Loc.T("更多設定 ▾"),false,(s,e)=>extra.Show(more,new Point(0,more.Height)));
+            more.Name="MoreSettings";more.AccessibleName=Loc.T("更多設定");more.AutoSize=false;more.Padding=Padding.Empty;
             more.TabIndex=3;rail.Controls.Add(more);
             for(int i=3;i<pages.TabCount;i++)
             {
@@ -120,7 +120,7 @@ namespace QuotaDesk
                 return;
             links[i].Checked = true;
             heading.Text = pages.TabPages[i].Text;
-            more.Text=i<3?"更多設定 ▾":heading.Text+" ▾";
+            more.Text=i<3?Loc.T("更多設定 ▾"):heading.Text+" ▾";
         }
 
         internal void Step(int direction)
@@ -145,7 +145,9 @@ namespace QuotaDesk
                 using (var g = CreateGraphics())
                     scale = SettingsLayout.ScaleFor(this, g);
             Func<int, int> px = n => (int)Math.Round(n * scale);
-            int widest=TextRenderer.MeasureText("外觀與提示",SettingsLayout.FontFor(this,Ui.Bold)).Width;
+            var navFont=SettingsLayout.FontFor(this,Ui.Bold);
+            int widest=TextRenderer.MeasureText(Loc.T("更多設定 ▾"),navFont).Width;
+            foreach(var link in links)if(link!=null)widest=Math.Max(widest,TextRenderer.MeasureText(link.Text,navFont).Width);
             bool wide=Width>=Math.Max(px(706),px(515)+widest+px(48));
             int gap = px(12), brandLeft = px(48);
             int brandWidth = brand.GetPreferredSize(Size.Empty).Width + px(8);
@@ -161,6 +163,8 @@ namespace QuotaDesk
             }
 
             if(more==null)return;
+            if(Loc.English && !wide)more.Text="More ▾";
+            else more.Text=pages.SelectedIndex<3?Loc.T("更多設定 ▾"):heading.Text+" ▾";
             for (int i = 0; i < 4; i++)
             {
                 Control link=i==3?(Control)more:links[i];
@@ -254,12 +258,15 @@ namespace QuotaDesk
             using (var path = Ui.Rounded(new RectangleF(1, 1, Width - 2, Height - 2), 13 * scale))
             using (var brush = new SolidBrush(fill))
                 g.FillPath(brush, path);
-            bool showIcon = !Compact || Width > 130 * scale;
+            string caption=Text;
+            if(Compact && Loc.English && glyph<3 && CommandStrip.TextWidth(g,Text,Font)+10>Width)
+                caption=new[]{"Cards","Display","Widget"}[glyph];
+            bool showIcon=Width>CommandStrip.TextWidth(g,caption,Font)+50*scale;
             int left = showIcon ? (int)(43 * scale) : 3;
             if (showIcon)
                 DrawIcon(g, ink, scale);
             var bounds = new Rectangle(left, 0, Math.Max(1, Width - left - 3), Height);
-            TextRenderer.DrawText(g, Text, Font, bounds, ink, TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine |
+            TextRenderer.DrawText(g, caption, Font, bounds, ink, TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis |
                 TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | (showIcon ? TextFormatFlags.Left : TextFormatFlags.HorizontalCenter));
             if (Focused && ShowFocusCues)
                 ControlPaint.DrawFocusRectangle(g, Rectangle.Inflate(ClientRectangle, -5, -5), ink, fill);

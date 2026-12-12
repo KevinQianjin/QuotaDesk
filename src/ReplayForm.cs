@@ -28,7 +28,7 @@ namespace QuotaDesk
         {
             DoubleBuffered = true;
             Dock = DockStyle.Fill;
-            AccessibleName = "真實回報時間走勢";
+            AccessibleName = Loc.T("真實回報時間走勢");
             AccessibleRole = AccessibleRole.Chart;
         }
 
@@ -168,7 +168,7 @@ namespace QuotaDesk
         private readonly ComboBox period = new ComboBox
         {
             Name = "ReplayRange",
-            AccessibleName = "回放範圍",
+            AccessibleName = Loc.T("回放範圍"),
             DropDownStyle = ComboBoxStyle.DropDownList,
             Dock = DockStyle.Right,
             Width = 128
@@ -176,7 +176,7 @@ namespace QuotaDesk
         private readonly TrackBar slider = new TrackBar
         {
             Name = "ReplayTime",
-            AccessibleName = "依時間選擇實際回報",
+            AccessibleName = Loc.T("依時間選擇實際回報"),
             Dock = DockStyle.Fill,
             TickStyle = TickStyle.None
         };
@@ -191,13 +191,13 @@ namespace QuotaDesk
             this.options = options;
             this.now = now;
             plot.Target = target;
-            var grid = QuotaToolUi.Layout(this, "額度回放", new Size(590, 458), 40, 113, -1, 36, 36, 38);
+            var grid = QuotaToolUi.Layout(this, Loc.T("額度回放"), new Size(590, 458), 40, 113, -1, 36, 36, 38);
             var top = Ui.Table(2, 1);
             Ui.Col(top, -72);
             Ui.Col(top, -28);
             Ui.Row(top, -1);
             top.Controls.Add(Ui.Label(target.ToString(), Ui.Title, Ui.Ink), 0, 0);
-            period.Items.AddRange(new[] { "最近 24 小時", "最近 7 天" });
+            period.Items.AddRange(new[] { Loc.T("最近 24 小時"), Loc.T("最近 7 天") });
             top.Controls.Add(period, 1, 0);
             grid.Controls.Add(top, 0, 0);
             var item = Ui.Table(2, 2);
@@ -214,7 +214,7 @@ namespace QuotaDesk
             grid.Controls.Add(item, 0, 1);
             grid.Controls.Add(plot, 0, 2);
             grid.Controls.Add(slider, 0, 3);
-            grid.Controls.Add(Ui.Label("圓點代表實際回報，菱形標出新週期或餘額增加。間隔超過 15 分鐘會留白。", Ui.Small, Ui.Muted), 0, 4);
+            grid.Controls.Add(Ui.Label(Loc.T("圓點代表實際回報，菱形標出新週期或餘額增加。間隔超過 15 分鐘會留白。"), Ui.Small, Ui.Muted), 0, 4);
             grid.Controls.Add(QuotaToolUi.CloseButton(this), 0, 5);
             slider.ValueChanged += (s, e) => ShowPoint();
             plot.Pick += i => slider.Value = i;
@@ -245,8 +245,8 @@ namespace QuotaDesk
             plot.Invalidate();
             if (plot.Points.Count == 0)
             {
-                amount.Text = "尚無回報";
-                detail.Text = history.Problem ?? "開啟回放後，收到的額度會記錄在這台電腦。";
+                amount.Text = Loc.T("尚無回報");
+                detail.Text = history.Problem ?? Loc.T("開啟回放後，收到的額度會記錄在這台電腦。");
                 return;
             }
 

@@ -83,6 +83,7 @@ namespace QuotaDesk
             string turn=RelayJson.Str(RelayJson.Get(result,"turn"),"id");
             if(turn.Length==0)throw new IOException("Codex 未確認本輪識別碼。");
             accepted(actual);activity("Codex 已接手，等待本輪回覆。");
+            if(preview.LiveText!=null)preview.LiveText(Loc.T("Codex 已接手，等待本輪回覆。"));
             if(!preview.Ephemeral && preview.NativeReceipt!=null)preview.NativeReceipt(actual,turn,preview.Project.Root);
             var answer=AwaitAnswer(preview,actual,turn,new Queue<object>(early),activity,token);
             if(preview.Ephemeral)answer.Session=null;

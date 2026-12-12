@@ -61,6 +61,7 @@ namespace QuotaDesk
         [STAThread]
         public static int Main(string[] args)
         {
+            Loc.English=args.Contains("--english");
             if (args.Length == 2 && args[0] == "--measure-relay") return MeasureRelay(args[1]);
             if (args.Length == 1 && args[0] == "--verify-relay-fixture") return VerifyRelayFixture();
             if(args.Length==1 && args[0]=="models")return ServeAgyModels();
@@ -70,13 +71,20 @@ namespace QuotaDesk
             Directory.CreateDirectory(temp);
             try
             {
-                bool desktop=args.Contains("--simple") || args.Contains("--memory") || args.Contains("--alpine") || args.Contains("--workbench-perf") || args.Contains("--workbench") || args.Contains("--recovery") || args.Contains("--studio-frames") || args.Contains("--studio-stills") || args.Contains("--crew") || args.Contains("--ui") || args.Contains("--preview") || args.Contains("--work-protocol") ||
+                bool desktop=Loc.English || args.Contains("--memory-recovery") || args.Contains("--resize") || args.Contains("--layout") || args.Contains("--simple") || args.Contains("--memory") || args.Contains("--alpine") || args.Contains("--workbench-perf") || args.Contains("--workbench") || args.Contains("--recovery") || args.Contains("--studio-frames") || args.Contains("--studio-stills") || args.Contains("--crew") || args.Contains("--ui") || args.Contains("--preview") || args.Contains("--work-protocol") ||
                     (args.Length==2 && (args[0]=="--task-cards" || args[0]=="--workflow-preview" || args[0]=="--handoff-preview"));
                 if(desktop)
                 {
                     Application.EnableVisualStyles();
                     Application.SetCompatibleTextRenderingDefault(false);
                 }
+                if(args.Length>=1 && args[0]=="--memory-recovery"){
+                    MemoryRecovery(temp);RunDesktop(()=>MemoryRecoveryScreen(temp,args.Length>1 && !args[1].StartsWith("--")?args[1]:null));
+                    Console.WriteLine("PASS "+checks+" database recovery checks");return 0;
+                }
+                if(args.Length>=1 && args[0]=="--resize"){RunDesktop(()=>ResizeStress(temp));Console.WriteLine("PASS "+checks+" resize checks");return 0;}
+                if(args.Length>=1 && args[0]=="--layout"){RunDesktop(()=>OverviewSizes(temp));Console.WriteLine("PASS "+checks+" layout checks");return 0;}
+                if(args.Length>=1 && args[0]=="--english"){RunDesktop(()=>EnglishDesktop(temp,args.Length>1?args[1]:null));Console.WriteLine("PASS "+checks+" English desktop checks");return 0;}
                 if(args.Length>=1 && args[0]=="--simple"){RunDesktop(()=>SimpleDeskDesktop(temp,args.Length>1?args[1]:null));Console.WriteLine("PASS "+checks+" simplified workbench checks");return 0;}
                 if(args.Length>=1 && args[0]=="--memory"){MemoryRules(temp);RunDesktop(()=>MemoryDesktop(temp,args.Length>1?args[1]:null));Console.WriteLine("PASS "+checks+" memory checks");return 0;}
                 if(args.Length==1 && args[0]=="--automation"){AutomationRules(temp);Console.WriteLine("PASS "+checks+" workflow checks");return 0;}
@@ -275,7 +283,7 @@ namespace QuotaDesk
         }
         private static void OpenCardSettings(Control form)
         {
-            var button=Btn(form,"設定");button.PerformClick();
+            var button=Btn(form,"設定"); // The context menu remains available by right-click.
             var menu=button.ContextMenuStrip;
             var command=CommandCenter.Commands(menu.Items).Single(i=>i.Name=="Cards");
             menu.Close();command.PerformClick();
@@ -462,7 +470,7 @@ namespace QuotaDesk
                     foreach (Size size in sizes)
                     {
                         form.ClientSize = size; Application.DoEvents();
-                        foreach (int dpi in new[] { 96, 120, 144, 192, 240 })
+                        foreach (int dpi in new[] { 96, 120, 144, 168, 192, 240 })
                         {
                             overview.Arrange(dpi); // the same physical client bounds at different Windows display settings
                             string details = VerifyOverview(overview, crowded ? 35 : 5, crowded ? 6 : 4);

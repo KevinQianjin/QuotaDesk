@@ -11,7 +11,7 @@ namespace QuotaDesk
         {
             Text=service;
             Name="Target"+service;
-            AccessibleName="交給 "+service;
+            AccessibleName=Loc.T("交給 ")+service;
             Appearance=Appearance.Button;
             Dock=DockStyle.Fill;
             AutoSize=false;

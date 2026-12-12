@@ -87,7 +87,7 @@ namespace QuotaDesk
             var history=new DocumentEditions(hub.Store,project);var items=history.List();
             var selected=items.LastOrDefault(e=>focus!=null && (e.Turn==focus || e.Key==focus.ToUpperInvariant() || e.Name==Path.GetFileName(focus)));
             using(var sheet=new Form{MinimumSize=new System.Drawing.Size(520,400)}){
-                var grid=QuotaToolUi.Layout(sheet,"文件版本 · "+project.Name,new System.Drawing.Size(780,560),48,-1,61);
+                var grid=QuotaToolUi.Layout(sheet,Loc.T("文件版本 · ")+project.Name,new System.Drawing.Size(780,560),48,-1,61);
                 var picker=new SettingsChoice{Name="EditionPicker",DropDownStyle=ComboBoxStyle.DropDownList,Dock=DockStyle.Fill};
                 var display=new RichTextBox{Dock=DockStyle.Fill,BackColor=Ui.Card,ForeColor=Ui.Ink,ReadOnly=true,BorderStyle=BorderStyle.None,DetectUrls=false,Font=Ui.Body};
                 grid.Controls.Add(picker,0,0);grid.Controls.Add(display,0,1);
@@ -95,21 +95,21 @@ namespace QuotaDesk
                 Action<bool> view=diff=>{
                     try{
                         var item=picker.SelectedItem as DocumentEdition;
-                        if(item==null){display.Text="完成文件後會在此保留版本。";return;}
+                        if(item==null){display.Text=Loc.T("完成文件後會在此保留版本。");return;}
                         string body=history.Read(item);
                         var prev=items.TakeWhile(x=>x!=item).LastOrDefault(x=>x.Key==item.Key);
-                        display.Text=!diff?body:prev==null?"這是保留的第一版。":RelayFiles.Difference(history.Read(prev),body);
-                    }catch(Exception e){display.Text=RelayFiles.Scrub(e.Message);}
+                        display.Text=!diff?body:prev==null?Loc.T("這是保留的第一版。"):RelayFiles.Difference(history.Read(prev),body);
+                    }catch(Exception e){display.Text=Loc.Notice(RelayFiles.Scrub(e.Message));}
                 };
                 picker.SelectedIndexChanged+=(s,e)=>view(false);
                 foreach(var item in items.AsEnumerable().Reverse())picker.Items.Add(item);
                 if(items.Any())picker.SelectedItem=selected??items.Last();else view(false);
-                strip.Add(WorkspaceFileUi.Button("EditionText","全文",false,()=>view(false)));
-                strip.Add(WorkspaceFileUi.Button("EditionDiff","與前版比較",false,()=>view(true)));
+                strip.Add(WorkspaceFileUi.Button("EditionText",Loc.T("全文"),false,()=>view(false)));
+                strip.Add(WorkspaceFileUi.Button("EditionDiff",Loc.T("與前版比較"),false,()=>view(true)));
                 string restored=null;
-                var restore=WorkspaceFileUi.Button("EditionRestore","還原為新檔",true,()=>{
+                var restore=WorkspaceFileUi.Button("EditionRestore",Loc.T("還原為新檔"),true,()=>{
                     try{hub.Maintain(()=>restored=history.Restore((DocumentEdition)picker.SelectedItem));sheet.Close();}
-                    catch(Exception ex){display.Text=RelayFiles.Scrub(ex.Message);}
+                    catch(Exception ex){display.Text=Loc.Notice(RelayFiles.Scrub(ex.Message));}
                 });restore.Enabled=items.Any();strip.Add(restore);
                 sheet.ShowDialog(parent);if(restored!=null)opened(restored);
             }

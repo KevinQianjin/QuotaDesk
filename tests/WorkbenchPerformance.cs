@@ -64,10 +64,10 @@ namespace QuotaDesk
             using(var host=new Form{ClientSize=new Size(820,520)})
             using(var scene=new CrewScene()){
                 host.Controls.Add(scene);scene.Bind(StudioTeam(6),0,true,true);host.Show();Application.DoEvents();
-                Until(()=>scene.Ready,"live scene ready");int paints=0;scene.Paint+=(s,e)=>paints++;
+                Until(()=>scene.Ready,"live scene ready");int initial=scene.PresentedFrames;
                 var wall=Stopwatch.StartNew();
                 while(wall.Elapsed.TotalSeconds<3){Application.DoEvents();System.Threading.Thread.Sleep(1);}
-                Console.WriteLine("SCENE six_seats displayed_fps={0:F1}",paints/wall.Elapsed.TotalSeconds);
+                Console.WriteLine("SCENE six_seats displayed_fps={0:F1}",(scene.PresentedFrames-initial)/wall.Elapsed.TotalSeconds);
                 host.Close();
             }
         }

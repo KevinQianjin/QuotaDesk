@@ -60,7 +60,7 @@ namespace QuotaDesk
     }
     internal sealed partial class CrewSetup
     {
-        private readonly CheckBox locked=new CheckBox{Name="CrewLock",Text="鎖定分工",AutoSize=true};
+        private readonly CheckBox locked=new CheckBox{Name="CrewLock",Text=Loc.T("鎖定分工"),AutoSize=true};
         private readonly HashSet<string> writers=new HashSet<string>();
         private bool strict;
         private string WriterKey(CrewMember m){return (m.Slot??"")+"|"+m.Service+"|"+m.Model;}
@@ -68,18 +68,18 @@ namespace QuotaDesk
         private void SetRole()
         {
             if(loading || current<0)return;
-            string name=role.Text;
+            string name=SelectedRole;
             if(name=="自訂角色"){
                 role.SelectedIndex=-1;role.Text="";role.Focus();writes.Checked=reviewer.Checked=false;
-                summary.Text="請輸入自訂角色名稱及任務。";return;
+                summary.Text=Loc.T("請輸入自訂角色名稱及任務。");return;
             }
             if(!RoleCatalog.Tasks.ContainsKey(name))return;
             var old=members[current];string prior=old.Task;
-            if(!string.IsNullOrWhiteSpace(prior) && !RoleCatalog.Tasks.ContainsValue(prior) && prior!=RoleCatalog.Tasks[name] &&
-                MessageBox.Show(this,"要用「"+name+"」的建議任務取代目前文字嗎？選「否」會保留原任務。","切換角色",MessageBoxButtons.YesNo)==DialogResult.No)task.Text=prior;
-            else task.Text=RoleCatalog.Tasks[name];
+            if(!string.IsNullOrWhiteSpace(prior) && !RoleCatalog.Tasks.Values.Select(Loc.T).Contains(prior) && prior!=RoleCatalog.Tasks[name] &&
+                MessageBox.Show(this,Loc.T("要用「")+name+Loc.T("」的建議任務取代目前文字嗎？選「否」會保留原任務。"),Loc.T("切換角色"),MessageBoxButtons.YesNo)==DialogResult.No)task.Text=prior;
+            else task.Text=Loc.T(RoleCatalog.Tasks[name]);
             writes.Checked=RoleCatalog.Writer(name);reviewer.Checked=name=="驗核者";Commit();
-            summary.Text=writes.Checked?"此席建議可寫入，儲存時會確認新增權限。":"已套用角色，仍可自行修改下方任務。";
+            summary.Text=writes.Checked?Loc.T("此席建議可寫入，儲存時會確認新增權限。"):Loc.T("已套用角色，仍可自行修改下方任務。");
         }
         internal void ApplyTemplate(CrewMember[] template)
         {
@@ -88,7 +88,7 @@ namespace QuotaDesk
             current=-1;members.Clear();members.AddRange(draft);
             accept.Checked=members.Any(m=>m.Writes) && members.Last().Reviewer;
             parallel.Checked=false;Populate(0);
-            summary.Text="已套用模板，鎖定的席位保留原分工。請檢查分工與權限。";
+            summary.Text=Loc.T("已套用模板，鎖定的席位保留原分工。請檢查分工與權限。");
         }
         private void Templates(Control anchor)
         {
@@ -97,37 +97,37 @@ namespace QuotaDesk
                 var book=PersonalBook.Read(hub.Store);
                 bool paid=hub.Api.ConnectedRegion(Services.DeepSeek).HasValue;
                 foreach(var key in RoleCatalog.Presets.Keys){
-                    string name=key;menu.Items.Add(name,null,(s,e)=>ApplyTemplate(RoleCatalog.Template(name,paid,strict)));
+                    string name=key;menu.Items.Add(Loc.T(name),null,(s,e)=>ApplyTemplate(RoleCatalog.Template(name,paid,strict)));
                 }
                 menu.Items.Add(new ToolStripSeparator());
                 foreach(var item in book.Templates){
                     var row=new ToolStripMenuItem(item.Name);var saved=item;
-                    row.DropDownItems.Add("套用分工",null,(s,e)=>ApplyTemplate(saved.Seats));
-                    row.DropDownItems.Add("刪除模板",null,(s,e)=>{
-                        if(MessageBox.Show(this,"刪除模板「"+saved.Name+"」？不影響工作。","我的團隊",MessageBoxButtons.OKCancel)==DialogResult.OK)
+                    row.DropDownItems.Add(Loc.T("套用分工"),null,(s,e)=>ApplyTemplate(saved.Seats));
+                    row.DropDownItems.Add(Loc.T("刪除模板"),null,(s,e)=>{
+                        if(MessageBox.Show(this,Loc.T("刪除模板「")+saved.Name+Loc.T("」？不影響工作。"),Loc.T("我的團隊"),MessageBoxButtons.OKCancel)==DialogResult.OK)
                             PersonalBook.Change(hub.Store,b=>b.Templates.RemoveAll(t=>t.Name==saved.Name));
                     });
                     menu.Items.Add(row);
                 }
-                menu.Items.Add("另存為我的團隊…",null,(s,e)=>SaveTemplate());
+                menu.Items.Add(Loc.T("另存為我的團隊…"),null,(s,e)=>SaveTemplate());
                 menu.Closed+=(s,e)=>{if(IsHandleCreated)BeginInvoke((Action)menu.Dispose);};
                 menu.Show(anchor,new Point(0,anchor.Height));
-            }catch(Exception e){summary.Text=e.Message;}
+            }catch(Exception e){summary.Text=Loc.Notice(e.Message);}
         }
         private void SaveTemplate()
         {
             try{
                 Commit();
-                foreach(var m in members){CrewState.TextCheck(m.Role,32,"角色");CrewState.TextCheck(m.Task,420,"任務");}
+                foreach(var m in members){CrewState.TextCheck(m.Role,32,Loc.T("角色"));CrewState.TextCheck(m.Task,420,Loc.T("任務"));}
                 if(members.Any(m=>string.IsNullOrEmpty(m.Service)))throw new RelayRefused("請先指定模型。");
-                string title=MemoryForm.Ask(this,"我的團隊","只保存角色、任務、模型、人物與權限建議，請勿包含私人資料。","",45);
+                string title=MemoryForm.Ask(this,Loc.T("我的團隊"),Loc.T("只保存角色、任務、模型、人物與權限建議，請勿包含私人資料。"),"",45);
                 if(title==null)return;
                 PersonalBook.Change(hub.Store,profile=>{
                     if(profile.Templates.Any(t=>t.Name==title))throw new RelayRefused("名稱已存在，請換個名稱。");
                     profile.Templates.Add(new TeamTemplate{Name=title,Seats=RoleCatalog.Portable(members)});
                 });
-                summary.Text="已儲存「"+title+"」，可從團隊模板套用。";
-            }catch(Exception ex){summary.Text=ex.Message;}
+                summary.Text=Loc.T("已儲存「")+title+Loc.T("」，可從團隊模板套用。");
+            }catch(Exception ex){summary.Text=Loc.Notice(ex.Message);}
         }
     }
 }

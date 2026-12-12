@@ -12,8 +12,8 @@ namespace QuotaDesk
 {
     internal sealed partial class Dashboard : Form
     {
-        private const string DefaultFooter = "點圓環看詳情  ·  拖標題排序  ·  Ctrl + K 搜尋";
-        private const string SetupHint = "可啟用 Codex 或 Antigravity 同步，或連接 DeepSeek、Kimi 金鑰。";
+        private static string DefaultFooter { get { return Loc.T("點圓環看詳情  ·  拖標題排序  ·  Ctrl + K 搜尋"); } }
+        private static string SetupHint { get { return Loc.T("可啟用 Codex 或 Antigravity 同步，或連接 DeepSeek、Kimi 金鑰。"); } }
         private sealed class BalanceAccount
         {
             public readonly string Name;
@@ -69,28 +69,29 @@ namespace QuotaDesk
         private readonly bool writable;
 
         public Dashboard(RecordStore store, ICredentialVault vault, BalanceApi api, Icon icon, AntigravitySetup antigravity = null,
-            ICredentialVault kimiVault = null, BalanceApi kimiApi = null)
+            ICredentialVault kimiVault = null, BalanceApi kimiApi = null, Records initial = null)
         {
             this.store = store;
             deep = new BalanceAccount(Services.DeepSeek, vault, api);
             kimi = new BalanceAccount(Services.Kimi, kimiVault ?? new CredentialVault(Services.Kimi), kimiApi ?? new BalanceApi(null, Services.Kimi));
             this.antigravity = antigravity ?? new AntigravitySetup(store.DirectoryPath, AntigravitySetup.DefaultSettings());
-            try { data = store.Load(); writable = true; }
+            DoubleBuffered = true; ResizeRedraw = true;
+            try { data = initial ?? store.Load(); writable = true; }
             catch (Exception)
             {
                 data = new Records(); writable = false;
-                footer.Text = "無法讀取本機記錄。請檢查資料檔後重新開啟程式，現有檔案會保留。";
+                footer.Text = Loc.T("無法讀取本機記錄。請檢查資料檔後重新開啟程式，現有檔案會保留。");
             }
             InterfaceTypeface.Use(CurrentDisplay().Typeface);
             Ui.UseTheme(CurrentDisplay().Theme);GlassMaterial.Configure(CurrentDisplay().GlassEnabled);
-            Ui.ConfigureForm(this, Program.WindowTitle, new Size(1104, 790), true);
+            Ui.ConfigureForm(this, Program.WindowTitle, new Size(1200, 804), true);
             MinimumSize = new Size(560, 390); Icon = icon;
             footer.ForeColor = writable ? Ui.Muted : Ui.Error;
             if (!string.IsNullOrWhiteSpace(data.CodexFolder)) journal = new CodexUsage(data.CodexFolder);
             history = new QuotaHistory(store.Sidecar("history"), writable && CurrentDisplay().CanReplay);
             work = new WorkSession(store.Sidecar("work.json"));
-            refresh = Ui.Button("重新整理", true, (s, e) => RequestRefresh());
-            var display = Ui.Button("設定", false, (s, e) => OpenSettings((Control)s));
+            refresh = Ui.Button(Loc.T("重新整理"), true, (s, e) => RequestRefresh());
+            var display = Ui.Button(Loc.T("設定"), false, (s, e) => OpenSettings((Control)s));
             display.Name="DashboardSettings";display.Enabled=writable;display.ContextMenuStrip=overviewMenu;
             BuildMenu();
             cards.Add(Services.Codex, new ServiceCard(Services.Codex, "Codex", () => Edit(Services.Codex), ConfigureCodex));
@@ -109,21 +110,22 @@ namespace QuotaDesk
             accountAction.Enabled = writable;
             footer.Name = "Footer";
             if (writable) footer.Text = DefaultFooter;
-            var openDesk=Ui.Button("進入工作台",true,(s,e)=>OpenStudio());openDesk.Name="OpenStudio";openDesk.Enabled=writable;
+            var openDesk=Ui.Button(Loc.T("進入工作台"),true,(s,e)=>OpenStudio());openDesk.Name="OpenStudio";openDesk.Enabled=writable;
             overview=new OverviewPanel(icon,refresh,display,footer,cards,null,openDesk);
             Controls.Add(overview);
+            Resize+=UpdateCoverage;LocationChanged+=UpdateCoverage;
             trayMenu = new ContextMenuStrip();
-            trayMenu.Items.Add("顯示額度總覽", null, (s, e) => Reveal());
-            trayRefresh = (ToolStripMenuItem)trayMenu.Items.Add("重新整理額度", null, (s, e) => RequestRefresh());
-            trayFloating = (ToolStripMenuItem)trayMenu.Items.Add("顯示懸浮窗", null, (s,e) => SetFloating(!CurrentDisplay().Floating));
+            trayMenu.Items.Add(Loc.T("顯示額度總覽"), null, (s, e) => Reveal());
+            trayRefresh = (ToolStripMenuItem)trayMenu.Items.Add(Loc.T("重新整理額度"), null, (s, e) => RequestRefresh());
+            trayFloating = (ToolStripMenuItem)trayMenu.Items.Add(Loc.T("顯示懸浮窗"), null, (s,e) => SetFloating(!CurrentDisplay().Floating));
             trayFloating.Enabled = writable;
-            trayMenu.Items.Add("懸浮窗設定…", null, (s,e) => ConfigureDisplay(true)).Enabled = writable;
-            trayMenu.Items.Add("進入工作台…",null,(s,e)=>OpenStudio()).Enabled=writable;
-            trayMenu.Items.Add("搜尋成果庫…",null,(s,e)=>{OpenStudio();if(studio!=null && !studio.IsDisposed)studio.FindWork();}).Enabled=writable;
-            trayWork = (ToolStripMenuItem)trayMenu.Items.Add("開工模式…", null, (s, e) => OpenWork(Services.Codex));
+            trayMenu.Items.Add(Loc.T("懸浮窗設定…"), null, (s,e) => ConfigureDisplay(true)).Enabled = writable;
+            trayMenu.Items.Add(Loc.T("進入工作台…"),null,(s,e)=>OpenStudio()).Enabled=writable;
+            trayMenu.Items.Add(Loc.T("搜尋成果庫…"),null,(s,e)=>{OpenStudio();if(studio!=null && !studio.IsDisposed)studio.FindWork();}).Enabled=writable;
+            trayWork = (ToolStripMenuItem)trayMenu.Items.Add(Loc.T("開工模式…"), null, (s, e) => OpenWork(Services.Codex));
             ApplyQuotaTools(CurrentDisplay());
             trayMenu.Items.Add(new ToolStripSeparator());
-            trayMenu.Items.Add("結束程式", null, (s, e) => { closing = true; Close(); });
+            trayMenu.Items.Add(Loc.T("結束程式"), null, (s, e) => { closing = true; Close(); });
             Ui.StyleMenu(trayMenu);
             trayIcon = new Icon(icon, SystemInformation.SmallIconSize);
             tray = new NotifyIcon { Icon = trayIcon, Text = Program.WindowTitle, ContextMenuStrip = trayMenu, Visible = true };
@@ -141,9 +143,9 @@ namespace QuotaDesk
                 if (closing || resourcesDisposed) return;
                 if (work.Active!=null && now<work.Active.End) foreach(var due in work.Due(CurrentDisplay(),now)) {
                     relayBalloon=false; lastWorkTarget=due.Target;
-                    string msg=due.Target+" 剩餘 "+QuotaPoint.Value(due.Latest.Value,due.Target.Unit);
+                    string msg=due.Target+Loc.T(" 剩餘 ")+QuotaPoint.Value(due.Latest.Value,due.Target.Unit);
                     if(due.DeferredRule!=null && due.DeferredRule.Channel!=AlertChannel.Windows && floating!=null && floating.Visible) floating.Alert(msg);
-                    else tray.ShowBalloonTip(3300,"延後的工作提醒",msg,ToolTipIcon.Info);
+                    else tray.ShowBalloonTip(3300,Loc.T("延後的工作提醒"),msg,ToolTipIcon.Info);
                 }
                 if (work.Expire(now))
                     SyncFloating();
@@ -160,7 +162,7 @@ namespace QuotaDesk
             Shown += (s,e) => {
                 SyncFloating();
                 if(writable && File.Exists(Path.Combine(store.Sidecar("workspace"),"projects.json")))
-                    try { LoadRelay(); } catch(Exception ex) { footer.Text="工作紀錄 · "+ex.Message; }
+                    try { LoadRelay(); } catch(Exception ex) { footer.Text=Loc.T("工作紀錄 · ")+ex.Message; }
             };
             Shown += async (s, e) => { if (writable) { nextBalance=DateTime.UtcNow.AddMilliseconds(timer.Interval);timer.Start(); BindCodexWatch(); await Task.WhenAll(SyncAntigravity(true), SyncCodex(), RefreshBalance(deep), RefreshBalance(kimi)); } };
             codexTimer.Tick += async (s, e) => {nextCodex=DateTime.UtcNow.AddMilliseconds(codexTimer.Interval);await SyncCodex();};
@@ -200,19 +202,19 @@ namespace QuotaDesk
             {
                 bool useSample = (journal != null || data.CodexAccountReport) && data.CodexSample != null &&
                     (record == null || data.CodexSample.RecordedUtc >= record.RecordedUtc);
-                string sourceName = data.CodexAccountReport ? "Codex 官方 CLI 查詢" : "Codex 本機回報";
+                string sourceName = data.CodexAccountReport ? Loc.T("Codex 官方 CLI 查詢") : Loc.T("Codex 本機回報");
                 cards[name].SetManual(useSample ? data.CodexSample : record, writable,
-                    useSample ? sourceName : "手動記錄", accountHint ?? codexHint, record != null, journal != null);
+                    useSample ? sourceName : Loc.T("手動記錄"), accountHint ?? codexHint, record != null, journal != null);
                 return;
             }
             if (name != Services.Antigravity) { cards[name].SetManual(record, writable); return; }
             ManualSnapshot geminiRows = RowsInFamily(record, true), otherRows = RowsInFamily(record, false);
             bool live = agConnection != null && agSample != null;
             string source = null;
-            if (live) source = "Antigravity CLI 回報";
-            else if (agConnection != null && geminiRows != null) source = agHasReceipt ? "手動記錄（等待 Gemini 額度）" : "手動記錄（等待 CLI）";
+            if (live) source = Loc.T("Antigravity CLI 回報");
+            else if (agConnection != null && geminiRows != null) source = agHasReceipt ? Loc.T("手動記錄（等待 Gemini 額度）") : Loc.T("手動記錄（等待 CLI）");
             cards[name].SetManual(live ? agSample : geminiRows, writable, source, agHint, record != null,
-                agConnection != null, agHasReceipt ? "已收到 CLI 狀態" : null);
+                agConnection != null, agHasReceipt ? Loc.T("已收到 CLI 狀態") : null);
             otherHasRows = otherRows != null;
             cards[Services.Other].SetManual(otherRows, writable, null, null, otherHasRows);
             overview.SetOrder(CurrentDisplay());
@@ -355,7 +357,7 @@ namespace QuotaDesk
         {
             var next = data.Copy(); next.Display = options;
             try { store.Save(next); }
-            catch (Exception) { MessageBox.Show(this, "無法儲存顯示設定。請檢查資料夾權限及磁碟空間。", "顯示設定"); return false; }
+            catch (Exception) { MessageBox.Show(this, Loc.T("無法儲存顯示設定。請檢查資料夾權限及磁碟空間。"), Loc.T("顯示設定")); return false; }
             data = next; return true;
         }
 
@@ -416,9 +418,9 @@ namespace QuotaDesk
                             current=antigravity.Current();
                             if(current==null || current.Id!=before)sample=null;
                             if(current!=null && !upgraded){antigravity.UpgradeLegacy();upgraded=true;}
-                            config=current!=null && !antigravity.IsActive(current)?"AG-06 · 接收器或狀態列設定已變更，可在同步設定重新連接。":null;
+                            config=current!=null && !antigravity.IsActive(current)?Loc.T("AG-06 · 接收器或狀態列設定已變更，可在同步設定重新連接。"):null;
                         }
-                        catch(Exception){config="無法讀取 Antigravity 同步設定，請檢查檔案格式與權限。";}
+                        catch(Exception){config=Loc.T("無法讀取 Antigravity 同步設定，請檢查檔案格式與權限。");}
                     }
                     hint=config;if(current==null)return;
                     try
@@ -429,7 +431,7 @@ namespace QuotaDesk
                         if(hint==null && issue!=null && (sample==null || issue.ReceivedUtc>=sample.RecordedUtc))hint=AntigravityFeed.Explain(issue.Code)+"  "+LocalTime.Display(issue.ReceivedUtc);
                         else if(hint==null && sample==null)hint=AntigravityFeed.Explain(null);
                     }
-                    catch(Exception){hint="無法讀取 Antigravity 的本機額度記錄。";}
+                    catch(Exception){hint=Loc.T("無法讀取 Antigravity 的本機額度記錄。");}
                 });
                 if(closing || IsDisposed || resourcesDisposed)return;
                 bool changed=before!=(current==null?null:current.Id) || agSample!=sample || agHint!=hint || agHasReceipt!=receipt;
@@ -455,8 +457,8 @@ namespace QuotaDesk
                 }
                 next.CodexFolder = dialog.SelectedFolder;
                 try { store.Save(next); }
-                catch (IOException) { MessageBox.Show(this, "無法儲存同步設定。", "Codex 本機同步"); return; }
-                catch (UnauthorizedAccessException) { MessageBox.Show(this, "無法寫入本機設定。", "Codex 本機同步"); return; }
+                catch (IOException) { MessageBox.Show(this, Loc.T("無法儲存同步設定。"), Loc.T("Codex 本機同步")); return; }
+                catch (UnauthorizedAccessException) { MessageBox.Show(this, Loc.T("無法寫入本機設定。"), Loc.T("Codex 本機同步")); return; }
                 data = next; journal = next.CodexFolder == null ? null : new CodexUsage(next.CodexFolder);
                 BindCodexWatch();
                 codexHint = accountHint = null; RenderManual(Services.Codex); UpdateRefreshButton();
@@ -503,17 +505,17 @@ namespace QuotaDesk
                 if (closing || journal != source) return;
                 if (sample == null)
                 {
-                    if (paths == null && data.CodexSample == null) codexHint = "此資料夾尚無可讀取的額度事件。";
+                    if (paths == null && data.CodexSample == null) codexHint = Loc.T("此資料夾尚無可讀取的額度事件。");
                     return;
                 }
                 codexHint = null;
                 if (data.CodexSample != null && data.CodexSample.RecordedUtc >= sample.RecordedUtc) return;
                 var next = data.Copy(); next.CodexSample = sample; next.CodexAccountReport = false;
                 try { store.Save(next); data = next; changed = true; accountHint = null; }
-                catch (Exception) { codexHint = "已讀取新額度，但無法儲存。下次同步會重試。"; }
+                catch (Exception) { codexHint = Loc.T("已讀取新額度，但無法儲存。下次同步會重試。"); }
             }
             catch (OperationCanceledException) { }
-            catch (Exception) { if (journal == source && !closing) codexHint = "無法讀取工作階段資料夾，請檢查同步設定。"; }
+            catch (Exception) { if (journal == source && !closing) codexHint = Loc.T("無法讀取工作階段資料夾，請檢查同步設定。"); }
             finally
             {
                 if (scanCancel == cancel) scanCancel = null;
@@ -535,7 +537,7 @@ namespace QuotaDesk
         {
             if (!writable || closing || accountCancel != null) return;
             var cancel = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
-            accountCancel = cancel; accountAction.Enabled = false; accountAction.Text = "正在查詢帳戶額度…";
+            accountCancel = cancel; accountAction.Enabled = false; accountAction.Text = Loc.T("正在查詢帳戶額度…");
             string previousFooter = footer.Text;
             const string progress = "正在透過 Codex CLI 查詢帳戶額度…";
             bool queried = false;
@@ -549,7 +551,7 @@ namespace QuotaDesk
                 if (cli == null)
                 {
                     if(automatic)return;
-                    using (var pick = new OpenFileDialog { Title = "選取已安裝的官方 Codex CLI（codex.exe）", Filter = "Codex CLI (codex.exe)|codex.exe",
+                    using (var pick = new OpenFileDialog { Title = Loc.T("選取已安裝的官方 Codex CLI（codex.exe）"), Filter = "Codex CLI (codex.exe)|codex.exe",
                         CheckFileExists = true, RestoreDirectory = true })
                     {
                         if (pick.ShowDialog(this) != DialogResult.OK) return;
@@ -566,11 +568,11 @@ namespace QuotaDesk
                     next.CodexSample = sample; next.CodexAccountReport = true;
                 }
                 try { store.Save(next); data = next; codexHint = null; }
-                catch (Exception) { accountHint = "已查得帳戶額度，但無法儲存。請稍後再試。"; }
+                catch (Exception) { accountHint = Loc.T("已查得帳戶額度，但無法儲存。請稍後再試。"); }
             }
             catch (OperationCanceledException) { }
             catch (CodexAccountException ex) { if (!cancel.IsCancellationRequested) accountHint = ex.Message; }
-            catch (Exception) { if (!cancel.IsCancellationRequested) accountHint = "無法查詢。請確認官方 Codex CLI 已更新並已登入 ChatGPT。"; }
+            catch (Exception) { if (!cancel.IsCancellationRequested) accountHint = Loc.T("無法查詢。請確認官方 Codex CLI 已更新並已登入 ChatGPT。"); }
             finally
             {
                 if (!closing && queried && !cancel.IsCancellationRequested)
@@ -579,7 +581,7 @@ namespace QuotaDesk
                 if (!closing)
                 {
                     if (footer.Text == progress) footer.Text = previousFooter == SetupHint && HasConnections ? DefaultFooter : previousFooter;
-                    accountAction.Enabled = true; accountAction.Text = "立即查詢帳戶額度"; RenderManual(Services.Codex);
+                    accountAction.Enabled = true; accountAction.Text = Loc.T("立即查詢帳戶額度"); RenderManual(Services.Codex);
                 }
             }
         }
@@ -605,7 +607,7 @@ namespace QuotaDesk
                         RenderManual(name);
                         break;
                     }
-                    catch (Exception) { MessageBox.Show(this, "儲存失敗。請檢查磁碟空間與資料夾權限，再試一次。", "無法儲存"); }
+                    catch (Exception) { MessageBox.Show(this, Loc.T("儲存失敗。請檢查磁碟空間與資料夾權限，再試一次。"), Loc.T("無法儲存")); }
                 }
             }
         }
@@ -626,7 +628,7 @@ namespace QuotaDesk
         {
             bool updating = deep.Busy || kimi.Busy || (foregroundRead != null && foregroundRead == journal);
             refresh.Enabled = trayRefresh.Enabled = !updating && !deep.Editing && !kimi.Editing && writable;
-            refresh.Text = updating && (manualRefresh || foregroundRead!=null) ? "正在更新…" : "重新整理";
+            refresh.Text = updating && (manualRefresh || foregroundRead!=null) ? Loc.T("正在更新…") : Loc.T("重新整理");
             if (footer.Text == SetupHint && HasConnections) footer.Text = DefaultFooter;
         }
 
@@ -661,11 +663,11 @@ namespace QuotaDesk
         private void Disconnect(BalanceAccount account)
         {
             try { account.Vault.Remove(); }
-            catch (Exception) { account.Feedback = "無法從 Windows 認證管理員移除金鑰。"; return; }
+            catch (Exception) { account.Feedback = Loc.T("無法從 Windows 認證管理員移除金鑰。"); return; }
             account.Id = null; account.VaultUnavailable = false; account.Feedback = null; account.International = false;
             var next = data.Copy(); account.Put(next, null);
             try { store.Save(next); }
-            catch (Exception) { account.Feedback = "已移除金鑰，但本機保存的餘額尚未清除。"; }
+            catch (Exception) { account.Feedback = Loc.T("已移除金鑰，但本機保存的餘額尚未清除。"); }
             data = next;
         }
 
@@ -674,14 +676,14 @@ namespace QuotaDesk
             if (account.Busy || account.Editing || closing || !writable) return;
             if (DateTime.UtcNow < account.RetryAfter)
             {
-                account.Feedback = "服務要求暫停查詢，可於 " + LocalTime.Display(account.RetryAfter) + " 再更新。";
+                account.Feedback = Loc.T("服務要求暫停查詢，可於 ") + LocalTime.Display(account.RetryAfter) + Loc.T(" 再更新。");
                 RenderBalance(account); return;
             }
             var connection = candidate;
             if (connection == null)
             {
                 try { connection = account.Vault.Read(); account.VaultUnavailable = false; account.Feedback = null; }
-                catch (Exception) { account.VaultUnavailable = true; account.Feedback = "無法讀取 Windows 認證管理員。"; RenderBalance(account); return; }
+                catch (Exception) { account.VaultUnavailable = true; account.Feedback = Loc.T("無法讀取 Windows 認證管理員。"); RenderBalance(account); return; }
                 account.Id = connection == null ? null : connection.Id;
                 account.International = connection != null && connection.International;
                 if (connection == null) { RenderBalance(account); return; }
@@ -694,23 +696,23 @@ namespace QuotaDesk
                 if (candidate != null)
                 {
                     try { account.Vault.Write(connection); }
-                    catch (Exception) { account.Feedback = "金鑰已驗證，但無法存入 Windows 認證管理員。"; return; }
+                    catch (Exception) { account.Feedback = Loc.T("金鑰已驗證，但無法存入 Windows 認證管理員。"); return; }
                     account.Id = connection.Id; account.International = connection.International; account.VaultUnavailable = false;
                 }
                 var next = data.Copy(); account.Put(next, result);
                 try { store.Save(next); }
-                catch (Exception) { account.Feedback = "已取得餘額，但無法儲存到磁碟。"; }
+                catch (Exception) { account.Feedback = Loc.T("已取得餘額，但無法儲存到磁碟。"); }
                 data = next;
-                if(relay!=null) try { relay.Store.Balance(account.Name,result); } catch(IOException) { account.Feedback="已更新餘額，工作對帳暫時無法寫入。"; }
+                if(relay!=null) try { relay.Store.Balance(account.Name,result); } catch(IOException) { account.Feedback=Loc.T("已更新餘額，工作對帳暫時無法寫入。"); }
             }
             catch (BalanceError ex)
             {
-                account.Feedback = ex.Message;
+                account.Feedback = Loc.T(ex.Message);
                 if (ex.RetryUtc.HasValue) account.RetryAfter = ex.RetryUtc.Value;
             }
-            catch (OperationCanceledException) { if (!closing) account.Feedback = "查詢逾時，可稍後再更新。"; }
-            catch (HttpRequestException) { account.Feedback = "無法連線至 " + account.Name + "，請檢查網絡。"; }
-            catch (Exception) { account.Feedback = "未能取得餘額，請稍後再試。"; }
+            catch (OperationCanceledException) { if (!closing) account.Feedback = Loc.T("查詢逾時，可稍後再更新。"); }
+            catch (HttpRequestException) { account.Feedback = Loc.T("無法連線至 ") + account.Name + Loc.T("，請檢查網絡。"); }
+            catch (Exception) { account.Feedback = Loc.T("未能取得餘額，請稍後再試。"); }
             finally
             {
                 account.Busy = false;
@@ -719,7 +721,7 @@ namespace QuotaDesk
                     if (candidate == null || account.Id == connection.Id)
                         CheckedSource(account.Name);
                     if (account.Feedback != null && candidate != null && account.Id != candidate.Id)
-                        account.Feedback = "新連線未儲存。" + account.Feedback;
+                        account.Feedback = Loc.T("新連線未儲存。") + account.Feedback;
                     RenderBalance(account);
                 }
             }

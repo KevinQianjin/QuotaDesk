@@ -32,7 +32,7 @@ namespace QuotaDesk
         public long Time;
         public bool SealedReply {get;set;}
         public bool Edit;
-        public override string ToString(){return Target+"  ·  "+(Edit?"修訂":"問答")+"  ·  "+Message;}
+        public override string ToString(){return Target+"  ·  "+Loc.T(Edit?"修訂":"問答")+"  ·  "+Message;}
     }
     internal sealed class CardRequest
     {
@@ -110,7 +110,7 @@ namespace QuotaDesk
         {
             // Read both encrypted records in a single SQLite snapshot before checking retention.
             var state=MemoryDatabase.Load<TaskCardRecord>(Path.Combine(Store.JobDir(p.Job),Record),p.Job);
-            if(state!=null && state.Job!=p.Job)throw new IOException("任務卡識別不符。");
+            if(state!=null && state.Job!=p.Job)throw new MemoryStoreException(Path.Combine(Store.JobDir(p.Job),Record),"identity",0,"任務卡識別不符。");
             if(state!=null && (state.Journal.DiscardOnExit || state.Journal.Days>0)){
                 lock(Store.Gate)if(!opened.Contains(p.Job)){
                     state=MemoryDatabase.Load<TaskCardRecord>(Path.Combine(Store.JobDir(p.Job),Record),p.Job);

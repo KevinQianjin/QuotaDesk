@@ -117,7 +117,7 @@ namespace QuotaDesk
                     SaveDialogShot(group,shots,"QuotaDesk-2.27.0-welcome");send.PerformClick();
                     Until(()=>hub.Store.Projects().Count==1 && !hub.Busy(hub.Store.Projects()[0].Id) && hub.Cards.Read(hub.Store.Projects()[0],false).Turns.Any(t=>t.Artifact && t.State=="已完成"),"fresh standalone workspace completes a version");
                     var proj=hub.Store.Projects().Single();
-                    var pages=(SegmentedBar)group.Controls.Find("GroupPages",true).Single();pages.SelectedIndex=1;((SegmentedBar)group.Controls.Find("ResultView",true)[0]).SelectedIndex=1;Application.DoEvents();
+                    var pages=(SegmentedBar)group.Controls.Find("WorkView",true).Single();pages.SelectedIndex=2;((SegmentedBar)group.Controls.Find("ResultView",true)[0]).SelectedIndex=1;Application.DoEvents();
                     var article=(RichTextBox)group.Controls.Find("GroupOutput",true).Single();
                     Check(article.Text.Contains("三位使用者") && !article.Text.Contains("**") && !article.Text.Contains("##") && hub.Cards.Read(proj).Turns.Last().Reply.Contains("**"),"published version renders Markdown and retains its original for handoffs");
                     SaveDialogShot(group,shots,"QuotaDesk-2.27.0-reading");pages.SelectedIndex=0;

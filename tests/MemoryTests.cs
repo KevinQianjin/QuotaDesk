@@ -146,7 +146,7 @@ namespace QuotaDesk
                 hub.Cards.Save(record);
                 using(var mem=new MemoryForm(hub,p,null)){
                     mem.StartPosition=FormStartPosition.Manual;mem.Location=new System.Drawing.Point(240,240);mem.Show();Application.DoEvents();
-                    if(shots!=null)SaveDialogShot(mem,shots,"QuotaDesk-3.0.0-memory");
+                    if(shots!=null)SaveDialogShot(mem,shots,"QuotaDesk-3.1.1-memory");
                     var link=mem.Controls.Find("Privacy",true).Single();
                     Check(link.Bottom<=link.Parent.ClientSize.Height && link.Right<=link.Parent.ClientSize.Width,"memory toolbar contains full buttons");
                     var bar=(SegmentedBar)mem.Controls.Find("MemoryPages",true).Single();
@@ -155,9 +155,9 @@ namespace QuotaDesk
                     bar.SelectedIndex=0;var search=(TextBox)mem.Controls.Find("FindMemory",true).Single();search.Text="訪談";
                     Check(((ListBox)mem.Controls.Find("BookEntries",true)[0]).Items.Count==1,"search scans only current category");
                     InDialog<Form>(()=>((Button)mem.Controls.Find("Privacy",true)[0]).PerformClick(),view=>{
-                        if(shots!=null)SaveDialogShot(view,shots,"QuotaDesk-3.0.0-privacy");
+                        if(shots!=null)SaveDialogShot(view,shots,"QuotaDesk-3.1.1-privacy");
                         ((ComboBox)view.Controls.Find("NativePrivacy",true)[0]).SelectedIndex=1;
-                        if(shots!=null)SaveDialogShot(view,shots,"QuotaDesk-3.0.0-strict");
+                        if(shots!=null)SaveDialogShot(view,shots,"QuotaDesk-3.1.1-strict");
                         ((CheckBox)view.Controls.Find("IncludeRecent",true)[0]).Checked=false;
                         ((Button)view.Controls.Find("PrivacySave",true)[0]).PerformClick();
                     });

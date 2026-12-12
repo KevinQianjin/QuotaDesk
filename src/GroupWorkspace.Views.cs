@@ -21,14 +21,14 @@ namespace QuotaDesk
 
         internal void Navigate(WorkspaceView view)
         {
-            if(routing)return;
+            if(routing || loadFailure!=null && view!=WorkspaceView.Conversation)return;
             bool assets=view==WorkspaceView.Drafts || view==WorkspaceView.Files;
             routing=true;
             try{
                 if(pendingPreview!=null)pendingPreview.TrySetResult(false);
-                activeView=view;pages.SelectedIndex=assets?1:0;
+                activeView=view;
                 if(assets)resultView.SelectedIndex=view==WorkspaceView.Drafts?1:0;
-                else if(view!=WorkspaceView.Handoff)workView.SelectedIndex=view==WorkspaceView.Studio?1:0;
+                if(view!=WorkspaceView.Handoff)workView.SelectedIndex=assets?2:view==WorkspaceView.Studio?1:0;
                 showView();
             }finally{routing=false;}
         }
@@ -37,7 +37,7 @@ namespace QuotaDesk
         {
             var p=Current;if(p==null)return;
             var file=hub.Documents.List(p).FirstOrDefault(f=>f.Turn==id);
-            if(file==null)throw new System.IO.IOException("這份文件已移除。");
+            if(file==null)throw new System.IO.IOException(Loc.T("這份文件已移除。"));
             WorkspaceDocuments.Open(hub.Documents.PathFor(p,file.Path));
         }
 
@@ -74,7 +74,7 @@ namespace QuotaDesk
                             settings.Solo=member.Seat();settings.Smart=false;settings.Single=true;settings.Roles=false;share=false;
                             settings.Produce=settings.LocalDocument=false;
                             SetMode();SaveInput();Navigate(WorkspaceView.Conversation);
-                            status.Text="已選擇 "+member.Service+"。送出前可預覽共享內容。";input.Focus();
+                            status.Text=Loc.T("已選擇 ")+member.Service+Loc.T("。送出前可預覽共享內容。");input.Focus();
                         };
                         Embed(viewHost,crewPage);crewPage.ProjectChanged+=FromChild;
                     }
@@ -121,7 +121,7 @@ namespace QuotaDesk
                         }
                         lock(hub.Store.Gate){
                             record=hub.Cards.Read(p,false);turn=record.Turns.Find(t=>t.Id==id);
-                            turn.State="已完成";turn.Note="已存到本機 · 沿用原回覆";
+                            turn.State="已完成";turn.Note=Loc.T("已存到本機 · 沿用原回覆");
                             record.Journal.Finish(turn,true);hub.Cards.Save(record);
                         }
                     }finally{hub.EndReview(p.Id);}
@@ -158,10 +158,10 @@ namespace QuotaDesk
         {
             if(!hub.BeginReview(p.Id))return;
             try{
-                status.Text="正在讀取 Codex 已接受的原回覆…";
+                status.Text=Loc.T("正在讀取 Codex 已接受的原回覆…");
                 string reply=await Task.Run(()=>hub.OriginalReply(p,turn));
-                if(!IsDisposed && projectId==p.Id && job==p.Job)using(var reader=new DocumentReader("Codex 原回覆",reply,false,null,null))reader.ShowDialog(this);
-            }catch(Exception ex){if(!IsDisposed)status.Text=RelayFiles.Scrub(ex.Message);}
+                if(!IsDisposed && projectId==p.Id && job==p.Job)using(var reader=new DocumentReader(Loc.T("Codex 原回覆"),reply,false,null,null))reader.ShowDialog(this);
+            }catch(Exception ex){if(!IsDisposed)status.Text=Loc.T(RelayFiles.Scrub(ex.Message));}
             finally{hub.EndReview(p.Id);}
         }
         private async Task<bool> PreviewTransfer(DiscussionPlan plan,bool inspect,CrewPreparation brief=null)

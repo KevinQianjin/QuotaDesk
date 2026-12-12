@@ -79,9 +79,9 @@ namespace QuotaDesk
         private void ProjectMenu()
         {
             Popup(create,items=>{
-                Setting(items,"NewWorkspace","新增工作",()=>{Choose(null);Navigate(WorkspaceView.Conversation);});
-                Setting(items,"FindProject","搜尋工作與文件…",FindWork);
-                Setting(items,"ImportProject","匯入對話或接手…",ShowHandoff);
+                Setting(items,"NewWorkspace",Loc.T("新增工作"),()=>{Choose(null);Navigate(WorkspaceView.Conversation);});
+                if(loadFailure==null)Setting(items,"FindProject",Loc.T("搜尋工作與文件…"),FindWork);
+                if(loadFailure==null)Setting(items,"ImportProject",Loc.T("匯入對話或接手…"),ShowHandoff);
                 var recent=hub.Store.Listed().Take(10).ToArray();
                 if(recent.Length>0)items.Add(new ToolStripSeparator());
                 foreach(var work in recent){
@@ -99,11 +99,11 @@ namespace QuotaDesk
         private void AddMenu()
         {
             Popup(files,items=>{
-                Setting(items,"Attach","附加檔案…",ChooseFiles);
-                Setting(items,"Quote","引用先前回覆…",PickQuote,HasQuote());
-                Setting(items,"Import","從 Codex 或其他工作接手…",ShowHandoff);
-                Setting(items,"Blank","建立空白 Word",NewBlankFile);
-                Setting(items,"BeforeSend","預覽共享原文",()=>Submit(true),input.Text.Trim().Length>0);
+                Setting(items,"Attach",Loc.T("附加檔案…"),ChooseFiles);
+                Setting(items,"Quote",Loc.T("引用先前回覆…"),PickQuote,HasQuote());
+                Setting(items,"Import",Loc.T("從 Codex 或其他工作接手…"),ShowHandoff);
+                Setting(items,"Blank",Loc.T("建立空白 Word"),NewBlankFile);
+                Setting(items,"BeforeSend",Loc.T("預覽共享原文"),()=>Submit(true),input.Text.Trim().Length>0);
             });
         }
         private void PickQuote()
@@ -120,8 +120,8 @@ namespace QuotaDesk
                 list.SelectedIndexChanged+=(s,e)=>load();load();
                 grid.Controls.Add(list,0,0);grid.Controls.Add(body,0,1);
                 var actions=new CommandStrip();grid.Controls.Add(actions,0,2);
-                actions.Add(ActionButton("CancelQuote","取消",false,dialog.Close));
-                actions.Add(ActionButton("UseQuote","引用上方內容",true,()=>dialog.DialogResult=DialogResult.OK),112,false,true);
+                actions.Add(ActionButton("CancelQuote",Loc.T("取消"),false,dialog.Close));
+                actions.Add(ActionButton("UseQuote",Loc.T("引用上方內容"),true,()=>dialog.DialogResult=DialogResult.OK),112,false,true);
                 if(dialog.ShowDialog(this)!=DialogResult.OK)return;
                 quote=body.Text;quoteId=replies[list.SelectedIndex].Id;RefreshWork(true);input.Focus();
             }
@@ -147,7 +147,7 @@ namespace QuotaDesk
                 Popup(provider,items=>{
                     foreach(var entry in book.Templates)Setting(items,"SavedTeam",entry.Name.Replace("&","&&"),()=>ConfigureTeam(false,-1,entry.Seats));
                     if(book.Templates.Count>0)items.Add(new ToolStripSeparator());
-                    Setting(items,"CreateTeam","新增或管理團隊…",()=>ConfigureTeam(false));
+                    Setting(items,"CreateTeam",Loc.T("新增或管理團隊…"),()=>ConfigureTeam(false));
                 });
                 return;
             }
@@ -167,33 +167,33 @@ namespace QuotaDesk
             bool paidTeam=plan.Members.Any(m=>m.Service==Services.DeepSeek);
             string folder=hub.Documents.WorkFolder(p,false);
             using(var sheet=new Form{Name="SmartProposal",MinimumSize=new Size(460,350)}){
-                var rows=QuotaToolUi.Layout(sheet,"核對分工",new Size(710,570),54,46,-1,58);
-                rows.Controls.Add(Ui.Label("建議團隊  ·  "+TeamAdvisor.Kind(goal),Ui.Heading,Ui.Ink),0,0);
-                string outputName=WorkspaceDocuments.Requested(goal)?WorkspaceDocuments.Suggested(goal,p.Name):"文字成果";
-                rows.Controls.Add(Ui.Label(plan.Members.Length+" 位成員   ·   "+outputName+(paidTeam?"   ·   DeepSeek 另計 API 用量":""),Ui.Bold,Ui.Muted),0,1);
-                var details=LocalLocations.PathField("ProposalDetails");details.AccessibleName="建議分工、權限與任務";
+                var rows=QuotaToolUi.Layout(sheet,Loc.T("核對分工"),new Size(710,570),54,46,-1,58);
+                rows.Controls.Add(Ui.Label(Loc.T("建議團隊  ·  ")+Loc.T(TeamAdvisor.Kind(goal)),Ui.Heading,Ui.Ink),0,0);
+                string outputName=WorkspaceDocuments.Requested(goal)?WorkspaceDocuments.Suggested(goal,p.Name):Loc.T("文字成果");
+                rows.Controls.Add(Ui.Label(plan.Members.Length+Loc.T(" 位成員   ·   ")+outputName+(paidTeam?Loc.T("   ·   DeepSeek 另計 API 用量"):""),Ui.Bold,Ui.Muted),0,1);
+                var details=LocalLocations.PathField("ProposalDetails");details.AccessibleName=Loc.T("建議分工、權限與任務");
                 var panel=new Surface{Padding=new Padding(20),CornerRadius=18,Margin=new Padding(0,2,0,10)};panel.Controls.Add(details);rows.Controls.Add(panel,0,2);
-                string permissionNote=paidTeam?"DeepSeek 會使用付費 API，請先確認本輪預覽。":"執行時會使用所選服務的額度。";
+                string permissionNote=paidTeam?Loc.T("DeepSeek 會使用付費 API，請先確認本輪預覽。"):Loc.T("執行時會使用所選服務的額度。");
                 Action<string,Font,Color> append=(value,font,color)=>{
                     details.Select(details.TextLength,0);details.SelectionFont=font;details.SelectionColor=color;details.SelectedText=value;
                 };
                 int step=0;
                 foreach(var member in plan.Members){
-                    append((++step).ToString("00")+"   "+member.Role+"     ",Ui.Bold,Ui.Ink);
+                    append((++step).ToString("00")+"   "+Loc.T(member.Role)+"     ",Ui.Bold,Ui.Ink);
                     append(member.Service+"  ·  "+CardModels.Label(member.Model)+CardModels.EffortLabel(member.Effort),Ui.Body,Ui.Muted);
-                    append((member.Writes?"  ·  可寫入":"  ·  唯讀")+(member.Locked?"  ·  已鎖定":"")+"\n",Ui.Bold,member.Writes?Ui.Warning:Ui.Pine);
-                    append(member.Task+"\n\n",Ui.Body,Ui.Ink);
+                    append((member.Writes?Loc.T("  ·  可寫入"):Loc.T("  ·  唯讀"))+(member.Locked?Loc.T("  ·  已鎖定"):"")+"\n",Ui.Bold,member.Writes?Ui.Warning:Ui.Pine);
+                    append(Loc.T(member.Task)+"\n\n",Ui.Body,Ui.Ink);
                 }
-                append("共享與權限\n",Ui.Bold,Ui.Pine);
+                append(Loc.T("共享與權限\n"),Ui.Bold,Ui.Pine);
                 append(permissionNote+"\n",Ui.Body,Ui.Ink);
-                append(ViewRecord(p).Journal.Sharing+"\n",Ui.Body,Ui.Ink);
-                if(plan.Members.Any(m=>m.Writes))append("授權資料夾   "+folder+"\n",Ui.Body,Ui.Ink);
-                append("\n"+(inspectOnly?"目前只預覽分工。儲存後才能核對共享原文。":setup?"目前已有團隊。請先核對要保留的分工。":"下一步會儲存這份分工，確認共享原文後才會執行。"),Ui.Small,Ui.Muted);
+                append(Loc.Sharing(ViewRecord(p).Journal.Sharing)+"\n",Ui.Body,Ui.Ink);
+                if(plan.Members.Any(m=>m.Writes))append(Loc.T("授權資料夾   ")+folder+"\n",Ui.Body,Ui.Ink);
+                append("\n"+(inspectOnly?Loc.T("目前只預覽分工。儲存後才能核對共享原文。"):setup?Loc.T("目前已有團隊。請先核對要保留的分工。"):Loc.T("下一步會儲存這份分工，確認共享原文後才會執行。")),Ui.Small,Ui.Muted);
                 details.Select(0,0);details.ScrollToCaret();
                 var buttons=new CommandStrip();rows.Controls.Add(buttons,0,3);
-                buttons.Add(ActionButton("CancelPlan","取消",false,sheet.Close));
-                buttons.Add(ActionButton("AdjustPlan","調整分工",setup,()=>sheet.DialogResult=DialogResult.Retry));
-                if(!setup && !inspectOnly)buttons.Add(ActionButton("AdoptPlan","儲存並預覽",true,()=>sheet.DialogResult=DialogResult.OK),119,false,true);
+                buttons.Add(ActionButton("CancelPlan",Loc.T("取消"),false,sheet.Close));
+                buttons.Add(ActionButton("AdjustPlan",Loc.T("調整分工"),setup,()=>sheet.DialogResult=DialogResult.Retry));
+                if(!setup && !inspectOnly)buttons.Add(ActionButton("AdoptPlan",Loc.T("儲存並預覽"),true,()=>sheet.DialogResult=DialogResult.OK),119,false,true);
                 Action fit=()=>{
                     if(!buttons.IsHandleCreated || buttons.Width<=1)return;
                     rows.RowStyles[0].Height=Ui.Heading.Height+22;

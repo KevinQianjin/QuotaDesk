@@ -14,7 +14,7 @@ namespace QuotaDesk
 
         internal RelayFlowStep(FlowStage stage)
         {
-            Stage=stage;Text=Titles[(int)stage];Name="FlowStep"+stage;Dock=DockStyle.Fill;
+            Stage=stage;Text=Loc.T(Titles[(int)stage]);Name="FlowStep"+stage;Dock=DockStyle.Fill;
             Font=Ui.Body;Cursor=Cursors.Hand;UseMnemonic=false;Margin=new Padding(2,4,2,6);
             SetStyle(ControlStyles.UserPaint|ControlStyles.OptimizedDoubleBuffer|ControlStyles.ResizeRedraw,true);
         }
@@ -22,19 +22,19 @@ namespace QuotaDesk
         {
             switch(state)
             {
-                case FlowState.Running:return "進行中";
-                case FlowState.Done:return "已完成";
-                case FlowState.Review:return "待你確認";
-                case FlowState.Failed:return "需處理";
-                case FlowState.Stopped:return "已停止";
-                case FlowState.Skipped:return "已略過";
-                case FlowState.NotRun:return "未執行";
-                default:return "待開始";
+                case FlowState.Running:return Loc.T("進行中");
+                case FlowState.Done:return Loc.T("已完成");
+                case FlowState.Review:return Loc.T("待你確認");
+                case FlowState.Failed:return Loc.T("需處理");
+                case FlowState.Stopped:return Loc.T("已停止");
+                case FlowState.Skipped:return Loc.T("已略過");
+                case FlowState.NotRun:return Loc.T("未執行");
+                default:return Loc.T("待開始");
             }
         }
         internal void Present(FlowState next,bool picked,bool unavailable)
         {
-            state=next;selected=picked;unknown=unavailable;AccessibleName=Text+"，"+(unknown?"未記錄":StateText(state));
+            state=next;selected=picked;unknown=unavailable;AccessibleName=Text+"，"+(unknown?Loc.T("未記錄"):StateText(state));
             Invalidate();
         }
         internal static Color Tone(FlowState state)
@@ -93,7 +93,7 @@ namespace QuotaDesk
             if(narrow)style|=TextFormatFlags.HorizontalCenter;
             TextRenderer.DrawText(g,Text,Ui.Bold,first,Ui.Ink,style);
             var detail=new Rectangle(first.Left,first.Bottom,first.Width,Ui.Small.Height+2);
-            TextRenderer.DrawText(g,unknown?"未記錄":StateText(state),Ui.Small,detail,tone,style);
+            TextRenderer.DrawText(g,unknown?Loc.T("未記錄"):StateText(state),Ui.Small,detail,tone,style);
             if(Focused && ShowFocusCues)ControlPaint.DrawFocusRectangle(g,Rectangle.Inflate(ClientRectangle,-4,-4));
         }
     }

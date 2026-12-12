@@ -105,7 +105,7 @@ namespace QuotaDesk
                 }
                 catch (Exception)
                 {
-                    Problem = "開工紀錄無法讀取。";
+                    Problem = Loc.T("開工紀錄無法讀取。");
                     return;
                 }
 
@@ -129,7 +129,7 @@ namespace QuotaDesk
             }
             catch (Exception)
             {
-                Problem = "開工紀錄無法寫入，目前工作只保存在本次程式中。";
+                Problem = Loc.T("開工紀錄無法寫入，目前工作只保存在本次程式中。");
             }
         }
 
@@ -247,13 +247,13 @@ namespace QuotaDesk
         internal string Estimate(QuotaSeries series, int minutes, DateTime now)
         {
             if (log == null || series == null)
-                return "尚無可用的工作紀錄。";
+                return Loc.T("尚無可用的工作紀錄。");
             var uses = log.Samples.Where(s => s.FileKey == series.FileKey && s.Minutes == minutes && s.End >= now.AddDays(-30))
                 .OrderByDescending(s => s.End).Take(10).Select(s => s.Used).ToList();
             if (uses.Count < 3)
-                return "已累積 " + uses.Count + "/3 次同時長的完整紀錄。";
-            string unit = series.Target.Unit == "%" ? " 個百分點" : " " + series.Target.Unit;
-            return "最近 " + uses.Count + " 次 " + minutes + " 分鐘工作下降 " + QuotaDial.DisplayAmount(uses.Min()) + "～" + QuotaDial.DisplayAmount(uses.Max()) + unit + "。";
+                return Loc.T("已累積 ") + uses.Count + Loc.T("/3 次同時長的完整紀錄。");
+            string unit = series.Target.Unit == "%" ? Loc.T(" 個百分點") : " " + series.Target.Unit;
+            return Loc.T("最近 ") + uses.Count + Loc.T(" 次 ") + minutes + Loc.T(" 分鐘工作下降 ") + QuotaDial.DisplayAmount(uses.Min()) + "～" + QuotaDial.DisplayAmount(uses.Max()) + unit + "。";
         }
     }
 }

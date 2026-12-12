@@ -9,17 +9,17 @@ namespace QuotaDesk
 {
     internal static partial class ScholarArt
     {
-        internal static readonly string[] Names = { "愛因斯坦", "牛頓", "高斯", "憨豆先生", "奧本海默", "圖靈" };
+        internal static string[] Names { get { return Array.ConvertAll(new[]{ "愛因斯坦", "牛頓", "高斯", "憨豆先生", "奧本海默", "圖靈" },Loc.T); } }
         private static readonly Dictionary<Scholar, Bitmap> sheets = new Dictionary<Scholar, Bitmap>();
         internal static string MoodText(QuotaMood mood)
         {
             switch (mood)
             {
-                case QuotaMood.Low: return "額度偏低";
-                case QuotaMood.Working: return "奮筆疾書";
-                case QuotaMood.High: return "額度充裕";
-                case QuotaMood.Waiting: return "等候新回報";
-                default: return "平常表情";
+                case QuotaMood.Low: return Loc.T("額度偏低");
+                case QuotaMood.Working: return Loc.T("奮筆疾書");
+                case QuotaMood.High: return Loc.T("額度充裕");
+                case QuotaMood.Waiting: return Loc.T("等候新回報");
+                default: return Loc.T("平常表情");
             }
         }
         private static Bitmap Sheet(Scholar who)

@@ -103,6 +103,11 @@ namespace QuotaDesk
             using(var form=new GroupWorkspace(hub,null)){
                 hub.Store.Put(p);var record=hub.Cards.Read(p,false);record.Group=new GroupSettings{Single=true,Solo=new DiscussionSeat{Service=Services.Codex}};
                 hub.Cards.Save(record);hub.Store.Index.LastGroupProject=p.Id;form.Show();Application.DoEvents();
+                var calls=Path.Combine(fixture,"stream-calls");
+                hub.PrepareCodex();hub.PrepareCodex();
+                Until(()=>File.Exists(calls) && File.ReadAllText(calls).Contains("initialized"),"standby initialized");
+                Check(File.ReadAllLines(calls).SequenceEqual(new[]{"initialize","initialized"}),"standby receives only the CLI handshake, no thread or prompt");
+                int events=0;hub.LiveChanged+=id=>{if(id==p.Id)Interlocked.Increment(ref events);};
                 var input=(TextBox)form.Controls.Find("GroupInput",true).Single();input.Text="比較兩種方法";var send=(Button)form.Controls.Find("GroupStart",true).Single();
                 try{
                     send.PerformClick();Until(()=>Descendants(form).OfType<RichTextBox>().Any(b=>b.Visible && b.Text=="第一段已送達。"),"Codex text appears in the actual workspace before the mock model is allowed to finish");
@@ -110,6 +115,7 @@ namespace QuotaDesk
                     Check(pending.State=="處理中" && string.IsNullOrEmpty(pending.Reply) && sample.Text=="第一段已送達。" && hub.LiveReply("other")==null,"only public, matching assistant deltas reach the pending card, without saving a partial answer");
                 }finally{File.WriteAllText(release,"ok");}
                 Until(()=>!hub.Busy(p.Id),"the official completion replaces the live preview");
+                Check(events>0 && File.ReadAllLines(calls).Count(l=>l=="initialize")==1 && File.ReadAllLines(calls).Count(l=>l=="turn/start")==1,"one warm connection, one send and live notifications");
                 Check(hub.LiveReply(p.Id)==null && hub.Cards.Read(p).Turns.Last().Reply=="這是完整答覆。","only the completed response is persisted");
                 form.Close();
             }

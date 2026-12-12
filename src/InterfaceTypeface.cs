@@ -142,7 +142,7 @@ namespace QuotaDesk
 
         public override string ToString()
         {
-            return Available ? label : label + "（未安裝，沿用預設）";
+            return Available ? Loc.T(label) : Loc.T(label) + Loc.T("（未安裝，沿用預設）");
         }
 
         // At most one set of eight shared fonts per curated family, for the lifetime of the process.
@@ -155,7 +155,7 @@ namespace QuotaDesk
             if (Key != null && family == null)
                 return choices[0].For(role);
             if (family == null)
-                family = role == TextRole.Number || role == TextRole.SmallerNumber ? "Inter" : "Microsoft JhengHei UI";
+                family = (role == TextRole.Number || role == TextRole.SmallerNumber) && installed.Value.ContainsKey("Inter") ? "Inter" : Loc.English ? "Segoe UI" : "Microsoft JhengHei UI";
             float size;
             switch (role)
             {

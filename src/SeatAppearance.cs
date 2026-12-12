@@ -15,7 +15,7 @@ namespace QuotaDesk
         internal bool Chosen;
         internal CastCard(int index)
         {
-            Name="Avatar"+StudioCast.Ids[index];Text=AccessibleName=StudioCast.Names[index];
+            Name="Avatar"+StudioCast.Ids[index];Text=AccessibleName=Loc.T(StudioCast.Names[index]);
             AccessibleRole=AccessibleRole.RadioButton;Dock=DockStyle.Fill;Cursor=Cursors.Hand;
             Margin=new Padding(5);DoubleBuffered=true;Font=Ui.Bold;
             SetStyle(ControlStyles.UserPaint|ControlStyles.AllPaintingInWmPaint|ControlStyles.ResizeRedraw,true);
@@ -23,7 +23,7 @@ namespace QuotaDesk
             top=Ui.Blend(Ui.Card,tint,Ui.Dark?.13f:.24f);bottom=Ui.Blend(Ui.Card,tint,Ui.Dark?.27f:.50f);
             using(var r=new StudioRenderer(384,321,new StudioFloor(1),index%2==0?.24:-.22,.10,1)){
                 r.PortraitView();r.ClearGradient(top.ToArgb()&0xffffff,bottom.ToArgb()&0xffffff);
-                var p=StudioPose.Seated(new StudioFrame(new StudioPoint(),0),"轉身");p.Stand=1;
+                var p=StudioPose.Seated(new StudioFrame(new StudioPoint(),0),Loc.T("轉身"));p.Stand=1;
                 StudioPeople.Draw(r,p,index,.45,new StudioPoint(),index);portrait=new Bitmap(r.Image());
             }
         }
@@ -75,12 +75,12 @@ namespace QuotaDesk
         internal SeatAppearance(CrewMember[] team,int current,bool fixedSeat=false)
         {
             Name="SeatAppearance";original=team.Select(m=>m.Avatar).ToArray();selected=(string[])original.Clone();
-            var grid=QuotaToolUi.Layout(this,"選擇席位人物",new Size(656,520),44,-1,52);
+            var grid=QuotaToolUi.Layout(this,Loc.T("選擇席位人物"),new Size(656,520),44,-1,52);
             FormBorderStyle=FormBorderStyle.Sizable;MinimumSize=new Size(395,316);
             var head=Ui.Table(2,1);Ui.Col(head,85);Ui.Col(head,-1);Ui.Row(head,-1);grid.Controls.Add(head,0,0);
-            head.Controls.Add(Ui.Label("模型席位",Ui.Bold,Ui.Ink),0,0);
-            foreach(var member in team)seats.Items.Add(member.Role+" · "+member.Service);
-            seats.Enabled=!fixedSeat;seats.AccessibleName="模型席位";seats.Dock=DockStyle.None;seats.Anchor=AnchorStyles.Left|AnchorStyles.Right;head.Controls.Add(seats,1,0);
+            head.Controls.Add(Ui.Label(Loc.T("模型席位"),Ui.Bold,Ui.Ink),0,0);
+            foreach(var member in team)seats.Items.Add(Loc.T(member.Role)+" · "+member.Service);
+            seats.Enabled=!fixedSeat;seats.AccessibleName=Loc.T("模型席位");seats.Dock=DockStyle.None;seats.Anchor=AnchorStyles.Left|AnchorStyles.Right;head.Controls.Add(seats,1,0);
             var gallery=Ui.Table(3,2);gallery.Name="AppearanceChoices";for(int i=0;i<3;i++)Ui.Col(gallery,-1);
             Ui.Row(gallery,-1);Ui.Row(gallery,-1);grid.Controls.Add(gallery,0,1);
             for(int i=0;i<cards.Length;i++){
@@ -89,16 +89,16 @@ namespace QuotaDesk
             }
             seats.SelectedIndexChanged+=(s,e)=>Highlight();seats.SelectedIndex=Math.Max(0,Math.Min(team.Length-1,current));
             var bar=new CommandStrip();grid.Controls.Add(bar,0,2);
-            bar.Add(WorkspaceFileUi.Button("DefaultAppearance","席位預設",false,()=>{selected[Seat]=null;Highlight();}));
-            var cancel=WorkspaceFileUi.Button("CancelAppearance","取消",false,()=>DialogResult=DialogResult.Cancel);bar.Add(cancel,0,false,true);CancelButton=cancel;
-            var apply=WorkspaceFileUi.Button("ApplyAppearance","套用人物",true,()=>DialogResult=DialogResult.OK);bar.Add(apply);AcceptButton=apply;
+            bar.Add(WorkspaceFileUi.Button("DefaultAppearance",Loc.T("席位預設"),false,()=>{selected[Seat]=null;Highlight();}));
+            var cancel=WorkspaceFileUi.Button("CancelAppearance",Loc.T("取消"),false,()=>DialogResult=DialogResult.Cancel);bar.Add(cancel,0,false,true);CancelButton=cancel;
+            var apply=WorkspaceFileUi.Button("ApplyAppearance",Loc.T("套用人物"),true,()=>DialogResult=DialogResult.OK);bar.Add(apply);AcceptButton=apply;
             bar.MetricsChanged+=()=>{if(IsHandleCreated && bar.Width>0)grid.RowStyles[2].Height=bar.RequiredHeight(bar.Width)+10;};
         }
         private void Highlight()
         {
             if(Seat<0)return;
             int chosen=StudioCast.Index(selected[Seat]);if(chosen<0)chosen=Math.Min(cards.Length-1,Seat);
-            for(int i=0;i<cards.Length;i++){cards[i].Chosen=i==chosen;cards[i].AccessibleDescription=i==chosen?"已選取":null;cards[i].Invalidate();}
+            for(int i=0;i<cards.Length;i++){cards[i].Chosen=i==chosen;cards[i].AccessibleDescription=i==chosen?Loc.T("已選取"):null;cards[i].Invalidate();}
         }
     }
 }

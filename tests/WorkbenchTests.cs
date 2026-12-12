@@ -32,7 +32,7 @@ namespace QuotaDesk
                     var list=(ListBox)sheet.Controls.Find("CrewRoster",true).Single();
                     Check(list.Items.Count==4 && ((CheckBox)sheet.Controls.Find("ParallelReaders",true).Single()).Checked,"research template offers two readers and an author and reviewer");
                     Check(((CheckBox)sheet.Controls.Find("AutoAccept",true).Single()).Checked,"planning suggests approval before completion");
-                    if(shots!=null)SaveDialogShot(sheet,shots,"QuotaDesk-3.0.0-planner");
+                    if(shots!=null)SaveDialogShot(sheet,shots,"QuotaDesk-3.1.1-planner");
                     sheet.Close();
                 });
                 Check(d.Read(p).Members.Length==2 && !api.Packets.Any(),"leaving the planner does not change saved roles or make calls");
@@ -91,13 +91,13 @@ namespace QuotaDesk
                 desk.ClientSize=new Size(510,430);Application.DoEvents();
                 foreach(var strip in Descendants(desk).OfType<CommandStrip>().Where(c=>c.Visible))CommandCaptions(strip);
                 desk.ClientSize=startSize;Application.DoEvents();
-                if(shots!=null)SaveDialogShot(desk,shots,"QuotaDesk-3.0.0-first-paint");
+                if(shots!=null)SaveDialogShot(desk,shots,"QuotaDesk-3.1.1-first-paint");
                 var input=(TextBox)desk.Controls.Find("GroupInput",true).Single();input.Text="繼續我的草稿";
-                var pages=(SegmentedBar)desk.Controls.Find("GroupPages",true).Single();((SegmentedBar)desk.Controls.Find("WorkView",true).Single()).SelectedIndex=1;Application.DoEvents();
+                var pages=(SegmentedBar)desk.Controls.Find("WorkView",true).Single();((SegmentedBar)desk.Controls.Find("WorkView",true).Single()).SelectedIndex=1;Application.DoEvents();
                 var room=Descendants(desk).OfType<CrewRoom>().Single();
                 var screen=Descendants(room).OfType<CrewScene>().Single();
                 Until(()=>screen.Ready,"first room frame arrives without a synchronous render");
-                if(shots!=null)SaveDialogShot(desk,shots,"QuotaDesk-3.0.0-workbench");
+                if(shots!=null)SaveDialogShot(desk,shots,"QuotaDesk-3.1.1-workbench");
                 var menuButton=(Button)desk.Controls.Find("GroupManage",true).Single();menuButton.PerformClick();
                 var menu=menuButton.ContextMenuStrip;
                 var light=menu.Items.OfType<ToolStripMenuItem>().SelectMany(section=>section.DropDownItems.OfType<ToolStripMenuItem>())
@@ -111,7 +111,7 @@ namespace QuotaDesk
                     ((Button)picker.Controls.Find("AvatarKnight",true)[0]).PerformClick();modelSeat.SelectedIndex=2;
                     ((Button)picker.Controls.Find("AvatarRobotExpressive",true)[0]).PerformClick();
                     Check(picker.Controls.Find("AppearanceChoices",true)[0].Controls.OfType<CastCard>().Count()==6 && picker.Avatar=="RobotExpressive","3D preview ready before applying character");
-                    if(shots!=null)SaveDialogShot(picker,shots,"QuotaDesk-3.0.0-characters");
+                    if(shots!=null)SaveDialogShot(picker,shots,"QuotaDesk-3.1.1-characters");
                     ((Button)picker.Controls.Find("ApplyAppearance",true)[0]).PerformClick();
                 });
                 var saved=director.Read(p);Check(saved.Next==2 && saved.Members[0].Avatar=="Knight" && saved.Members[2].Avatar=="RobotExpressive" && saved.Members[2].Role=="驗核者","appearance persists on one seat without resetting the step");
@@ -122,7 +122,7 @@ namespace QuotaDesk
                     Check(sheet.Text=="會議議程" && Descendants(sheet).OfType<RichTextBox>().Any(box=>box.Text.Contains("驗核者") && box.Text.Contains("DeepSeek")),"the presentation screen exposes this project's real agenda");
                     sheet.Close();
                 });
-                var run=room.StartApproved(p);pages.SelectedIndex=1;pages.SelectedIndex=0;((SegmentedBar)desk.Controls.Find("WorkView",true).Single()).SelectedIndex=0;
+                var run=room.StartApproved(p);pages.SelectedIndex=2;pages.SelectedIndex=0;((SegmentedBar)desk.Controls.Find("WorkView",true).Single()).SelectedIndex=0;
                 Until(()=>run.IsCompleted && history.Transcript.Contains("length"),"failure in a hidden scene reaches the same project conversation");
                 Check(input.Text=="繼續我的草稿" && api.Requests.Count==1,"switching views preserves draft and one dispatched call");
                 var failed=hub.Cards.Read(p,false).Turns.Last();Check(failed.FinishReason=="length" && failed.Phase.Contains("驗核者"),"actual platform reason saved against the correct turn");
@@ -144,7 +144,7 @@ namespace QuotaDesk
                     var list=(ListBox)d.Controls.Find("RemovalItems",true)[0];
                     var resolve=(Button)d.Controls.Find("ResolveRemoval",true)[0];var remove=(Button)d.Controls.Find("ConfirmRemoval",true)[0];
                     Check(list.Items.Count==3 && !remove.Visible,"delete route identifies draft and both actual pending receipts");
-                    if(shots!=null)SaveDialogShot(d,shots,"QuotaDesk-3.0.0-removal");
+                    if(shots!=null)SaveDialogShot(d,shots,"QuotaDesk-3.1.1-removal");
                     list.SelectedIndex=1;InDialog<ChargeReview>(resolve.PerformClick,charge=>{
                         ((TextBox)charge.Controls.Find("BilledAmount",true)[0]).Text="0.03";((Button)charge.Controls.Find("ConfirmCharge",true)[0]).PerformClick();
                     });

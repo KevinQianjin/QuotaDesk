@@ -50,8 +50,8 @@ namespace QuotaDesk
             var choices=TaskRoutes.ServicesList.Where(s=>s!=Services.DeepSeek || hub.Api.ConnectedRegion(s).HasValue).ToArray();
             string goal=input.TextLength>0?input.Text:memory.Goal;
             var pick=memory.BestModel(goal,choices);
-            string text=WorkJournal.Kind(goal)+"工作　"+(pick==null?"尚未累積足夠紀錄":"依紀錄推薦 "+pick.Service+" · "+pick.Model)+"\n\n"+memory.Scores(hub.Store.Entries(p.Job));
-            using(var sheet=new DocumentReader("模型表現",text,false,null,null){Text="模型表現 · "+p.Name})sheet.ShowDialog(this);
+            string text=Loc.T(WorkJournal.Kind(goal))+(Loc.English?" · ":"工作　")+(pick==null?Loc.T("尚未累積足夠紀錄"):Loc.T("依紀錄推薦 ")+pick.Service+" · "+pick.Model)+"\n\n"+memory.Scores(hub.Store.Entries(p.Job));
+            using(var sheet=new DocumentReader(Loc.T("模型表現"),text,false,null,null){Text=Loc.T("模型表現 · ")+p.Name})sheet.ShowDialog(this);
         }
         private void Editions()
         {
@@ -67,9 +67,9 @@ namespace QuotaDesk
                 foreach(var file in hub.Documents.List(p))all.Add(Tuple.Create(p,file.Path,p.Name+"   /   "+Path.GetFileName(file.Path)));
             }
             using(var sheet=new Form{MinimumSize=new Size(468,336)}){
-                var grid=QuotaToolUi.Layout(sheet,"成果庫 · 搜尋所有工作",new Size(706,521),34,41,-1,50);
+                var grid=QuotaToolUi.Layout(sheet,Loc.T("成果庫 · 搜尋所有工作"),new Size(706,521),34,41,-1,50);
                 var search=new TextBox{Dock=DockStyle.Fill,Name="SearchLibrary"};var list=new ListBox{BorderStyle=BorderStyle.None,Dock=DockStyle.Fill,IntegralHeight=false,HorizontalScrollbar=true,BackColor=Ui.Card,ForeColor=Ui.Ink};
-                grid.Controls.Add(Ui.Label("搜尋專案或文件名稱",Ui.Bold,Ui.Ink),0,0);grid.Controls.Add(search,0,1);grid.Controls.Add(list,0,2);
+                grid.Controls.Add(Ui.Label(Loc.T("搜尋專案或文件名稱"),Ui.Bold,Ui.Ink),0,0);grid.Controls.Add(search,0,1);grid.Controls.Add(list,0,2);
                 Action apply=()=>{
                     list.BeginUpdate();list.Items.Clear();
                     foreach(var entry in all.Where(e=>e.Item3.IndexOf(search.Text.Trim(),StringComparison.CurrentCultureIgnoreCase)>=0))list.Items.Add(entry);
@@ -84,7 +84,7 @@ namespace QuotaDesk
                     if(row.Item2!=null)documents.RefreshFiles(row.Item2);
                 };
                 list.DoubleClick+=(s,e)=>Guard(choose);
-                var select=WorkspaceFileUi.Button("OpenLibraryItem","查看選取項目",true,()=>Guard(choose));sheet.AcceptButton=select;grid.Controls.Add(select,0,3);
+                var select=WorkspaceFileUi.Button("OpenLibraryItem",Loc.T("查看選取項目"),true,()=>Guard(choose));sheet.AcceptButton=select;grid.Controls.Add(select,0,3);
                 sheet.ShowDialog(this);
             }
         }

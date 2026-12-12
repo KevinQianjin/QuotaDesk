@@ -89,6 +89,10 @@ namespace QuotaDesk
                 r.Oval(new StudioFrame(elbow,0),0,0,0,.14,.143,.138,robot?0x394753:sleeve);
                 r.Link(elbow,hand,.136,.138,sleeve,false);
                 r.Link(StudioPoint.Between(elbow,hand,.65),StudioPoint.Between(elbow,hand,.79),.151,.151,who==4?0xae6431:Gold,false);
+                if(!r.Fast) {
+                    r.Link(StudioPoint.Between(elbow,hand,.78),StudioPoint.Between(elbow,hand,.83),.154,.154,Ivory,false);
+                    r.Link(StudioPoint.Between(elbow,hand,.59),StudioPoint.Between(elbow,hand,.62),.149,.149,0x433850,false);
+                }
                 if(chief){
                     r.Cushion(body,sign*.273,1.097,0,.215,.082,.228,Gold);
                     for(int i=0;i<4;i++)r.Cylinder(body,sign*(.239+.036*i),1.04,.078,.029,.116,.031,Gold);
@@ -188,7 +192,9 @@ namespace QuotaDesk
                     r.Oval(f,x-.016,.009,.431,.039,.041,.021,0xffffed);
                     r.Oval(f,x+.022,-.063,.426,.018,.019,.019,0xffcf83);
                 }
-                r.Oval(f,s*.232,-.13,.33,.116,.053,.036,0xff8169);
+                r.Oval(f,s*.232,-.13,.33,.116,.053,.036,0xff927c);
+                if(!r.Fast)for(int j=0;j<3;j++)
+                    r.Oval(f,s*(.205+j*.023),-.126+.006*(j%2),.347-j*.003,.009,.01,.01,0xc66649);
                 r.Link(f.At(s*.102,.093,.38),f.At(s*.219,error?.129:thinking?.116:.079,.344),.032,.031,hair,true);
             }
             double m=talk?.074+.033*Math.Sin(t*20):happy?.078:.033;
