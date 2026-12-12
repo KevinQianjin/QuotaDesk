@@ -52,7 +52,7 @@ namespace QuotaDesk
                 {
                     dashboard.Show();
                     Application.DoEvents();
-                    Action settings = () => Btn(dashboard, "顯示設定").PerformClick();
+                    Action settings = () => OpenCardSettings(dashboard);
                     InDialog<DisplayForm>(settings, dialog =>
                     {
                         var links = Descendants(dialog).OfType<SettingsNavItem>().OrderBy(nav => nav.TabIndex).ToArray();
@@ -112,7 +112,7 @@ namespace QuotaDesk
                     var amount = Descendants(dashboard).OfType<OverviewLabel>().Single(c => c.Text == "76.50%");
                     Check(store.Load().Display.Typeface == chosen.Key && dashboard.Font.Name == family && amount.Font.Name == family,
                         "apply persists and updates the visible quota amount without restarting");
-                    Check(Btn(dashboard, "顯示設定").Font.Name == family && dashboard.Controls.Find("Footer", true).Single().Font.Name == family,
+                    Check(Btn(dashboard, "設定").Font.Name == family && dashboard.Controls.Find("Footer", true).Single().Font.Name == family,
                         "header controls and the fitted footer follow the selected family");
                 }
                 InterfaceTypeface.Use(null);
@@ -121,7 +121,7 @@ namespace QuotaDesk
                     reopened.Show();
                     Application.DoEvents();
                     Check(InterfaceTypeface.Current == chosen && reopened.Font.Name == chosen.For(TextRole.Body).Name, "startup restores the saved typeface");
-                    InDialog<DisplayForm>(() => Btn(reopened, "顯示設定").PerformClick(), dialog =>
+                    InDialog<DisplayForm>(() => OpenCardSettings(reopened), dialog =>
                     {
                         ((SettingsNavItem)dialog.Controls.Find("Section1", true).Single()).PerformClick();
                         var picker = (ComboBox)dialog.Controls.Find("Typeface", true).Single();

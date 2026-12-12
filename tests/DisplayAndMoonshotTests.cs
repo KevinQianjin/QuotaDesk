@@ -78,7 +78,7 @@ namespace QuotaDesk
                 var ds = cards[Services.DeepSeek]; var km = cards[Services.Kimi];
                 Check(VisibleCards(form).SequenceEqual(new[] { Services.Codex, Services.DeepSeek, Services.Antigravity, Services.Kimi }) &&
                     moon.Calls == 0 && !HasText(ds, "USD 可用餘額") && HasText(ds, "11.50"), "upgrade defaults to Kimi, CNY and the original linked DeepSeek account");
-                InDialog<KeyEditor>(() => Btn(km, "連接金鑰").PerformClick(), d =>
+                InDialog<KeyEditor>(() => CardCommand(km,"連接金鑰").PerformClick(), d =>
                 {
                     Descendants(d).OfType<ComboBox>().Single().SelectedIndex = 1;
                     var key = Descendants(d).OfType<TextBox>().Single(); Check(key.UseSystemPasswordChar && key.Text.Length == 0, "Moonshot key input is masked and blank");
@@ -90,14 +90,14 @@ namespace QuotaDesk
                 deep.Reply = () => TestTransport.Response(200, "{\"is_available\":true,\"balance_infos\":[{\"currency\":\"USD\",\"total_balance\":\"0.0031\",\"granted_balance\":\"0\",\"topped_up_balance\":\"0.0031\"}]}");
                 Btn(form,"重新整理").PerformClick();
                 Until(() => HasText(ds,"美元已隱藏") && !Descendants(ds).OfType<QuotaDial>().Any(), "hiding the only currency never fabricates a zero CNY balance");
-                var usd = Btn(ds,"⋯").ContextMenuStrip.Items.OfType<ToolStripMenuItem>().Single(m => m.Text == "顯示美元餘額");
+                var usd = ds.ContextMenuStrip.Items.OfType<ToolStripMenuItem>().Single(m => m.Text == "顯示美元餘額");
                 int calls = deep.Calls; usd.PerformClick();
                 Check(usd.Checked && HasText(ds, "0.00") && HasText(ds, "USD 可用餘額") && deep.Calls == calls, "card menu reveals cached USD immediately without an extra API call");
                 usd.PerformClick(); deep.Reply = () => TestTransport.Response(200, Good);
                 var refresh = Btn(form,"重新整理"); refresh.PerformClick();
                 Until(() => refresh.Enabled && HasText(ds,"11.50"), "all pending refreshes complete before measuring dialog cancellation");
                 string before = File.ReadAllText(path);
-                InDialog<DisplayForm>(() => Btn(form, "顯示設定").PerformClick(), d =>
+                InDialog<DisplayForm>(() => OpenCardSettings(form), d =>
                 {
                     var list = DisplayList(d); var item = list.Items[Services.Codex]; var target = list.Items[Services.Kimi];
                     int destination = target.Index;
@@ -112,7 +112,7 @@ namespace QuotaDesk
                     item.Checked = false; Btn(d, "取消").PerformClick();
                 });
                 Check(before == File.ReadAllText(path), "cancel leaves original display and cache intact");
-                InDialog<DisplayForm>(() => Btn(form, "顯示設定").PerformClick(), d =>
+                InDialog<DisplayForm>(() => OpenCardSettings(form), d =>
                 {
                     var list = DisplayList(d);
                     foreach (ListViewItem row in list.Items) Check(row.SubItems[1].Text == Services.Frequency(row.Name), "actual update interval is shown for each card");
@@ -129,7 +129,7 @@ namespace QuotaDesk
                     "rounding and hiding leave source precision intact");
                 var last = store.Load().Kimi;
                 moon.ExpectedUrl = ChinaBalance; moon.Reply = () => TestTransport.Response(401, "");
-                InDialog<KeyEditor>(() => Btn(km, "管理連線").PerformClick(), d =>
+                InDialog<KeyEditor>(() => CardCommand(km,"管理連線").PerformClick(), d =>
                 {
                     var select = Descendants(d).OfType<ComboBox>().Single(); Check(select.SelectedIndex == 1, "verified key remembers its platform");
                     select.SelectedIndex = 0; Descendants(d).OfType<TextBox>().Single().Text = "wrong-region"; Btn(d,"驗證並連接").PerformClick();
@@ -145,21 +145,21 @@ namespace QuotaDesk
                 form.Show(); Application.DoEvents();
                 Check(VisibleCards(form).First() == Services.Kimi && !VisibleCards(form).Contains(Services.Codex) && moon.LastKey == "moon-secret",
                     "restart restores saved order, selection and Moonshot endpoint");
-                InDialog<DisplayForm>(() => Btn(form, "顯示設定").PerformClick(), d =>
+                InDialog<DisplayForm>(() => OpenCardSettings(form), d =>
                 {
                     foreach (ListViewItem item in DisplayList(d).Items) item.Checked = false;
                     Btn(d,"套用").PerformClick();
                 });
-                Check(!VisibleCards(form).Any() && HasText(form, "目前沒有顯示卡片") && Btn(form, "顯示設定").Visible, "an empty layout can be reversed");
+                Check(!VisibleCards(form).Any() && HasText(form, "目前沒有顯示卡片") && Btn(form, "設定").Visible, "an empty layout can be reversed");
                 int dCalls = deep.Calls, kCalls = moon.Calls; Btn(form,"重新整理").PerformClick();
                 Until(() => deep.Calls == dCalls+1 && moon.Calls == kCalls+1, "existing API connections refresh independently of card visibility");
-                InDialog<DisplayForm>(() => Btn(form, "顯示設定").PerformClick(), d =>
+                InDialog<DisplayForm>(() => OpenCardSettings(form), d =>
                 {
                     DisplayList(d).Items[Services.Kimi].Checked = true;
                     Btn(d,"套用").PerformClick();
                 });
                 var kimiCard = Descendants(form).OfType<ServiceCard>().Single(c => c.Name == Services.Kimi);
-                InDialog<KeyEditor>(() => Btn(kimiCard,"管理連線").PerformClick(), d => d.DialogResult = DialogResult.Abort);
+                InDialog<KeyEditor>(() => CardCommand(kimiCard,"管理連線").PerformClick(), d => d.DialogResult = DialogResult.Abort);
                 Check(moonVault.Secret == null && store.Load().Kimi == null && deepVault.Secret.Key == "deep-secret" && store.Load().DeepSeek != null,
                     "disconnecting Kimi affects only Kimi");
             }

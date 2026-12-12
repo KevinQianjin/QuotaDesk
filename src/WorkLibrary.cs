@@ -9,7 +9,7 @@ namespace QuotaDesk
 {
     internal sealed partial class GroupWorkspace
     {
-        private void ConfigureTeam(bool suggest,int index=-1)
+        private void ConfigureTeam(bool suggest,int index=-1,CrewMember[] preset=null)
         {
             if(openingHistory || preparing)return;
             var p=EnsureProject();
@@ -17,8 +17,8 @@ namespace QuotaDesk
             var previous=activeView;
             InStudio(room=>{
                 string goal=input.Text.Trim();
-                if(room.EditTeam(goal,suggest,index)){
-                    settings.Single=false;settings.Roles=true;quote=quoteId=null;
+                if(room.EditTeam(goal,suggest,index,preset)){
+                    settings.Smart=false;settings.Single=false;settings.Roles=true;
                     if(ViewRecord(p).Crew!=null && ViewRecord(p).Crew.Goal==goal)input.Clear();
                     SetMode();SaveInput();room.ReloadScene();Navigate(WorkspaceView.Studio);
                 }else if(previous==WorkspaceView.Conversation)Navigate(previous);

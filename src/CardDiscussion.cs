@@ -19,6 +19,7 @@ namespace QuotaDesk
         public DiscussionSeat[] Seats;
         public DiscussionSeat Summary,Solo;
         public bool? Roles {get;set;}
+        public bool Smart {get;set;}
         public Dictionary<string,string> Avatars=new Dictionary<string,string>();
         public bool Single;
         public int Rounds;

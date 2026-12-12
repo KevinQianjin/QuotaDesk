@@ -19,13 +19,13 @@ namespace QuotaDesk
             internal ReplyDocument Document;
             internal bool Answer,Pending;
             internal bool Summary,Expanded,CanFold,Continuation,Slice;
-            internal bool User, Day, Empty, Error;
+            internal bool User, Day, Empty, Error, Replace;
             internal bool HasFull { get { return !Continuation && (Error || CanFold); } }
             internal int Top, Height, Width, BodyHeight,HeaderHeight,MeasuredWidth=-1;
             internal float MeasuredScale;
             internal bool Same(Entry other)
             {
-                return FileCaption==other.FileCaption && Stored==other.Stored && Repair==other.Repair && Key==other.Key && Author==other.Author && Time==other.Time && Body==other.Body && Revision==other.Revision &&
+                return Replace==other.Replace && FileCaption==other.FileCaption && Stored==other.Stored && Repair==other.Repair && Key==other.Key && Author==other.Author && Time==other.Time && Body==other.Body && Revision==other.Revision &&
                     FollowId==other.FollowId && DiscussId==other.DiscussId && DetailId==other.DetailId && Answer==other.Answer && Pending==other.Pending && Summary==other.Summary &&
                     User==other.User && Day==other.Day && Empty==other.Empty && Error==other.Error;
             }
@@ -49,10 +49,10 @@ namespace QuotaDesk
             scroll.Visible=false;contentHeight=0;
         }
         internal Func<string,Action> PendingCrewAction;
-        internal Action<string> FixTurn;
+        internal Action<string> FixTurn,ChangeProvider;
         internal Func<string,Action<IWin32Window>> PendingChargeAction;
         internal Func<string,string> LoadFull;
-        internal Action<string> OpenFile;
+        internal Action<string> OpenFile,ViewLocation;
         private Dictionary<string,string> fileLabels=new Dictionary<string,string>();
         private readonly Button newReply;
         internal void SetFiles(IEnumerable<RelayExport> files)
@@ -157,7 +157,7 @@ namespace QuotaDesk
                     turn.FinishReason=="length"?"調整輸出上限":turn.Target==Services.Codex && turn.CodexTurnId!=null?"核對原回覆":
                     turn.BlockingReceipt!=null?"核對這筆費用":turn.Discussion!=null?"處理這一步":"調整本輪設定";
                 string label;fileLabels.TryGetValue(key,out label);
-                next.Add(new Entry { Key=key,FileCaption=label,Stored=turn.ReplyHash,Excerpt=turn.Reply,Repair=repair,Pending=busy && turn.Target==Services.Codex && turn.State=="處理中",Answer=(state=="已完成" || state=="待存檔") && !string.IsNullOrWhiteSpace(turn.Reply),Summary=turn.GroupFinal || turn.Phase=="討論總結",DetailId=detailReply!=null && state=="已完成" && !string.IsNullOrWhiteSpace(turn.Reply)?turn.Id:null,Error = state == "需處理" || (turn.State=="處理中" && !busy), DiscussId=turn.Discussion==null && turn.State=="已完成" && !string.IsNullOrWhiteSpace(turn.Reply)?turn.Id:null,
+                next.Add(new Entry { Key=key,FileCaption=label,Stored=turn.ReplyHash,Excerpt=turn.Reply,Repair=repair,Replace=repair!=null && ChangeProvider!=null && turn.State!="待存檔" && !busy && TaskRoutes.ServicesList.Contains(turn.Target),Pending=busy && turn.Target==Services.Codex && turn.State=="處理中",Answer=(state=="已完成" || state=="待存檔") && !string.IsNullOrWhiteSpace(turn.Reply),Summary=turn.GroupFinal || turn.Phase=="討論總結",DetailId=detailReply!=null && state=="已完成" && !string.IsNullOrWhiteSpace(turn.Reply)?turn.Id:null,Error = state == "需處理" || (turn.State=="處理中" && !busy), DiscussId=turn.Discussion==null && turn.State=="已完成" && !string.IsNullOrWhiteSpace(turn.Reply)?turn.Id:null,
                     FollowId = followDiscussion!=null && (turn.GroupFinal || turn.Phase=="討論總結") && turn.State=="已完成" ? turn.Id : null,
                     Author = turn.Target, Time = status, Body = string.Join("\n", parts), Revision = version });
             }
@@ -348,10 +348,14 @@ namespace QuotaDesk
                 if(row!=null){var button=row.Controls[name];if(button!=null){button.Text=label;button.SetBounds(inset+x,top+y,w,height);}}
                 x+=w+gap;any=true;
             };
-            if(entry.FileCaption!=null)add("OpenTurnFile",entry.FileCaption);
+            if(entry.FileCaption!=null){
+                add("OpenTurnFile",entry.FileCaption);
+                if(ViewLocation!=null)add("TurnLocation","儲存位置");
+            }
             if(entry.Revision!=null)add("ReplyDraft","查看草稿");
             if(CanRead(entry))add("ReadArticle","閱讀全文");
             if(entry.Repair!=null)add("FixTurn",entry.Repair);
+            if(entry.Replace)add("ReplaceModel","更換模型");
             if(NeedsExpand(entry))add("ReadFull",entry.Error?"查看完整錯誤":entry.Expanded?"收合":"展開全文");
             if(entry.DetailId!=null)add("ExplainReply",onPaper?"追問":"請詳細說明");
             if(entry.FollowId!=null)add("FollowDiscussion","帶入交接對話");
@@ -446,12 +450,19 @@ namespace QuotaDesk
             }
             if(entry.FileCaption!=null && OpenFile!=null){
                 var file=WorkspaceFileUi.Button("OpenTurnFile",entry.FileCaption,true,()=>OpenFile(entry.Key));file.AutoSize=false;file.Font=Ui.Small;file.Padding=Padding.Empty;row.Controls.Add(file);
+                if(ViewLocation!=null){
+                    var place=WorkspaceFileUi.Button("TurnLocation","儲存位置",false,()=>ViewLocation(entry.Key));
+                    place.AutoSize=false;place.Font=Ui.Small;place.Padding=Padding.Empty;row.Controls.Add(place);
+                }
             }
             if (entry.Revision != null)
             {
                 var link = (SoftButton)Ui.Button("查看草稿", false, (s, e) => openDraft(entry.Revision));
                 link.Name = "ReplyDraft"; link.Tag = entry.Revision; link.Pill = true; link.SetColors(ButtonTone.Quiet);
                 link.AutoSize = false; link.Font = Ui.Small; link.Padding = Padding.Empty; row.Controls.Add(link);
+            }
+            if(entry.Replace){
+                var replace=WorkspaceFileUi.Button("ReplaceModel","更換模型",false,()=>ChangeProvider(entry.Key));replace.Font=Ui.Small;replace.Padding=Padding.Empty;replace.AutoSize=false;row.Controls.Add(replace);
             }
             if(entry.Repair!=null){
                 var fix=WorkspaceFileUi.Button("FixTurn",entry.Repair,true,()=>FixTurn(entry.Key));fix.Font=Ui.Small;fix.Padding=Padding.Empty;fix.AutoSize=false;row.Controls.Add(fix);

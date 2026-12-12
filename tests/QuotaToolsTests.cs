@@ -173,8 +173,8 @@ namespace QuotaDesk
                 Application.DoEvents();
                 var card = Descendants(form).OfType<ServiceCard>().Single(c => c.Name == Services.Codex);
                 Func<QuotaRing> ring = () => card.Dials.First().Ring;
-                var more = Btn(card, "⋯");
-                Action settings = () => Btn(form, "顯示設定").PerformClick();
+                var more = card;
+                Action settings = () => OpenCardSettings(form);
                 Action<DisplayForm, bool> toggles = (dialog, apply) =>
                 {
                     var tabs = Descendants(dialog).OfType<TabControl>().Single();

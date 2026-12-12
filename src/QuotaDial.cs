@@ -52,6 +52,7 @@ namespace QuotaDesk
         private string quotaDescription, spoken;
         private Action<QuotaRing> greet;
         private bool pressedActor, greetingKeyDown;
+        private Point? pressedRing;
         internal void SetActor(Scholar character, TheatreCue cue, Action<QuotaRing> interact = null)
         {
             var mood = cue == null ? QuotaMood.Unknown : cue.Mood;
@@ -81,22 +82,27 @@ namespace QuotaDesk
         {
             if (greet != null && Actor != null && Enabled && Visible) greet(this);
         }
+        internal Action Details;
         protected override void OnMouseMove(MouseEventArgs e)
         {
-            base.OnMouseMove(e); Cursor = ActorBounds.Contains(e.Location) ? Cursors.Hand : Cursors.Default;
+            base.OnMouseMove(e); Cursor = Details!=null || ActorBounds.Contains(e.Location) ? Cursors.Hand : Cursors.Default;
         }
         protected override void OnMouseDown(MouseEventArgs e)
         {
             base.OnMouseDown(e);
             pressedActor = e.Button == MouseButtons.Left && ActorBounds.Contains(e.Location);
+            pressedRing=!pressedActor && e.Button==MouseButtons.Left && ClientRectangle.Contains(e.Location)?(Point?)e.Location:null;
             if (pressedActor) Focus();
         }
         protected override void OnMouseUp(MouseEventArgs e)
         {
             bool activate = pressedActor && e.Button == MouseButtons.Left && ActorBounds.Contains(e.Location);
-            pressedActor = false;
+            bool open=pressedRing.HasValue && Math.Abs(pressedRing.Value.X-e.X)<=SystemInformation.DragSize.Width &&
+                Math.Abs(pressedRing.Value.Y-e.Y)<=SystemInformation.DragSize.Height;
+            pressedActor = false;pressedRing=null;
             base.OnMouseUp(e);
             if (activate) Greet();
+            else if(open && Details!=null && e.Button==MouseButtons.Left && ClientRectangle.Contains(e.Location) && !ActorBounds.Contains(e.Location))Details();
         }
         protected override bool IsInputKey(Keys keyData)
         { return Actor != null && (keyData == Keys.Space || keyData == Keys.Enter) || base.IsInputKey(keyData); }

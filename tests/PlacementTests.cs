@@ -54,7 +54,7 @@ namespace QuotaDesk
                 form.Show(); Application.DoEvents();
                 var strip = Application.OpenForms.OfType<FloatingForm>().Single();
                 Check(strip.Visible && !strip.Docked && strip.Location == new Point(54,67), "old enabled display settings restore the free window");
-                InDialog<DisplayForm>(() => Btn(form,"顯示設定").PerformClick(), dialog =>
+                InDialog<DisplayForm>(() => OpenCardSettings(form), dialog =>
                 {
                     var placement = Placement(dialog);
                     Check(placement.Items.Count == 4 && placement.SelectedIndex == 1, "all four placement modes are exposed in settings");
@@ -124,7 +124,7 @@ namespace QuotaDesk
                 var group = ServiceIcons(form);
                 Check(!Application.OpenForms.OfType<FloatingForm>().Any() && group.Values.Count(i=>i.Visible)==2 &&
                     group[Services.Gemini].Visible, "clock-only mode and selected services survive restart");
-                InDialog<DisplayForm>(() => Btn(form,"顯示設定").PerformClick(), dialog =>
+                InDialog<DisplayForm>(() => OpenCardSettings(form), dialog =>
                 {
                     Placement(dialog).SelectedIndex = 3;
                     ((ComboBox)dialog.Controls.Find("FloatTheme",true)[0]).SelectedIndex = 2;
@@ -144,7 +144,7 @@ namespace QuotaDesk
                 Check(form.Visible && strip.Location == anchor && store.Load().Display.FloatX == 54,
                     "docked single click reveals dashboard and dragging cannot overwrite free coordinates");
                 int right = strip.Right, previousWidth = strip.Width;
-                InDialog<DisplayForm>(() => Btn(form,"顯示設定").PerformClick(), dialog =>
+                InDialog<DisplayForm>(() => OpenCardSettings(form), dialog =>
                 {
                     foreach (ListViewItem item in DisplayList(dialog).Items) item.Checked = item.Name == Services.Codex;
                     Btn(dialog,"套用").PerformClick();
@@ -158,7 +158,7 @@ namespace QuotaDesk
                 form.Show(); Application.DoEvents();
                 var strip = Application.OpenForms.OfType<FloatingForm>().Single();
                 Check(strip.Visible && strip.Docked && strip.DarkAppearance && Math.Abs(strip.Opacity-.62)<.005, "docked placement survives restart");
-                InDialog<DisplayForm>(() => Btn(form,"顯示設定").PerformClick(), dialog =>
+                InDialog<DisplayForm>(() => OpenCardSettings(form), dialog =>
                 {
                     Placement(dialog).SelectedIndex=1; Btn(dialog,"套用").PerformClick();
                 });

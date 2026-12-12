@@ -119,7 +119,7 @@ namespace QuotaDesk
                 Func<string, QuotaRing> actor = name => card.Dials.Single(d => d.Caption == name).Ring;
                 Check(actor("每週").Actor == null && actor("5 小時").Actor == null, "new installs keep portraits off");
                 var before = File.ReadAllText(Path.Combine(dir, "theatre-ui.json"));
-                Action open = () => Btn(form, "顯示設定").PerformClick();
+                Action open = () => OpenCardSettings(form);
                 Action<DisplayForm> audition = dialog =>
                 {
                     var tabs = Descendants(dialog).OfType<TabControl>().Single();

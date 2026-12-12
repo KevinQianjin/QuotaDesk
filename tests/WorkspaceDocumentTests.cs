@@ -102,6 +102,10 @@ namespace QuotaDesk
                 send.PerformClick();
                 var pages=(SegmentedBar)group.Controls.Find("GroupPages",true).Single();
                 Until(()=>pages.SelectedIndex==0 && !hub.Busy(p.Id) && group.Controls.Find("OpenTurnFile",true).Any(b=>b.Text=="開啟 Word"),"creating a local document offers Word inline and preserves the current view");
+                InDialog<LocalLocations>(()=>((Button)group.Controls.Find("TurnLocation",true).Single()).PerformClick(),sheet=>{
+                    Check(sheet.Controls.Find("FullLocation",true).Single().Text==hub.Documents.List(p).Single().Path,"the saved reply opens the actual Word file location");
+                    sheet.Close();
+                });
                 pages.SelectedIndex=1;Application.DoEvents();
                 var list=(ListView)group.Controls.Find("LocalDocumentList",true).Single();
                 Check(list.Items.Count==1 && list.SelectedItems[0].Text=="12月3日日記.docx","document displayed next to local file actions");

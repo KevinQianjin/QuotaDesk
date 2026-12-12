@@ -71,7 +71,7 @@ namespace QuotaDesk
                         crewPage.OpenFiles=()=>Navigate(WorkspaceView.Files);
                         crewPage.AttachSelected=()=>share;crewPage.QuotedText=()=>quote;
                         crewPage.Talk=member=>{
-                            settings.Solo=member.Seat();settings.Single=true;settings.Roles=false;share=false;
+                            settings.Solo=member.Seat();settings.Smart=false;settings.Single=true;settings.Roles=false;share=false;
                             settings.Produce=settings.LocalDocument=false;
                             SetMode();SaveInput();Navigate(WorkspaceView.Conversation);
                             status.Text="已選擇 "+member.Service+"。送出前可預覽共享內容。";input.Focus();
@@ -100,7 +100,7 @@ namespace QuotaDesk
         private void OpenSeat(string project,string turn)
         {
             if(project!=projectId)return;
-            settings.Single=false;settings.Roles=true;SetMode();Navigate(WorkspaceView.Studio);crewPage.ReloadScene();crewPage.OpenPendingSeat(project,turn);
+            settings.Smart=false;settings.Single=false;settings.Roles=true;SetMode();Navigate(WorkspaceView.Studio);crewPage.ReloadScene();crewPage.OpenPendingSeat(project,turn);
         }
 
         private void FixTurn(string id)

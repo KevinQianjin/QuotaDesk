@@ -16,13 +16,13 @@ namespace QuotaDesk
         { return ColorPair(light, dark, Dark); }
         internal static Color ColorPair(int light, int dark, bool darkMode)
         { return Color.FromArgb(unchecked((int)0xff000000) | (darkMode ? dark : light)); }
-        public static Color Page { get { return ColorPair(0xF5F5F7, 0x151619); } }
-        public static Color Card { get { return ColorPair(0xFFFFFF, 0x222327); } }
-        public static Color Pine { get { return ColorPair(0x125BC6, 0xB5D4FF); } }
-        public static Color Ink { get { return ColorPair(0x202127, 0xF5F5F7); } }
-        public static Color Muted { get { return ColorPair(0x595D68, 0xBBC0CC); } }
-        public static Color Line { get { return ColorPair(0xDCDDE2, 0x404248); } }
-        public static Color Pale { get { return ColorPair(0xF1F2F5, 0x2D2F34); } }
+        public static Color Page { get { return ColorPair(0xF4F6FA, 0x131720); } }
+        public static Color Card { get { return ColorPair(0xFFFFFF, 0x202632); } }
+        public static Color Pine { get { return ColorPair(0x195DCC, 0xB5D4FF); } }
+        public static Color Ink { get { return ColorPair(0x172437, 0xF5F7FB); } }
+        public static Color Muted { get { return ColorPair(0x56647A, 0xBDC8DB); } }
+        public static Color Line { get { return ColorPair(0xDDE4EF, 0x394354); } }
+        public static Color Pale { get { return ColorPair(0xF0F4F9, 0x2C3544); } }
         public static Color Error { get { return ColorPair(0xA83D37, 0xFFA39B); } }
         public static Color Warning { get { return ColorPair(0x9A4C06, 0xFFBE71); } }
         public static Color HeaderFill { get { return ColorPair(0x25344E, 0x26344E); } }
@@ -164,7 +164,12 @@ namespace QuotaDesk
                 if (form.Owner != null) form.Icon = form.Owner.Icon;
                 StyleTitleBar(form);
                 if (!fitOverview) StyleInputs(form);
-                Rectangle work = Screen.FromControl(form).WorkingArea;
+                Rectangle work = Screen.FromControl(form.Owner??form).WorkingArea;
+                // Keep a small desktop margin and the complete window frame, including the close button.
+                if(!manualScale && work.Width>=820 && work.Height>=600){
+                    int inset=Math.Min(22,Math.Max(8,work.Height/65));
+                    work.Inflate(-inset,-inset);
+                }
                 if (fitOverview)
                 {
                     Size border = form.Size - form.ClientSize;
@@ -177,10 +182,16 @@ namespace QuotaDesk
                     form.Location = new Point(work.Left + (work.Width - form.Width) / 2, work.Top + (work.Height - form.Height) / 2);
                     return;
                 }
-                if (form.Width <= work.Width && form.Height <= work.Height) return;
+                if (manualScale && form.Width <= work.Width && form.Height <= work.Height) return;
                 form.MinimumSize = new Size(Math.Min(form.MinimumSize.Width, work.Width), Math.Min(form.MinimumSize.Height, work.Height));
                 form.Size = new Size(Math.Min(form.Width, work.Width), Math.Min(form.Height, work.Height));
-                form.Location = new Point(work.Left + (work.Width - form.Width) / 2, work.Top + (work.Height - form.Height) / 2);
+                var owner=form.Owner;
+                int x=form.Left,y=form.Top;
+                if(form.StartPosition!=FormStartPosition.Manual){
+                    Rectangle frame=owner!=null && owner.Visible && form.StartPosition==FormStartPosition.CenterParent?owner.Bounds:work;
+                    x=frame.Left+(frame.Width-form.Width)/2;y=frame.Top+(frame.Height-form.Height)/2;
+                }
+                form.Location=new Point(Math.Max(work.Left,Math.Min(work.Right-form.Width,x)),Math.Max(work.Top,Math.Min(work.Bottom-form.Height,y)));
             };
         }
 
@@ -194,6 +205,10 @@ namespace QuotaDesk
                     var text = c as TextBoxBase;
                     c.BackColor = text != null && text.ReadOnly ? Page : Card;
                     c.ForeColor = text != null && text.ReadOnly ? Muted : Ink;
+                    if(text!=null && text.ReadOnly && text.BorderStyle==BorderStyle.None && text is RichTextBox){
+                        for(Control layer=text.Parent;layer!=null && !(layer is Form);layer=layer.Parent)
+                            if(layer is Surface){c.BackColor=Card;c.ForeColor=Ink;break;}
+                    }
                 }
                 else if (c is LinkLabel) ((LinkLabel)c).LinkColor = Pine;
                 if (c.HasChildren) StyleInputs(c);
@@ -205,7 +220,7 @@ namespace QuotaDesk
         internal static void StyleMenu(ContextMenuStrip menu, bool darkMode)
         {
             menu.Font = Body;
-            menu.BackColor = ColorPair(0xFFFFFF, 0x222327, darkMode); menu.ForeColor = ColorPair(0x202127, 0xF5F5F7, darkMode);
+            menu.BackColor = ColorPair(0xFFFFFF, 0x202632, darkMode); menu.ForeColor = ColorPair(0x172437, 0xF5F7FB, darkMode);
             menu.Renderer = new ToolStripProfessionalRenderer(new MenuColors(darkMode));
         }
 
@@ -214,8 +229,8 @@ namespace QuotaDesk
             private readonly Color background, selected, border;
             public MenuColors(bool darkMode)
             {
-                background = ColorPair(0xFFFFFF, 0x222327, darkMode); selected = ColorPair(0xF1F2F5, 0x2D2F34, darkMode);
-                border = ColorPair(0xDCDDE2, 0x404248, darkMode);
+                background = ColorPair(0xFFFFFF, 0x202632, darkMode); selected = ColorPair(0xF0F4F9, 0x2C3544, darkMode);
+                border = ColorPair(0xDDE4EF, 0x394354, darkMode);
             }
             public override Color ToolStripDropDownBackground { get { return background; } }
             public override Color ImageMarginGradientBegin { get { return background; } }
@@ -294,7 +309,7 @@ namespace QuotaDesk
                 BackColor = tone == ButtonTone.Primary ? Ui.Pine : tone == ButtonTone.Quiet ? Ui.Pale : Ui.Card;
                 ForeColor = tone == ButtonTone.Primary ? Ui.Card : Ui.Pine;
                 FlatAppearance.BorderColor = tone == ButtonTone.Primary ? Ui.Pine : Ui.Line;
-                FlatAppearance.MouseOverBackColor = tone == ButtonTone.Primary ? Ui.ColorPair(0x485F84, 0xE3EBFF) : Ui.ColorPair(0xE3EBF4, 0x37475E);
+                FlatAppearance.MouseOverBackColor = tone == ButtonTone.Primary ? Ui.ColorPair(0x1049A5, 0xE3EBFF) : Ui.ColorPair(0xE3EBF4, 0x37475E);
             }
             FlatAppearance.BorderSize = tone == ButtonTone.Quiet ? 0 : 1;
             Invalidate();
@@ -333,7 +348,7 @@ namespace QuotaDesk
             float radius = Math.Min(CornerRadius * 1.4f, CornerRadius * e.Graphics.DpiX / 96f);
             if(Frosted && GlassMaterial.Background(e.Graphics,this)){GlassMaterial.Sheet(e.Graphics,rect,radius);return;}
             using (var shadow = Ui.Rounded(new RectangleF(rect.X, rect.Y + 1.5f, rect.Width, rect.Height), radius))
-            using (var shade = new SolidBrush(Ui.ColorPair(0xDDE4EA, 0x0D111A))) e.Graphics.FillPath(shade, shadow);
+            using (var shade = new SolidBrush(Ui.ColorPair(0xD5DFEE, 0x0D111A))) e.Graphics.FillPath(shade, shadow);
             using (var path = Ui.Rounded(rect, radius))
             using (var brush = new SolidBrush(BackColor))
             using (var pen = new Pen(Header ? Ui.ColorPair(0x25344E, 0x435371) : Ui.Line)) { e.Graphics.FillPath(brush, path); e.Graphics.DrawPath(pen, path); }

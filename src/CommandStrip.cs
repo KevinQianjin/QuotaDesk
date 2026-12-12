@@ -50,8 +50,8 @@ namespace QuotaDesk
             arranging=true;
             try{
                 using(var g=CreateGraphics()){
-                    float scale=g.DpiX/96f;int gap=Math.Max(4,(int)Math.Ceiling(6*scale)),pad=(int)Math.Ceiling(18*scale);
-                    int line=(int)Math.Ceiling(33*scale),y=0,used=0;
+                    float scale=g.DpiX/96f;int gap=Math.Max(4,(int)Math.Ceiling((width>760*scale?9:6)*scale)),pad=(int)Math.Ceiling((width>760*scale?22:18)*scale);
+                    int line=(int)Math.Ceiling((width>760*scale?37:33)*scale),y=0,used=0;
                     var row=new List<Slot>();
                     foreach(var slot in slots.Where(s=>s.Control.Visible)){
                         var c=slot.Control;int min=(int)Math.Ceiling(slot.Minimum*scale);var combo=c as ComboBox;

@@ -76,7 +76,7 @@ namespace QuotaDesk
                     HasText(form, "8 分鐘前") && !summary.Text.Contains("聊天"), "only visible quotas enter the overview");
                 Check(!Application.OpenForms.OfType<FloatingForm>().Any(), "floating is opt-in");
                 int calls = wire.Calls;
-                InDialog<DisplayForm>(() => Btn(form,"顯示設定").PerformClick(), d =>
+                InDialog<DisplayForm>(() => OpenCardSettings(form), d =>
                 {
                     Descendants(d).OfType<TabControl>().Single().SelectedIndex = 1;
                     ((ComboBox)d.Controls.Find("Theme",true)[0]).SelectedIndex = 2;
@@ -106,7 +106,7 @@ namespace QuotaDesk
                 var first = glyphs.Values.OrderBy(g => g.Left).Select(g => g.Name);
                 Check(first.SequenceEqual(VisibleCards(form)) && summary.Text.Contains("1 項額度偏低"), "mini shares the saved main panel order");
                 var ds = Descendants(form).OfType<ServiceCard>().Single(c => c.Name == Services.DeepSeek);
-                Btn(ds,"⋯").ContextMenuStrip.Items.OfType<ToolStripMenuItem>().Single(i => i.Text == "顯示美元餘額").PerformClick();
+                ds.ContextMenuStrip.Items.OfType<ToolStripMenuItem>().Single(i => i.Text == "顯示美元餘額").PerformClick();
                 Check(moneyGlyph.Reading.State == GlanceState.Low && moneyGlyph.AccessibleDescription.Contains("USD 0.00") &&
                     summary.Text.Contains("2 項額度偏低") && store.Load().Display.Theme == "dark" &&
                     store.Load().Display.Floating && !store.Load().Display.MotionEnabled && store.Load().Display.LowUsd == .01m &&

@@ -70,13 +70,14 @@ namespace QuotaDesk
             Directory.CreateDirectory(temp);
             try
             {
-                bool desktop=args.Contains("--memory") || args.Contains("--alpine") || args.Contains("--workbench-perf") || args.Contains("--workbench") || args.Contains("--recovery") || args.Contains("--studio-frames") || args.Contains("--studio-stills") || args.Contains("--crew") || args.Contains("--ui") || args.Contains("--preview") || args.Contains("--work-protocol") ||
+                bool desktop=args.Contains("--simple") || args.Contains("--memory") || args.Contains("--alpine") || args.Contains("--workbench-perf") || args.Contains("--workbench") || args.Contains("--recovery") || args.Contains("--studio-frames") || args.Contains("--studio-stills") || args.Contains("--crew") || args.Contains("--ui") || args.Contains("--preview") || args.Contains("--work-protocol") ||
                     (args.Length==2 && (args[0]=="--task-cards" || args[0]=="--workflow-preview" || args[0]=="--handoff-preview"));
                 if(desktop)
                 {
                     Application.EnableVisualStyles();
                     Application.SetCompatibleTextRenderingDefault(false);
                 }
+                if(args.Length>=1 && args[0]=="--simple"){RunDesktop(()=>SimpleDeskDesktop(temp,args.Length>1?args[1]:null));Console.WriteLine("PASS "+checks+" simplified workbench checks");return 0;}
                 if(args.Length>=1 && args[0]=="--memory"){MemoryRules(temp);RunDesktop(()=>MemoryDesktop(temp,args.Length>1?args[1]:null));Console.WriteLine("PASS "+checks+" memory checks");return 0;}
                 if(args.Length==1 && args[0]=="--automation"){AutomationRules(temp);Console.WriteLine("PASS "+checks+" workflow checks");return 0;}
                 if(args.Length>=2 && args[0]=="--alpine"){RunDesktop(()=>Alpine(temp,args[1],args.Contains("frames")));Console.WriteLine("PASS "+checks+" scene previews");return 0;}
@@ -118,7 +119,7 @@ namespace QuotaDesk
                 {
                     RunDesktop(()=>{
                         if (args.Contains("--preview")) Preview(temp, args);
-                        else { Launching(); MemoryDesktop(temp,null); Desktop(temp); CodexDesktop(temp); CodexAccountDesktop(temp); AntigravityDesktop(temp); DisplayAndMoonshot(temp); PresentationDesktop(temp); TheatreDesktop(temp); QuotaToolsDesktop(temp); PlacementDesktop(temp); OverviewSizes(temp); TypefaceDesktop(temp); FittedSettings(); FloatingPortraits(temp); RelayDesktopChecks(temp); SimpleHandoff(temp,null); WorkspaceDataUi(temp,null); WorkflowUi(temp,null); TaskCardDesktop(temp,null); HandoffLedgerUi(temp,null); }
+                        else { Launching(); SimpleDeskDesktop(temp,null); MemoryDesktop(temp,null); Desktop(temp); CodexDesktop(temp); CodexAccountDesktop(temp); AntigravityDesktop(temp); DisplayAndMoonshot(temp); PresentationDesktop(temp); TheatreDesktop(temp); QuotaToolsDesktop(temp); PlacementDesktop(temp); OverviewSizes(temp); TypefaceDesktop(temp); FittedSettings(); FloatingPortraits(temp); RelayDesktopChecks(temp); SimpleHandoff(temp,null); WorkspaceDataUi(temp,null); WorkflowUi(temp,null); TaskCardDesktop(temp,null); HandoffLedgerUi(temp,null); }
                     });
                 }
                 Console.WriteLine("PASS " + checks + " checks"); return 0;
@@ -272,6 +273,17 @@ namespace QuotaDesk
             foreach (Control c in root.Controls)
             { yield return c; foreach (Control sub in Descendants(c)) yield return sub; }
         }
+        private static void OpenCardSettings(Control form)
+        {
+            var button=Btn(form,"設定");button.PerformClick();
+            var menu=button.ContextMenuStrip;
+            var command=CommandCenter.Commands(menu.Items).Single(i=>i.Name=="Cards");
+            menu.Close();command.PerformClick();
+        }
+        private static ToolStripItem CardCommand(Control card,string text)
+        {
+            return card.ContextMenuStrip.Items.Cast<ToolStripItem>().Single(item=>item.Text==text);
+        }
         private static Button Btn(Control parent, string text)
         {
             return Descendants(parent).OfType<Button>().Single(b => b.Text == text);
@@ -314,7 +326,7 @@ namespace QuotaDesk
 
         private static void ApplyKey(Control deep, string button, string key)
         {
-            InDialog<KeyEditor>(() => Btn(deep, button).PerformClick(), dialog =>
+            InDialog<KeyEditor>(() => CardCommand(deep,button).PerformClick(), dialog =>
             {
                 var secret = Descendants(dialog).OfType<TextBox>().Single();
                 Check(secret.UseSystemPasswordChar && secret.Text.Length == 0, "key field is masked and never prefilled");
@@ -356,7 +368,7 @@ namespace QuotaDesk
                     HasText(other, "61.00%") && HasText(other, "14.00 次"), "legacy Antigravity groups survive in the right cards");
                 Check(HasText(codex, "19.00%") && HasText(gemini, "尚未記錄") && handler.Calls == 0, "sync is optional on upgrade");
                 Btn(form, "重新整理").PerformClick();
-                InDialog<CodexSourceForm>(() => Btn(codex, "本機同步").PerformClick(), d =>
+                InDialog<CodexSourceForm>(() => CardCommand(codex,"本機同步").PerformClick(), d =>
                 {
                     var field = Descendants(d).OfType<TextBox>().Single();
                     field.Text = Path.Combine(dir, "missing-profile"); Btn(d, "啟用同步").PerformClick();
@@ -404,7 +416,7 @@ namespace QuotaDesk
                 form.Show();
                 var codex = Descendants(form).OfType<ServiceCard>().Single(c => c.Name == "Codex");
                 Until(() => HasText(codex, "83.00%"), "enabled settings refresh at next launch");
-                InDialog<CodexSourceForm>(() => Btn(codex, "同步設定").PerformClick(), d => Btn(d, "停用同步").PerformClick());
+                InDialog<CodexSourceForm>(() => CardCommand(codex,"同步設定").PerformClick(), d => Btn(d, "停用同步").PerformClick());
                 Check(HasText(codex, "19.00%") && store.Load().CodexFolder == null && store.Load().CodexSample == null,
                     "disabling restores saved manual allowance and removes local sync settings");
             }
@@ -626,9 +638,9 @@ namespace QuotaDesk
                 var cards = Descendants(form).OfType<ServiceCard>().ToDictionary(c => c.Name);
                 Check(cards.Values.Count(c => c.Visible) == 4 && handler.Calls == 0, "new dashboard never contacts a provider");
                 var codex = cards["Codex"]; var ag = cards["Antigravity"]; var deep = cards["DeepSeek"];
-                Check(form.Text.Contains(Program.Build.ToString(3)) && Btn(ag, "CLI 同步").Visible,
+                Check(form.Text.Contains(Program.Build.ToString(3)) && CardCommand(ag,"CLI 同步").Available,
                     "running version and Antigravity sync can be verified on the fresh dashboard");
-                InDialog<ManualEditor>(() => Btn(codex, "記錄額度").PerformClick(), editor =>
+                InDialog<ManualEditor>(() => CardCommand(codex,"記錄額度").PerformClick(), editor =>
                 {
                     var line = Descendants(editor).OfType<QuotaInput>().First();
                     var amount = Descendants(line).OfType<TextBox>().Single(b => b.AccessibleName == "剩餘額度");
@@ -637,7 +649,7 @@ namespace QuotaDesk
                     amount.Text = "37.5"; Btn(editor, "儲存記錄").PerformClick();
                 });
                 Check(store.Load().Manual["Codex"].Rows[0].Amount == 37.5m && HasText(codex, "37.50%"), "normal save renders and persists");
-                InDialog<ManualEditor>(() => Btn(ag, "記錄額度").PerformClick(), editor =>
+                InDialog<ManualEditor>(() => CardCommand(ag,"記錄額度").PerformClick(), editor =>
                 {
                     Btn(editor, "新增一列").PerformClick();
                     var lines = Descendants(editor).OfType<QuotaInput>().ToList();
@@ -675,13 +687,13 @@ namespace QuotaDesk
                 handler.Pending = new TaskCompletionSource<HttpResponseMessage>();
                 Btn(form, "重新整理").PerformClick();
                 Check(!Btn(form, "正在更新…").Enabled, "overlapping refresh blocked");
-                InDialog<ManualEditor>(() => Btn(codex, "編輯記錄").PerformClick(), editor =>
+                InDialog<ManualEditor>(() => CardCommand(codex,"編輯記錄").PerformClick(), editor =>
                 {
                     Descendants(editor).OfType<TextBox>().First(b => b.AccessibleName == "剩餘額度").Text = "23";
                     Btn(editor, "儲存記錄").PerformClick();
                 });
                 handler.Pending.SetResult(TestTransport.Response(200, Good)); handler.Pending = null;
-                Until(() => Btn(deep, "管理連線").Enabled, "pending refresh completed");
+                Until(() => CardCommand(deep,"管理連線").Enabled, "pending refresh completed");
                 Check(store.Load().Manual["Codex"].Rows[0].Amount == 23, "refresh preserves simultaneous manual edit");
                 form.Close(); Check(!form.Visible && !form.IsDisposed, "close hides to tray");
                 var timer = (System.Windows.Forms.Timer)typeof(Dashboard).GetField("timer", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(form);
@@ -689,7 +701,7 @@ namespace QuotaDesk
                 var calls = handler.Calls;
                 typeof(System.Windows.Forms.Timer).GetMethod("OnTick", BindingFlags.Instance | BindingFlags.NonPublic)
                     .Invoke(timer, new object[] { EventArgs.Empty });
-                Until(() => handler.Calls == calls + 1 && Btn(deep, "管理連線").Enabled, "timer refresh while hidden");
+                Until(() => handler.Calls == calls + 1 && CardCommand(deep,"管理連線").Enabled, "timer refresh while hidden");
                 form.Reveal(); Check(form.Visible, "dashboard reopens");
             }
             using (var icon = LoadIcon())
@@ -710,8 +722,8 @@ namespace QuotaDesk
             {
                 vault.FailRead = false; form.Show(); Application.DoEvents();
                 var deep = Descendants(form).OfType<ServiceCard>().Single(c => c.Name == "DeepSeek");
-                Until(() => Btn(deep, "管理連線").Enabled, "restored connection refreshed on startup");
-                InDialog<KeyEditor>(() => Btn(deep, "管理連線").PerformClick(), dialog => dialog.DialogResult = DialogResult.Abort);
+                Until(() => CardCommand(deep,"管理連線").Enabled, "restored connection refreshed on startup");
+                InDialog<KeyEditor>(() => CardCommand(deep,"管理連線").PerformClick(), dialog => dialog.DialogResult = DialogResult.Abort);
                 Check(vault.Secret == null && store.Load().DeepSeek == null && HasText(deep, "尚未連接"), "confirmed disconnect clears key and balance");
                 Check(store.Load().Manual.Count == 2, "disconnect preserves manual accounts");
             }

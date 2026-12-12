@@ -49,7 +49,7 @@ namespace QuotaDesk
             var head=Row(157,-1,90,100);head.Controls.Add(Ui.Label(titleName,Ui.Heading,Ui.Ink),0,0);head.Controls.Add(projects,1,0);
             create=B("CrewNewProject","新增專案",false,()=>Guard(NewProject));head.Controls.Add(create,2,0);configure=B("CrewConfigure","分工設定",false,()=>Guard(Setup));head.Controls.Add(configure,3,0);grid.Controls.Add(head,0,0);
             if(embedded){projects.Visible=create.Visible=false;head.GetControlFromPosition(0,0).Text="";grid.Padding=new Padding(4);}
-            var toolbar=new CommandStrip();toolbar.Add(pages);toolbar.Add(status,66,true);status.AutoEllipsis=true;
+            var toolbar=new CommandStrip{Name="SceneTools"};toolbar.Add(pages);toolbar.Add(status,66,true);status.AutoEllipsis=true;
             motion.Checked=allowMotion;scene.Motion=allowMotion;motion.Anchor=AnchorStyles.None;toolbar.Add(motion);var views=new ContextMenuStrip();
             string[] angles={"全室","側面","俯視","正面","主管席","檔案櫃"};
             for(int i=0;i<angles.Length;i++){int index=i;views.Items.Add(angles[i],null,(s,e)=>scene.Camera(index));}
@@ -107,7 +107,35 @@ namespace QuotaDesk
             });
             scene.ProjectScreen+=()=>Guard(ProjectLatest);
             scene.LibraryOpened+=()=>Guard(()=>OpenMemory(null));
-            bool fitting=false;
+            bool fitting=false,toolsShown=!embedded;
+            if(embedded){
+                toolbar.BackColor=Ui.Card;
+                toolbar.Visible=false;
+                toolbar.Dock=DockStyle.Top;
+                stage.Controls.Add(toolbar);toolbar.BringToFront();
+                // Overlay the toolbar. Showing it must not resize the scene under the pointer.
+                Action<bool> reveal=visible=>{
+                    if(toolsShown==visible)return;
+                    toolsShown=visible;toolbar.Visible=visible;
+                    if(visible)toolbar.BringToFront();
+                };
+                revealTools=()=>{reveal(true);camera.Focus();};
+                scene.MouseMove+=(s,e)=>{if(e.Y<=Math.Max(30,Ui.Body.Height*2) && e.Button==MouseButtons.None)reveal(true);};
+                clock.Tick+=(s,e)=>{
+                    if(pages.SelectedIndex!=0 || views.Visible || toolbar.ContainsFocus || readingTurn!=null || director.Running || state!=null && state.InFlight!=null){
+                        reveal(true);return;
+                    }
+                    var point=stage.PointToClient(Cursor.Position);
+                    reveal(stage.ClientRectangle.Contains(point) && point.Y<=(toolsShown?toolbar.Height+15:Math.Max(32,Ui.Body.Height*2)));
+                };
+                pages.Changed+=()=>{
+                    if(pages.SelectedIndex!=0){
+                        grid.Controls.Add(toolbar,0,1);toolbar.Dock=DockStyle.Fill;reveal(true);
+                    }else{
+                        toolbar.Dock=DockStyle.Top;stage.Controls.Add(toolbar);toolbar.BringToFront();
+                    }
+                };
+            }
             Action fit=()=>{
                 if(fitting || !IsHandleCreated)return;fitting=true;grid.SuspendLayout();
                 try{
@@ -122,7 +150,10 @@ namespace QuotaDesk
                         head.ColumnStyles[2].Width=CommandStrip.TextWidth(g,create.Text,create.Font)+24*scale;
                         head.ColumnStyles[3].Width=CommandStrip.TextWidth(g,configure.Text,configure.Font)+24*scale;
                         grid.RowStyles[0].Height=embedded?0:Math.Max((int)(44*scale),projects.PreferredHeight+12*scale);
-                        grid.RowStyles[1].Height=toolbar.RequiredHeight(width)+6*scale;
+                        if(embedded && pages.SelectedIndex==0){
+                            grid.RowStyles[1].Height=0;
+                            if(toolsShown)toolbar.Height=toolbar.RequiredHeight(Math.Max(1,stage.ClientSize.Width-stage.Padding.Horizontal))+(int)(6*scale);
+                        }else grid.RowStyles[1].Height=toolbar.RequiredHeight(width)+6*scale;
                         grid.RowStyles[5].Height=bar.RequiredHeight(width)+6*scale;
                         if(embedded){
                             grid.RowStyles[3].Height=projected?0:Math.Max(lastGuide.Font.Height+7,32*scale);
@@ -154,6 +185,8 @@ namespace QuotaDesk
             grid.ResumeLayout(false);log.Visible=files.Visible=false;Load+=(s,e)=>{if(!embedded)LoadProjects(hub.Store.Index.LastCrewProject);fit();};VisibleChanged+=(s,e)=>fit();
             FormClosing+=(s,e)=>{if(director.Running && e.CloseReason==CloseReason.UserClosing){e.Cancel=true;Hide();}else director.Stop();};
         }
+        private Action revealTools;
+        internal void ShowTools(){if(revealTools!=null)revealTools();}
         internal void RefreshVisibility()
         {
             var owner=TopLevelControl as Form;
@@ -197,7 +230,7 @@ namespace QuotaDesk
         private bool projected;
         private Action<bool> simplify;
         internal void ReloadScene(){RefreshState(true);}
-        internal bool EditTeam(string goal=null,bool suggest=false,int index=-1){return EditSettings(current,goal,suggest,index);}
+        internal bool EditTeam(string goal=null,bool suggest=false,int index=-1,CrewMember[] preset=null){return EditSettings(current,goal,suggest,index,preset);}
         internal bool Projected{get{return projected;}}
         internal void SendGuide(string value){director.Guide(EnsureProject(),value);scene.BossDirected();RefreshState(false);}
         internal bool StartWithGuidance(string value)
@@ -240,7 +273,7 @@ namespace QuotaDesk
         private RelayProject EnsureProject(){if(current==null)StoreProject(NewRecord());return current;}
         private void NewProject(){if(!director.Running)EditSettings(null);}
         private void Setup(){EditSettings(current);}
-        private bool EditSettings(RelayProject existing,string goal=null,bool suggest=false,int index=-1)
+        private bool EditSettings(RelayProject existing,string goal=null,bool suggest=false,int index=-1,CrewMember[] preset=null)
         {
             var p=existing??NewRecord();var initial=existing==null?CrewState.Defaults(hub.Api.ConnectedRegion(Services.DeepSeek).HasValue):director.Read(p);
             if(string.IsNullOrWhiteSpace(initial.Goal) && projected && state!=null && state.Members.Length>=2){
@@ -259,7 +292,7 @@ namespace QuotaDesk
             if(initial.Goal==CrewState.Unassigned)initial.Goal="";
             if(!string.IsNullOrWhiteSpace(goal) && (string.IsNullOrWhiteSpace(initial.Goal) || suggest))initial.Goal=CrewState.TextCheck(goal,1400,"專案目標");
             using(var d=new CrewSetup(hub,p,initial)){
-                if(suggest)d.Suggest();d.SelectSeat(index);
+                if(preset!=null)d.ApplyTemplate(preset);else if(suggest)d.Suggest();d.SelectSeat(index);
                 if(d.ShowDialog(this)!=DialogResult.OK)return false;
                 if(existing==null){p.Name=RelayJson.Short(d.Settings.Goal.Split('\n')[0],45);StoreProject(p);}
                 var config=d.Settings;bool restart=d.Restart,carry=d.Carry,clear=d.ClearInstructions,autoReview=d.AutomaticReview;

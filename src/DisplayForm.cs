@@ -27,7 +27,7 @@ namespace QuotaDesk
         internal bool OpenWorkbenchAfterApply {get;private set;}
         public DisplayForm(DisplayOptions current) : this(current, false) { }
 
-        public DisplayForm(DisplayOptions current, bool showFloating, IEnumerable<QuotaTarget> quotas = null, QuotaTarget quotaTarget = null, Action workbench = null)
+        public DisplayForm(DisplayOptions current, bool showFloating, IEnumerable<QuotaTarget> quotas = null, QuotaTarget quotaTarget = null, Action workbench = null, int startingPage = 0)
         {
             Ui.ConfigureForm(this, "顯示設定", DesignSize, manualScale: true);
             StartPosition = FormStartPosition.CenterParent; MinimizeBox = false; MaximizeBox = true; ShowInTaskbar = false;
@@ -184,7 +184,8 @@ namespace QuotaDesk
             LayoutMetrics = new SettingsLayout(this);
             if (quotaTarget != null) tabs.SelectedTab = theatreTab;
             else if (showFloating) tabs.SelectedTab = floatTab;
-            Shown += (s,e) => { list.Items[0].Selected = true; list.Items[0].Focused = true; if (showFloating) placement.FocusPosition(); else if (quotaTarget != null) theatre.SelectNextControl(null, true, true, true, false); else list.Focus(); UpdateButtons(); };
+            else if (startingPage > 0 && startingPage < tabs.TabCount) tabs.SelectedIndex = startingPage;
+            Shown += (s,e) => { list.Items[0].Selected = true; list.Items[0].Focused = true; if (showFloating) placement.FocusPosition(); else if (quotaTarget != null) theatre.SelectNextControl(null, true, true, true, false); else if (startingPage == 0) list.Focus(); UpdateButtons(); };
         }
 
         protected override void OnLoad(EventArgs e)

@@ -26,7 +26,7 @@ namespace QuotaDesk
         private readonly Surface masthead = new Surface { Frosted=true, Dock = DockStyle.None, CornerRadius = 23, BackColor = Ui.Card };
         private readonly OverviewLabel title = new OverviewLabel("額度總覽", TextRole.Large, Ui.Ink), footer;
         private readonly OverviewLabel summary = new OverviewLabel("", TextRole.Small, Ui.Muted) { Name = "OverviewSummary" };
-        private readonly OverviewLabel empty = new OverviewLabel("目前沒有顯示卡片。可在「顯示設定」選擇服務。", TextRole.Body, Ui.Muted, true, true);
+        private readonly OverviewLabel empty = new OverviewLabel("目前沒有顯示卡片。可在「設定 → 一般 → 額度卡片與排序」選擇服務。", TextRole.Body, Ui.Muted, true, true);
         private readonly Button refresh, settings, workButton, studioButton,crewButton;
         private readonly PictureBox icon;
         private Dictionary<QuotaTarget, TheatreCue> cues = new Dictionary<QuotaTarget, TheatreCue>();
@@ -253,7 +253,7 @@ namespace QuotaDesk
             }
             var parts = new List<string>(2);
             if (low > 0) parts.Add(low + " 項額度偏低");
-            if (soonest != null) parts.Add("下次重設　" + service + " / " + soonest.Caption + "　" + LocalTime.Remaining(soonest.ResetUtc.Value, now) + "後");
+            if (soonest != null) parts.Add("下次重設　" + service + (service.EndsWith(soonest.Caption??"",StringComparison.OrdinalIgnoreCase)?"":" / " + soonest.Caption) + "　" + LocalTime.Remaining(soonest.ResetUtc.Value, now) + "後");
             summary.Text = string.Join("　·　", parts); summary.Visible = parts.Count > 0;
             UpdateTheatre(now);
             if (IsHandleCreated && Visible) using (var g = CreateGraphics()) Arrange(g.DpiX);
@@ -285,17 +285,18 @@ namespace QuotaDesk
                 int entries = bands.Sum(r => r.Left.Count + (r.Right == null ? 0 : r.Right.Count));
                 float designHeight = (count <= 2 ? 330 : 450) + 62 * (float)Math.Sqrt(Math.Max(1, entries));
                 float s = Math.Max(.1f, Math.Min(dpi / 96f, Math.Min(w / 820f, h / designHeight)));
-                int margin = (int)Math.Ceiling(18 * s), gap = (int)Math.Ceiling(12 * s);
-                int px = (int)Math.Ceiling(14 * s), py = (int)Math.Ceiling(7 * s);
-                int upper = (int)Math.Ceiling(10 * s), mastHeight = (int)Math.Ceiling(62 * s);
-                int head=upper+mastHeight+gap,foot=(int)Math.Ceiling((studioButton!=null && h>=520*s?43:30)*s);
-                int logo = (int)Math.Ceiling(34 * s), bw = (int)Math.Ceiling(101 * s), bh = (int)Math.Ceiling(33 * s);
+                bool spacious=h>=720*s && w>=900*s && count<=2 && entries<=6;
+                int margin = (int)Math.Ceiling((spacious?24:18) * s), gap = (int)Math.Ceiling((spacious?16:12) * s);
+                int px = (int)Math.Ceiling((spacious?20:14) * s), py = (int)Math.Ceiling((spacious?10:7) * s);
+                int upper = (int)Math.Ceiling((spacious?18:10) * s), mastHeight = (int)Math.Ceiling((spacious?74:62) * s);
+                int head=upper+mastHeight+gap,foot=(int)Math.Ceiling((studioButton!=null && h>=520*s?(spacious?60:43):30)*s);
+                int logo = (int)Math.Ceiling((spacious?40:34) * s), bw = (int)Math.Ceiling(101 * s), bh = (int)Math.Ceiling((spacious?38:33) * s);
                 int width = w - 2 * margin;
                 masthead.SetBounds(margin, upper, width, mastHeight);
                 icon.SetBounds(px, (mastHeight - logo) / 2, logo, logo);
                 int titleX = px + logo + gap, buttonX = width - px - 2 * bw - gap;
                 int titleWidth = buttonX - gap - titleX, titleH = summary.Text.Length == 0 ? mastHeight : (int)Math.Ceiling(33 * s);
-                int titleY = summary.Text.Length == 0 ? 0 : (int)Math.Ceiling(3 * s);
+                int titleY = summary.Text.Length == 0 ? 0 : (int)Math.Ceiling((spacious?7:3) * s);
                 title.Place(fonts, new Rectangle(titleX, titleY, titleWidth, titleH), 24 * s);
                 summary.Place(fonts, new Rectangle(titleX, titleY + titleH, titleWidth, Math.Max(0, mastHeight - 2 * titleY - titleH)), 12 * s);
                 settings.SetBounds(buttonX, (mastHeight - bh) / 2, bw, bh); refresh.SetBounds(width - px - bw, (mastHeight - bh) / 2, bw, bh);
@@ -305,7 +306,7 @@ namespace QuotaDesk
                 {
                     button.Font=fonts.At(Ui.Bold,14*s);
                     int size=TextRenderer.MeasureText(button.Text,button.Font).Width+2*px;
-                    int navHeight=Math.Min(foot-1,(int)Math.Ceiling(34*s));
+                    int navHeight=Math.Min(foot-1,(int)Math.Ceiling((spacious?40:34)*s));
                     edge-=size;button.SetBounds(edge,h-foot+(foot-navHeight)/2,size,navHeight);edge-=gap;
                 }
                 footer.Place(fonts,new Rectangle(margin,h-foot,Math.Max(1,edge-margin),foot),12*s);

@@ -21,6 +21,9 @@ namespace QuotaDesk
                 if(studio==null || studio.IsDisposed)
                     studio=new GroupWorkspace(relay,(service,owner)=>ManageKey(service==Services.Kimi?kimi:deep,owner),
                         allowMotion:CurrentDisplay().MotionEnabled && Ui.AllowsMotion());
+                studio.RecordLocation=store;
+                studio.DisplayPage=page=>ConfigureDisplay(false,null,page);
+                studio.ConnectionPage=ConnectionSettings;
                 if(!studio.Visible)studio.Show(this);
                 if(studio.WindowState==FormWindowState.Minimized)studio.WindowState=FormWindowState.Normal;
                 if(handoff)studio.ShowHandoff();

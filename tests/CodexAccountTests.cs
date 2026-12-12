@@ -85,7 +85,7 @@ namespace QuotaDesk
             {
                 form.Show(); Application.DoEvents();
                 var card = Descendants(form).OfType<ServiceCard>().Single(c => c.Name == Services.Codex);
-                var item = Btn(card, "⋯").ContextMenuStrip.Items.OfType<ToolStripMenuItem>().Single(i => i.Text == "立即查詢帳戶額度");
+                var item = card.ContextMenuStrip.Items.OfType<ToolStripMenuItem>().Single(i => i.Text == "立即查詢帳戶額度");
                 Check(store.Load().CodexSample == null, "opening the UI does not start a cloud account query");
                 item.PerformClick();
                 Until(() => HasText(card, "62.50%") && HasText(card, "Codex 官方 CLI 查詢") && item.Enabled, "real CLI pipe updates card even without local sync");

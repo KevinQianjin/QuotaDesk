@@ -81,7 +81,7 @@ namespace QuotaDesk
             writes.Checked=RoleCatalog.Writer(name);reviewer.Checked=name=="驗核者";Commit();
             summary.Text=writes.Checked?"此席建議可寫入，儲存時會確認新增權限。":"已套用角色，仍可自行修改下方任務。";
         }
-        private void ApplyTemplate(CrewMember[] template)
+        internal void ApplyTemplate(CrewMember[] template)
         {
             Commit();
             var draft=RoleCatalog.Merge(members,RoleCatalog.Portable(template));

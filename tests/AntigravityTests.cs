@@ -222,12 +222,12 @@ namespace QuotaDesk
             {
                 form.Show(); Application.DoEvents();
                 var ag = form.Controls.Find("Antigravity", true).Single();
-                InDialog<AntigravityForm>(() => Btn(ag, "CLI 同步").PerformClick(), d => Btn(d, "啟用同步").PerformClick());
+                InDialog<AntigravityForm>(() => CardCommand(ag,"CLI 同步").PerformClick(), d => Btn(d, "啟用同步").PerformClick());
                 Until(()=>HasText(ag, "16.00%") && HasText(ag, "AG-01") && setup.IsActive(setup.Current()), "first-run UI keeps manual record until first report");
                 InvokeHelper(setup, setup.Current().Id, "{\"quota\":{\"claude-weekly\":{}}}");
                 Btn(form, "重新整理").PerformClick(); Application.DoEvents();
                 Until(()=>HasText(ag, "AG-03") && HasText(ag, "16.00%"), "a callback without Gemini has a reason and keeps the manual reading");
-                InDialog<AntigravityForm>(() => Btn(ag, "同步設定").PerformClick(), d =>
+                InDialog<AntigravityForm>(() => CardCommand(ag,"同步設定").PerformClick(), d =>
                 {
                     Check(HasText(d, "AG-03") && Btn(d, "測試接收器") != null && Btn(d, "開啟 CLI") != null,
                         "active settings expose the last real receipt separately from the self-test and launch actions");
@@ -260,7 +260,7 @@ namespace QuotaDesk
                 var ag = form.Controls.Find("Antigravity", true).Single();
                 Until(()=>HasText(ag, "93.78%") && handler.Calls == 0, "restart restores the last report without network and without CLI running");
                 Check(HasText(ag, "無法讀取 Antigravity 同步設定"), "cache and config failure can both be seen on restart");
-                InDialog<AntigravityForm>(() => Btn(ag, "同步設定").PerformClick(), d =>
+                InDialog<AntigravityForm>(() => CardCommand(ag,"同步設定").PerformClick(), d =>
                 {
                     Check(HasText(d, "無法讀取同步設定"), "invalid CLI settings are visible when opening the dialog");
                     Btn(d, "關閉").PerformClick();
@@ -268,7 +268,7 @@ namespace QuotaDesk
                 File.WriteAllText(setup.SettingsPath, settings);
                 Btn(form, "重新整理").PerformClick(); Application.DoEvents();
                 Until(()=>HasText(ag, "93.78%") && !HasText(ag, "無法讀取"), "refresh recovers when the configuration is repaired");
-                InDialog<AntigravityForm>(() => Btn(ag, "同步設定").PerformClick(), d => Btn(d, "停用同步").PerformClick());
+                InDialog<AntigravityForm>(() => CardCommand(ag,"同步設定").PerformClick(), d => Btn(d, "停用同步").PerformClick());
                 Until(()=>HasText(ag, "16.00%") && !HasText(ag, "93.78%") && setup.Current() == null, "disabling in the UI restores the original manual record");
             }
         }

@@ -17,7 +17,7 @@ namespace QuotaDesk
             var layout = Ui.Table(1, 7); layout.Padding = new Padding(20); Ui.Col(layout, -100);
             foreach (int h in new[] { 38, 57, 24, 36, -1, 25, 42 }) Ui.Row(layout, h);
             layout.Controls.Add(Ui.Label("Codex 本機同步", Ui.Heading, Ui.Ink), 0, 0);
-            layout.Controls.Add(Ui.Label("Codex 寫入新額度時自動更新，另每 " + Services.CodexSeconds + " 秒補查。閒置時可在卡片的 ⋯ 選「立即查詢帳戶額度」。", Ui.Body, Ui.Muted), 0, 1);
+            layout.Controls.Add(Ui.Label("Codex 寫入新額度時自動更新，另每 " + Services.CodexSeconds + " 秒補查。閒置時可在卡片上按右鍵選「立即查詢帳戶額度」。", Ui.Body, Ui.Muted), 0, 1);
             layout.Controls.Add(Ui.Label("Codex 工作階段資料夾", Ui.Bold, Ui.Ink), 0, 2);
             var field = Ui.Table(2, 1); Ui.Col(field, -100); Ui.Col(field, 75);
             var path = new TextBox { AccessibleName = "工作階段資料夾", Dock = DockStyle.Fill, Text = current ?? CodexUsage.DefaultFolder() };

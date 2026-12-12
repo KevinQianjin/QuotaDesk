@@ -12,7 +12,7 @@ namespace QuotaDesk
 {
     internal sealed partial class Dashboard : Form
     {
-        private const string DefaultFooter = "本機時間  ·  關閉視窗後可從系統匣開啟";
+        private const string DefaultFooter = "點圓環看詳情  ·  拖標題排序  ·  Ctrl + K 搜尋";
         private const string SetupHint = "可啟用 Codex 或 Antigravity 同步，或連接 DeepSeek、Kimi 金鑰。";
         private sealed class BalanceAccount
         {
@@ -83,21 +83,26 @@ namespace QuotaDesk
             }
             InterfaceTypeface.Use(CurrentDisplay().Typeface);
             Ui.UseTheme(CurrentDisplay().Theme);GlassMaterial.Configure(CurrentDisplay().GlassEnabled);
-            Ui.ConfigureForm(this, Program.WindowTitle, new Size(1056, 738), true);
+            Ui.ConfigureForm(this, Program.WindowTitle, new Size(1104, 790), true);
             MinimumSize = new Size(560, 390); Icon = icon;
             footer.ForeColor = writable ? Ui.Muted : Ui.Error;
             if (!string.IsNullOrWhiteSpace(data.CodexFolder)) journal = new CodexUsage(data.CodexFolder);
             history = new QuotaHistory(store.Sidecar("history"), writable && CurrentDisplay().CanReplay);
             work = new WorkSession(store.Sidecar("work.json"));
             refresh = Ui.Button("重新整理", true, (s, e) => RequestRefresh());
-            var display = Ui.Button("顯示設定", false, (s, e) => ConfigureDisplay()); display.Enabled = writable;
+            var display = Ui.Button("設定", false, (s, e) => OpenSettings((Control)s));
+            display.Name="DashboardSettings";display.Enabled=writable;display.ContextMenuStrip=overviewMenu;
+            BuildMenu();
             cards.Add(Services.Codex, new ServiceCard(Services.Codex, "Codex", () => Edit(Services.Codex), ConfigureCodex));
             cards.Add(Services.DeepSeek, new ServiceCard(Services.DeepSeek, "DeepSeek", () => ManageKey(deep)));
             cards.Add(Services.Kimi, new ServiceCard(Services.Kimi, Services.Caption(Services.Kimi), () => ManageKey(kimi)));
             cards.Add(Services.Gemini, new ServiceCard(Services.Gemini, Services.Caption(Services.Gemini), () => Edit(Services.Gemini)));
             cards.Add(Services.Antigravity, new ServiceCard(Services.Antigravity, Services.Caption(Services.Antigravity), () => Edit(Services.Antigravity), ConfigureAntigravity));
             cards.Add(Services.Other, new ServiceCard(Services.Antigravity, Services.Caption(Services.Other), () => Edit(Services.Antigravity, true)) { Name = Services.Other });
-            foreach (var card in cards.Values) card.EditCharacter += target => ConfigureDisplay(false, target);
+            foreach (var card in cards.Values){
+                card.EditCharacter += target => ConfigureDisplay(false, target);
+                card.MoveRequested+=DropService;
+            }
             BindQuotaTools();
             cards[Services.DeepSeek].AddUsdOption(ToggleUsd);
             accountAction = cards[Services.Codex].AddAccountOption(QueryCodexAccount);
@@ -309,14 +314,14 @@ namespace QuotaDesk
             UpdateClockTimer();
         }
 
-        private void ConfigureDisplay(bool showFloating = false, QuotaTarget target = null)
+        private void ConfigureDisplay(bool showFloating = false, QuotaTarget target = null, int page=0)
         {
             if (!writable || closing || editingDisplay) return;
             editingDisplay = true; previewPosition = null;
             try
             {
                 var targets = cards.Values.SelectMany(card => card.Dials).Select(d => d.Ring.Target).Where(q => q != null).ToList();
-                using (var dialog = new DisplayForm(CurrentDisplay(), showFloating, targets, target, OpenRelay))
+                using (var dialog = new DisplayForm(CurrentDisplay(), showFloating, targets, target, OpenRelay, page))
                 {
                     dialog.FloatingPreviewChanged += draft =>
                     {
@@ -352,6 +357,16 @@ namespace QuotaDesk
             try { store.Save(next); }
             catch (Exception) { MessageBox.Show(this, "無法儲存顯示設定。請檢查資料夾權限及磁碟空間。", "顯示設定"); return false; }
             data = next; return true;
+        }
+
+        private void DropService(ServiceCard from,Point at)
+        {
+            if(!writable || editingDisplay || closing)return;
+            var to=cards.Values.FirstOrDefault(c=>c.Visible && c.ClientRectangle.Contains(c.PointToClient(at)));
+            if(to==null || to==from)return;
+            var options=CurrentDisplay().Copy();var order=options.Order;
+            int pos=order.IndexOf(to.Name);if(pos<0 || !order.Remove(from.Name))return;
+            order.Insert(pos,from.Name);SaveDisplay(options);
         }
 
         private void SaveDisplay(DisplayOptions options)
@@ -611,14 +626,17 @@ namespace QuotaDesk
         {
             bool updating = deep.Busy || kimi.Busy || (foregroundRead != null && foregroundRead == journal);
             refresh.Enabled = trayRefresh.Enabled = !updating && !deep.Editing && !kimi.Editing && writable;
-            refresh.Text = updating ? "正在更新…" : "重新整理";
+            refresh.Text = updating && (manualRefresh || foregroundRead!=null) ? "正在更新…" : "重新整理";
             if (footer.Text == SetupHint && HasConnections) footer.Text = DefaultFooter;
         }
 
+        private bool manualRefresh;
         private async void RequestRefresh()
         {
             if (!refresh.Enabled || closing) return;
-            await Task.WhenAll(SyncAntigravity(true), SyncCodex(true, true), RefreshBalance(deep), RefreshBalance(kimi));
+            manualRefresh=true;
+            try { await Task.WhenAll(SyncAntigravity(true), SyncCodex(true, true), RefreshBalance(deep), RefreshBalance(kimi)); }
+            finally { manualRefresh=false; if(!closing)UpdateRefreshButton(); }
             if (!closing && !HasConnections) footer.Text = SetupHint;
         }
 
@@ -717,7 +735,7 @@ namespace QuotaDesk
                 if (codexWatch != null) codexWatch.Dispose();
                 if (floating != null) floating.Dispose();
                 if (clockIcons != null) clockIcons.Dispose();
-                tray.Visible = false; tray.Dispose(); trayIcon.Dispose(); trayMenu.Dispose(); deep.Api.Dispose(); kimi.Api.Dispose(); lifetime.Dispose();
+                tray.Visible = false; tray.Dispose(); trayIcon.Dispose(); trayMenu.Dispose(); overviewMenu.Dispose(); deep.Api.Dispose(); kimi.Api.Dispose(); lifetime.Dispose();
             }
             base.Dispose(disposing);
         }

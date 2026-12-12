@@ -51,7 +51,7 @@ namespace QuotaDesk
             switch (service)
             {
                 case Codex:
-                    return "啟用本機同步後，Codex 一寫入額度回報，總覽與浮窗就會更新。每 " + CodexSeconds + " 秒也會補查本機記錄。閒置時可在 ⋯ 選「立即查詢帳戶額度」，透過已登入 ChatGPT 的官方 CLI 查詢。";
+                    return "啟用本機同步後，Codex 一寫入額度回報，總覽與浮窗就會更新。每 " + CodexSeconds + " 秒也會補查本機記錄。閒置時可在卡片上按右鍵選「立即查詢帳戶額度」，透過已登入 ChatGPT 的官方 CLI 查詢。";
                 case Antigravity:
                     return "啟用「CLI 同步」後，面板每 " + AntigravitySeconds + " 秒或按「重新整理」時讀取本機回報。新數值來自已登入的 Windows 版 Antigravity CLI。可在 CLI 輸入 /usage 查看額度，按 Esc 回到提示列，讓狀態列送出回報。";
                 case DeepSeek:

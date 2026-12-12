@@ -20,7 +20,7 @@ namespace QuotaDesk
         private readonly ListBox list=new ListBox{Name="BookEntries",Dock=DockStyle.Fill,BorderStyle=BorderStyle.None,IntegralHeight=false,DrawMode=DrawMode.OwnerDrawFixed};
         private readonly RichTextBox reader=Reader("MemoryDetails");
         private readonly Label detail=Ui.Label("",Ui.Small,Ui.Muted),heading=Ui.Label("",Ui.Bold,Ui.Ink);
-        private readonly CheckBox share=new CheckBox{Name="ShareMemory",Text="工作模型可使用專案記憶",AutoSize=true};
+        private readonly SettingsChoice mode=Choice("MemoryMode","專案隔離","智慧記憶（推薦）","無記憶對話…","進階自訂…");
         private readonly Button source,edit,more,add;
         private bool loading;
         private int Page {get{return pages.SelectedIndex;}}
@@ -53,7 +53,7 @@ namespace QuotaDesk
             top.Add(Ui.Label("記憶中心",Ui.Heading,Ui.Ink),130,true);
             top.Add(ActionButton("DigestNow","AI 整理",Digest));
             top.Add(ActionButton("Privacy","對話與隱私",()=>{Privacy(this,hub,project);Reload();}));
-            top.Add(ActionButton("Isolated","無記憶對話",()=>{using(var sheet=new PrivateDiscussion(hub,project))sheet.ShowDialog(this);}));
+
             grid.Controls.Add(pages,0,1);
             var filters=Ui.Table(3,1);Ui.Col(filters,64);Ui.Col(filters,-1);Ui.Col(filters,124);Ui.Row(filters,-1);
             filters.Controls.Add(Ui.Label("搜尋",Ui.Small,Ui.Muted),0,0);
@@ -71,7 +71,7 @@ namespace QuotaDesk
             more=ActionButton("MemoryMore","更多 ▾",MenuForItem);actions.Add(more);
             actions.MetricsChanged+=()=>{if(actions.IsHandleCreated)body.RowStyles[2].Height=actions.RequiredHeight(actions.Width)+6;};
             detail.AutoEllipsis=true;grid.Controls.Add(detail,0,4);
-            var foot=new CommandStrip();grid.Controls.Add(foot,0,5);foot.Add(share);
+            var foot=new CommandStrip();grid.Controls.Add(foot,0,5);mode.AccessibleName="記憶模式";foot.Add(mode,188,true);
             foot.Add(ActionButton("ManageMemory","清除專案記憶…",Manage));
             foot.Add(ActionButton("SaveMemory","完成",Close,true),76,false,true);
             Action fit=()=>{
@@ -81,11 +81,23 @@ namespace QuotaDesk
                 if(actions.Width>1)body.RowStyles[2].Height=actions.RequiredHeight(actions.Width)+6;
             };
             Shown+=(s,e)=>fit();grid.SizeChanged+=(s,e)=>fit();
-            share.CheckedChanged+=(s,e)=>{
+            mode.SelectedIndexChanged+=(s,e)=>{
                 if(loading)return;
                 try{
-                    if(share.Checked && !Confirm("允許本專案的工作模型收到目標、偏好、決策與相關非私人記憶？可在送出前預覽原文。")){Reload();return;}
-                    UpdateBook(b=>{b.Share=share.Checked;if(!b.Share)b.Organizer=null;b.ForgetSession();});
+                    if(mode.SelectedIndex==2){
+                        Reload();
+                        using(var sheet=new PrivateDiscussion(hub,project))sheet.ShowDialog(this);
+                        return;
+                    }
+                    if(mode.SelectedIndex==3){Privacy(this,hub,project);Reload();return;}
+                    bool smart=mode.SelectedIndex==1;
+                    if(smart && !Confirm("開啟後會在本機整理記憶，並在送出時附上這個專案與角色的相關非私人記憶。可先預覽共享內容。官方對話與付費 AI 整理設定不變。")){Reload();return;}
+                    UpdateBook(b=>{
+                        b.Share=smart;
+                        if(smart)b.Capture=true;
+                        else {b.UsePersonal=false;b.Organizer=null;}
+                        b.ForgetSession();
+                    });
                 }catch(Exception ex){MessageBox.Show(this,ex.Message);Reload();}
             };
             pages.Changed+=()=>{if(!loading){slot=null;search.Clear();Apply();}};
@@ -107,7 +119,8 @@ namespace QuotaDesk
         private void Reload()
         {
             loading=true;data=hub.Cards.Read(project,false);personal=PersonalBook.Read(hub.Store);
-            share.Checked=data.Journal.Share;loading=false;
+            var b=data.Journal;
+            mode.SelectedIndex=b.UsePersonal || b.Share && !b.Capture || !b.Share && b.Organizer!=null?3:b.Share?1:0;loading=false;
             var focused=Selection;Apply();
             if(focused!=null){
                 for(int i=0;i<list.Items.Count;i++)if(((MemoryItem)list.Items[i]).Id==focused.Id){list.SelectedIndex=i;break;}

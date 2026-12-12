@@ -32,7 +32,7 @@ namespace QuotaDesk
             strict=controller.Cards.Read(p,false).Journal.Privacy==WorkJournal.Strict;
             foreach(var m in members)if(m.Writes && m.Slot!=null)writers.Add(WriterKey(m));
             Name="CrewSetup";FormBorderStyle=FormBorderStyle.Sizable;MinimumSize=new Size(700,606);
-            var grid=QuotaToolUi.Layout(this,"成員與分工",new Size(910,712),45,78,-1,39,39,42,48);
+            var grid=QuotaToolUi.Layout(this,"成員與分工",new Size(1010,770),45,78,-1,39,39,42,48);
             var top=new CommandStrip();grid.Controls.Add(top,0,0);top.Add(Ui.Label("專案目標",Ui.Bold,Ui.Ink),100,true);
             var grant=WorkspaceFileUi.Button("AssignWriter","指定執行者",false,()=>{
                 if(current<0)return;writes.Checked=true;role.Text="執行者";task.Text="整合建議，建立並核對要求的交付文件。";Commit();
@@ -58,7 +58,7 @@ namespace QuotaDesk
             roster.DrawItem+=DrawMember;left.Controls.Add(roster,0,1);
             var changes=new FlowLayoutPanel{Dock=DockStyle.Fill,WrapContents=false};left.Controls.Add(changes,0,2);
             foreach(var button in new[]{Small("CrewAdd","＋",()=>Change(1)),Small("CrewRemove","－",()=>Change(-1)),Small("CrewUp","↑",()=>MoveSeat(-1)),Small("CrewDown","↓",()=>MoveSeat(1))})changes.Controls.Add(button);
-            var surface=new Surface{Padding=new Padding(12),CornerRadius=16};split.Controls.Add(surface,1,0);
+            var surface=new Surface{Padding=new Padding(18,10,18,14),CornerRadius=18};split.Controls.Add(surface,1,0);
             var panel=Ui.Table(1,7);Ui.Col(panel,-1);foreach(int h in new[]{24,35,36,26,33,-1,38})Ui.Row(panel,h);surface.Controls.Add(panel);
             panel.Controls.Add(Ui.Label("模型",Ui.Small,Ui.Muted),0,0);
             var tools=new CommandStrip();panel.Controls.Add(tools,0,1);
@@ -103,6 +103,17 @@ namespace QuotaDesk
                 grid.RowStyles[0].Height=top.RequiredHeight(Math.Max(10,top.Width))+6;
                 grid.RowStyles[3].Height=limit.RequiredHeight(Math.Max(10,limit.Width))+6;
                 panel.RowStyles[6].Height=permissions.RequiredHeight(Math.Max(10,permissions.Width))+4;
+                panel.RowStyles[0].Height=Ui.Small.Height+10;
+                panel.RowStyles[2].Height=Ui.Small.Height+14;
+                panel.RowStyles[3].Height=Ui.Small.Height+10;
+                panel.RowStyles[4].Height=role.PreferredHeight+9;
+                grid.RowStyles[4].Height=Math.Max(autoReview.PreferredSize.Height+8,Ui.Body.Height+14);
+                grid.RowStyles[5].Height=Ui.Small.Height+20;
+                grid.RowStyles[6].Height=Math.Max(46,Ui.Body.Height+25);
+                left.RowStyles[0].Height=Ui.Bold.Height+14;
+                if(panel.Height>0 && panel.Height<Ui.Body.Height*13){
+                    grid.RowStyles[1].Height=Ui.Body.Height*2+23;
+                }else grid.RowStyles[1].Height=Ui.Body.Height*2+42;
             };grid.SizeChanged+=(s,e)=>resize();top.MetricsChanged+=resize;Shown+=(s,e)=>resize();
             var bar=new FlowLayoutPanel{Dock=DockStyle.Fill,FlowDirection=FlowDirection.RightToLeft};
             var ok=WorkspaceFileUi.Button("CrewSetupSave","儲存分工",true,Save);bar.Controls.Add(ok);

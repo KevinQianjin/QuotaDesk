@@ -80,7 +80,7 @@ namespace QuotaDesk
             FormBorderStyle=FormBorderStyle.Sizable;MaximizeBox=true;MinimumSize=new Size(405,330);grid.Padding=new Padding(18,10,18,8);
             var area=Screen.FromControl(this).WorkingArea;Size=new Size(Math.Min(1010,area.Width-12),Math.Min(790,area.Height-12));
             var header=Ui.Label(title,Ui.Heading,Ui.Ink);header.AutoEllipsis=true;grid.Controls.Add(header,0,0);
-            var location=new TextBox{Name="ReaderLocation",ReadOnly=true,BorderStyle=BorderStyle.None,Font=Ui.Small,ForeColor=Ui.Muted,BackColor=Ui.Page,Dock=DockStyle.Fill};
+            var location=LocalLocations.PathField("ReaderLocation");location.Font=Ui.Small;
             location.Text=path??"工作對話";grid.Controls.Add(location,0,1);
             var sheet=new Surface{Padding=new Padding(24,16,24,14),CornerRadius=16};grid.Controls.Add(sheet,0,2);
             var body=new RichTextBox{Name="ReadingArticle",AccessibleName="文件全文",ReadOnly=true,Dock=DockStyle.Fill,DetectUrls=false,Font=Ui.Body,
@@ -89,24 +89,31 @@ namespace QuotaDesk
             var doc=markdown?ReplyDocument.Parse(content,true):ReplyDocument.Literal(content);doc.Show(body,0,doc.Text);
             Shown+=(s,e)=>{
                 var work=Screen.FromControl(Owner??this).WorkingArea;
-                var fit=new Size(Math.Min(Width,work.Width),Math.Min(Height,work.Height));
-                Bounds=new Rectangle(Math.Max(work.Left,Math.Min(Left,work.Right-fit.Width)),Math.Max(work.Top,Math.Min(Top,work.Bottom-fit.Height)),fit.Width,fit.Height);
+                var size=new Size(Math.Min(Width,work.Width),Math.Min(Height,work.Height));
+                Bounds=new Rectangle(Math.Max(work.Left,Math.Min(Left,work.Right-size.Width)),Math.Max(work.Top,Math.Min(Top,work.Bottom-size.Height)),size.Width,size.Height);
                 body.Focus();body.Select(0,0);
             };
             sheet.Resize+=(s,e)=>{int side=Math.Max(12,(sheet.ClientSize.Width-Ui.Body.Height*56)/2);sheet.Padding=new Padding(side,12,side,12);};
-            var bar=new FlowLayoutPanel{Dock=DockStyle.Fill,WrapContents=true,Padding=new Padding(0,6,0,0)};grid.Controls.Add(bar,0,3);
+            var bar=new CommandStrip{Name="ReadingCommands"};grid.Controls.Add(bar,0,3);
             Action<Action> guard=action=>{try{action();}catch(Exception ex){MessageBox.Show(this,ex.Message,"文件");}};
-            if(doc.Text.Length>1400){bool atEnd=false;Button edge=null;edge=WorkspaceFileUi.Button("ReaderEdge","到文末",false,()=>{atEnd=!atEnd;body.Focus();body.Select(atEnd?body.TextLength:0,0);body.ScrollToCaret();edge.Text=atEnd?"回開頭":"到文末";});bar.Controls.Add(edge);}
-            bar.Controls.Add(WorkspaceFileUi.Button("ReaderCopy","複製全文",false,()=>guard(()=>{if(doc.Text.Length>0)Clipboard.SetText(doc.Text);})));
+            if(doc.Text.Length>1400){bool atEnd=false;Button edge=null;edge=WorkspaceFileUi.Button("ReaderEdge","到文末",false,()=>{atEnd=!atEnd;body.Focus();body.Select(atEnd?body.TextLength:0,0);body.ScrollToCaret();edge.Text=atEnd?"回開頭":"到文末";});bar.Add(edge);}
+            bar.Add(WorkspaceFileUi.Button("ReaderCopy","複製全文",false,()=>guard(()=>{if(doc.Text.Length>0)Clipboard.SetText(doc.Text);})));
             var open=WorkspaceFileUi.Button("ReaderOpen","開啟本機文件",true,()=>guard(()=>WorkspaceDocuments.Open(path)));
             var show=WorkspaceFileUi.Button("ReaderReveal","顯示位置",false,()=>guard(()=>WorkspaceDocuments.Reveal(path)));
-            if(save!=null)bar.Controls.Add(WorkspaceFileUi.Button("ReaderSave","存成文件…",path==null,()=>guard(()=>{
-                var created=save();if(created==null)return;path=created;location.Text=created;open.Visible=show.Visible=true;
+            var copyPath=WorkspaceFileUi.Button("ReaderCopyPath","複製路徑",false,()=>guard(()=>Clipboard.SetText(path)));
+            if(save!=null)bar.Add(WorkspaceFileUi.Button("ReaderSave","存成文件…",path==null,()=>guard(()=>{
+                var created=save();if(created==null)return;path=created;location.Text=created;open.Visible=show.Visible=copyPath.Visible=true;
             })));
-            if(doc.Blocks.Count>0)bar.Controls.Add(WorkspaceFileUi.Button("ReaderFigures","查看圖表",false,()=>{using(var figures=new ArticleFigures(doc))figures.ShowDialog(this);}));
-            bar.Controls.Add(open);bar.Controls.Add(show);open.Visible=show.Visible=path!=null;
-            var close=WorkspaceFileUi.Button("ReaderClose","關閉",false,Close);bar.Controls.Add(close);CancelButton=close;
-            bar.SizeChanged+=(s,e)=>{if(IsHandleCreated)grid.RowStyles[3].Height=Math.Max(close.PreferredSize.Height+15,bar.GetPreferredSize(new Size(Math.Max(1,bar.ClientSize.Width),0)).Height+8);};
+            if(doc.Blocks.Count>0)bar.Add(WorkspaceFileUi.Button("ReaderFigures","查看圖表",false,()=>{using(var figures=new ArticleFigures(doc))figures.ShowDialog(this);}));
+            bar.Add(open);bar.Add(show);bar.Add(copyPath);open.Visible=show.Visible=copyPath.Visible=path!=null;
+            var close=WorkspaceFileUi.Button("ReaderClose","關閉",false,Close);bar.Add(close,75,false,true);CancelButton=close;
+            Action fit=()=>{
+                if(!IsHandleCreated || bar.Width<1)return;
+                grid.RowStyles[0].Height=header.Font.Height+17;
+                grid.RowStyles[1].Height=Ui.Small.Height*(path==null?1:2)+10;
+                grid.RowStyles[3].Height=bar.RequiredHeight(bar.Width)+12;
+            };
+            bar.MetricsChanged+=fit;bar.SizeChanged+=(s,e)=>fit();Shown+=(s,e)=>fit();
         }
     }
 
@@ -118,7 +125,8 @@ namespace QuotaDesk
         private readonly ListView list=new ListView{Name="LocalDocumentList",View=View.Details,Dock=DockStyle.Fill,FullRowSelect=true,
             MultiSelect=false,HideSelection=false,ShowItemToolTips=true,BorderStyle=BorderStyle.None};
         private readonly Label location=Ui.Label("",Ui.Small,Ui.Muted),feedback=Ui.Label("",Ui.Small,Ui.Muted);
-        private readonly Button read,open,reveal,more,addBlank;
+        private readonly Button read,open,reveal,more,addBlank,copyPath;
+        private readonly RichTextBox selectedPath=LocalLocations.PathField("SelectedFilePath");
         internal bool CanCreate{set{addBlank.Enabled=value;}}
         private readonly Label previewTitle=Ui.Label("",Ui.Bold,Ui.Ink);
         private readonly RichTextBox preview=new RichTextBox{Name="LocalPreview",ReadOnly=true,BorderStyle=BorderStyle.None,DetectUrls=false,Dock=DockStyle.Fill,Font=Ui.Body,BackColor=Ui.Card,ForeColor=Ui.Ink};
@@ -129,7 +137,7 @@ namespace QuotaDesk
         internal WorkspaceDocumentList(RelayController controller,Func<RelayProject> current,Action chooseFolder,Action<string> edit,Action createEmpty)
         {
             Name="WorkspaceDocuments";Dock=DockStyle.Fill;BackColor=Ui.Card;hub=controller;select=current;folderAction=chooseFolder;
-            var grid=Ui.Table(1,4);Ui.Col(grid,-1);Ui.Row(grid,55);Ui.Row(grid,-1);Ui.Row(grid,32);Ui.Row(grid,62);
+            var grid=Ui.Table(1,5);Ui.Col(grid,-1);Ui.Row(grid,55);Ui.Row(grid,-1);Ui.Row(grid,32);Ui.Row(grid,52);Ui.Row(grid,52);
             grid.Padding=new Padding(14,7,14,4);Controls.Add(grid);
             var head=Ui.Table(3,1);Ui.Col(head,-1);Ui.Col(head,120);Ui.Col(head,132);Ui.Row(head,-1);
             location.Name="DocumentFolder";location.AutoEllipsis=true;location.Cursor=Cursors.Hand;location.ForeColor=Ui.Pine;location.AccessibleName="開啟文件所在資料夾";
@@ -144,18 +152,35 @@ namespace QuotaDesk
             reading.Controls.Add(previewTitle,0,0);reading.Controls.Add(preview,0,1);card.Controls.Add(reading);
             content.Controls.Add(list,0,0);content.Controls.Add(card,1,0);grid.Controls.Add(content,0,1);grid.Controls.Add(feedback,0,2);
             content.Resize+=(s,e)=>{bool wide=content.Width>Ui.Body.Height*34;card.Visible=wide;content.ColumnStyles[1].Width=wide?46:0;};
-            var actions=new FlowLayoutPanel{Dock=DockStyle.Fill,WrapContents=true};grid.Controls.Add(actions,0,3);
+            var actions=new CommandStrip{Name="DocumentCommands"};grid.Controls.Add(actions,0,4);
+            selectedPath.Font=Ui.Small;selectedPath.ForeColor=Ui.Ink;selectedPath.Margin=new Padding(0,2,0,2);
+            grid.Controls.Add(selectedPath,0,3);feedback.AutoEllipsis=true;
             read=WorkspaceFileUi.Button("LocalRead","閱讀詳情",true,()=>Guard(Read));
             open=WorkspaceFileUi.Button("LocalOpen","開啟文件",false,()=>Guard(()=>WorkspaceDocuments.Open(PathForSelection())));
             reveal=WorkspaceFileUi.Button("LocalReveal","顯示位置",false,()=>Guard(()=>WorkspaceDocuments.Reveal(PathForSelection())));
             more=WorkspaceFileUi.Button("LocalMore","更多",false,()=>menu.Show(more,new Point(0,more.Height)));
-            actions.Controls.AddRange(new Control[]{read,open,reveal,more});
+            copyPath=WorkspaceFileUi.Button("LocalCopyPath","複製路徑",false,()=>Guard(()=>{
+                if(Selected==null)return;
+                Clipboard.SetText(Selected.Path);feedback.Text="已複製這份文件的完整路徑";
+            }));
+            actions.Add(read);actions.Add(open);actions.Add(reveal);actions.Add(copyPath);actions.Add(more,64,false,true);
             Ui.StyleMenu(menu);menu.Items.Add("用模型編輯這份文件…",null,(s,e)=>Guard(()=>edit(PathForSelection())));menu.Items.Add("版本與比較…",null,(s,e)=>Guard(()=>DocumentEditions.Show(this,hub,select(),PathForSelection(),RefreshFiles)));menu.Items.Add(new ToolStripSeparator());menu.Items.Add("重新命名…",null,(s,e)=>Guard(Rename));menu.Items.Add("刪除…",null,(s,e)=>Guard(Delete));
             list.ContextMenuStrip=menu;menu.Opening+=(s,e)=>e.Cancel=Selected==null;
             list.SelectedIndexChanged+=(s,e)=>{if(!bindingList)Buttons();};list.DoubleClick+=(s,e)=>Guard(Read);
             list.KeyDown+=(s,e)=>{if(e.KeyCode==Keys.F2){e.Handled=true;Guard(Rename);}else if(e.KeyCode==Keys.Delete){e.Handled=true;Guard(Delete);}else if(e.KeyCode==Keys.Enter){e.Handled=true;Guard(Read);}};
             list.Resize+=(s,e)=>{int w=Math.Max(0,list.ClientSize.Width-8);list.Columns[0].Width=w*53/100;list.Columns[1].Width=w*15/100;list.Columns[2].Width=w-w*53/100-w*15/100;};
-            actions.SizeChanged+=(s,e)=>{if(IsHandleCreated)grid.RowStyles[3].Height=Math.Max(read.PreferredSize.Height+8,actions.GetPreferredSize(new Size(Math.Max(1,actions.ClientSize.Width),0)).Height+6);};
+            Action fit=()=>{
+                if(!IsHandleCreated || actions.Width<1)return;
+                head.ColumnStyles[1].Width=addBlank.PreferredSize.Width+12;
+                head.ColumnStyles[2].Width=folder.PreferredSize.Width+12;
+                grid.RowStyles[0].Height=Math.Max(folder.PreferredSize.Height,addBlank.PreferredSize.Height)+16;
+                grid.RowStyles[2].Height=Ui.Small.Height+12;
+                int lines=grid.Height>Ui.Body.Height*20?2:1;
+                grid.RowStyles[3].Height=Ui.Small.Height*lines+13;
+                grid.RowStyles[4].Height=actions.RequiredHeight(actions.Width)+8;
+                reading.RowStyles[0].Height=Ui.Bold.Height+15;
+            };
+            actions.SizeChanged+=(s,e)=>fit();VisibleChanged+=(s,e)=>fit();grid.SizeChanged+=(s,e)=>fit();
             Buttons();
         }
         internal void RefreshFiles(string prefer)
@@ -172,14 +197,18 @@ namespace QuotaDesk
                 if(first!=null){first.Selected=true;first.Focused=true;}
             }
             finally{list.EndUpdate();bindingList=false;}
-            location.Text=p==null?"新工作會使用專用的本機資料夾。":p.OutputFolder??hub.Documents.WorkFolder(p,false);
-            feedback.Text=rows.Count==0?"按「新增空白文件」即可在本機建立，也可以把工作區回覆另存成文件。":rows.Count+" 份本機文件";
+            location.Text=p==null?"新工作將使用專用資料夾":"預設位置   "+(p.OutputFolder??hub.Documents.WorkFolder(p,false));
+            feedback.Text=rows.Count==0?"尚無文件   ·   預設儲存位置":"預設儲存位置   ·   共 "+rows.Count+" 份本機文件";
             Buttons();
         }
         private int previewRequest;
         private async void Buttons()
         {
-            var item=Selected;read.Enabled=open.Enabled=reveal.Enabled=more.Enabled=item!=null;
+            var item=Selected;read.Enabled=open.Enabled=reveal.Enabled=more.Enabled=copyPath.Enabled=item!=null;
+            var p=select();
+            selectedPath.Text=item==null?(p==null?Path.Combine(hub.Store.Home,"work-files"):p.OutputFolder??hub.Documents.WorkFolder(p,false)):item.Path;
+            selectedPath.Select(0,0);selectedPath.ScrollToCaret();
+            if(item!=null)feedback.Text="所選文件的完整路徑   ·   共 "+list.Items.Count+" 份本機文件";
             if(item==null){previewRequest++;loaded=null;previewTitle.Text="文件預覽";preview.Clear();return;}
             var project=select();int request=previewRequest;
             try

@@ -107,7 +107,7 @@ namespace QuotaDesk
             {
                 dashboard.Show(); Application.DoEvents();
                 var strip = Application.OpenForms.OfType<FloatingForm>().Single();
-                Action settings = () => Btn(dashboard, "顯示設定").PerformClick();
+                Action settings = () => OpenCardSettings(dashboard);
                 Check(strip.Controls.OfType<ScholarStage>().Count() == 0, "the original graph-only floating strip is the default");
                 int originalWidth = strip.Width;
                 InDialog<DisplayForm>(settings, dialog =>
@@ -152,7 +152,7 @@ namespace QuotaDesk
                 dashboard.Show(); Application.DoEvents();
                 var strip = Application.OpenForms.OfType<FloatingForm>().Single();
                 Check(strip.Controls.OfType<ScholarStage>().Single().Character == Scholar.Einstein, "the saved companion reappears on restart");
-                InDialog<DisplayForm>(() => Btn(dashboard, "顯示設定").PerformClick(), dialog =>
+                InDialog<DisplayForm>(() => OpenCardSettings(dashboard), dialog =>
                 {
                     Placement(dialog);
                     var picker = (ComboBox)dialog.Controls.Find("FloatCharacter", true).Single();

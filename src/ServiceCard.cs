@@ -12,8 +12,9 @@ namespace QuotaDesk
         private readonly OverviewLabel title, stamp = new OverviewLabel("", TextRole.Small, Ui.Muted, false, true),
             error = new OverviewLabel("", TextRole.Small, Ui.Error, true, true);
         private readonly ToolTip tips = new ToolTip();
-        private readonly Button action, sync;
-        private readonly List<Button> commands = new List<Button>();
+        private readonly ToolStripItem action, sync;
+        private Point? startDrag;
+        internal event Action<ServiceCard,Point> MoveRequested;
         private readonly ContextMenuStrip menu = new ContextMenuStrip();
         private readonly ContextMenuStrip actorMenu = new ContextMenuStrip();
         internal event Action<QuotaTarget> EditCharacter;
@@ -56,11 +57,10 @@ namespace QuotaDesk
             this.service = service; Name = service; BackColor = Ui.Card; DoubleBuffered = true;
             motion = new ValueMotion(progress => { foreach (var dial in dials) dial.Advance(progress); }, 600);
             title = new OverviewLabel(caption, TextRole.Title, Ui.Ink);
-            if (syncAction != null) { sync = SmallButton(SyncLabel, (s,e) => syncAction()); commands.Add(sync); }
+            if (syncAction != null) sync=menu.Items.Add(SyncLabel,null,(s,e)=>syncAction());
             bool isApi = service == Services.DeepSeek || service == Services.Kimi;
-            action = SmallButton(isApi ? "連接金鑰" : "記錄額度", (s,e) => act());
-            commands.Add(action);
-            var more = SmallButton("⋯", null); more.AccessibleName = caption + " 選項";
+            action=menu.Items.Add(isApi?"連接金鑰":"記錄額度",null,(s,e)=>act());
+            menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add(service == Services.Antigravity ? "官方指令說明" : isApi ? "官方金鑰頁" : "開啟官方頁面", null,
                 (s,e) => Ui.OpenOfficial(FindForm(), service, international));
             menu.Items.Add("何時更新額度？", null, (s,e) => MessageBox.Show(FindForm(), Services.RefreshCondition(Name), caption + " · 更新條件",
@@ -82,6 +82,9 @@ namespace QuotaDesk
                 if (Work != null)
                     Work();
             });
+            actorMenu.Items.Add(new ToolStripSeparator());
+            actorMenu.Items.Add("額度詳情…",null,(s,e)=>OpenDetails(actorMenu.SourceControl as QuotaRing));
+            actorMenu.Items.Add("管理 "+caption+"…",null,(s,e)=>ShowOptions());
             stamp.Name = "ReportStamp";
             stamp.Click += (s, e) =>
             {
@@ -89,10 +92,22 @@ namespace QuotaDesk
                     Diagnose();
             };
             Ui.StyleMenu(actorMenu); Ui.StyleMenu(menu);
-            more.ContextMenuStrip = menu;
-            more.Click += (s,e) => menu.Show(more, new Point(0, more.Height)); commands.Add(more);
             Controls.AddRange(new Control[] { title, stamp, error });
-            foreach (Button command in commands) Controls.Add(command);
+            ContextMenuStrip=title.ContextMenuStrip=menu;
+            title.Name="CardTitle";title.Cursor=Cursors.Hand;
+            tips.SetToolTip(title,"按一下管理服務，拖曳標題可排序。點選圓環查看額度詳情。");
+            title.MouseDown+=(s,e)=>{if(e.Button==MouseButtons.Left){startDrag=title.PointToScreen(e.Location);title.Capture=true;}};
+            title.MouseMove+=(s,e)=>{if(startDrag.HasValue)title.Cursor=Dragged(title.PointToScreen(e.Location))?Cursors.SizeAll:Cursors.Hand;};
+            title.MouseUp+=(s,e)=>{
+                if(e.Button!=MouseButtons.Left || !startDrag.HasValue)return;
+                var at=title.PointToScreen(e.Location);bool moved=Dragged(at);
+                startDrag=null;title.Capture=false;title.Cursor=Cursors.Hand;
+                if(moved){if(MoveRequested!=null)MoveRequested(this,at);}
+                else ShowOptions();
+            };
+            error.Cursor=Cursors.Hand;error.Click+=(s,e)=>ShowOptions();
+            TabStop=true;AccessibleName=caption+" 額度與設定";
+            KeyDown+=(s,e)=>{if(e.KeyCode==Keys.Enter){e.Handled=true;OpenDetails(null);}};
         }
         private void OpenQuota(Action<QuotaTarget> handler)
         {
@@ -112,47 +127,43 @@ namespace QuotaDesk
                 dial.SetReplay(allowReplay && dial.Ring.Target != null ? ReplayQuota : null);
         }
 
-        private static Button SmallButton(string text, EventHandler click)
-        {
-            var b = Ui.Button(text, false, click);
-            b.AutoSize = false; b.Padding = b.Margin = Padding.Empty;
-            ((SoftButton)b).SetColors(ButtonTone.Quiet); return b;
-        }
-
         private string SyncLabel { get { return service == Services.Antigravity ? "CLI 同步" : "本機同步"; } }
-
-        private int CommandWidth(Button button, Font font, float s)
+        private bool Dragged(Point point)
         {
-            return Math.Max((int)Math.Ceiling(30 * s),
-                OverviewFonts.Measure(button.Text, font, 0, false).Width + (int)Math.Ceiling(12 * s));
+            return startDrag.HasValue && (Math.Abs(point.X-startDrag.Value.X)>SystemInformation.DragSize.Width ||
+                Math.Abs(point.Y-startDrag.Value.Y)>SystemInformation.DragSize.Height);
         }
-
-        // Measure chrome before dividing the window between service rows. A narrow header
-        // gets a second line for its actions so even the longest service title stays visible.
-        private int Header(int width, float s, OverviewFonts fonts, bool place)
+        internal void ShowOptions(){if(Visible)menu.Show(title,new Point(0,title.Height));}
+        internal void OpenDetails(QuotaRing selected)
         {
-            int gap = Math.Max(2, (int)Math.Round(4 * s)), line = (int)Math.Ceiling(33 * s);
-            Font btnFont = fonts.At(Ui.Small, 12 * s);
-            int buttonsWidth = commands.Sum(b => CommandWidth(b, btnFont, s)) + gap * (commands.Count - 1);
-            int inset = (int)Math.Ceiling(10 * s);
-            int titleWidth = OverviewFonts.Measure(title.Text, fonts.At(Ui.Title, 18 * s), 0, false).Width + 5 + inset;
-            bool stacked = titleWidth + buttonsWidth + gap > width;
-            if (place)
-            {
-                title.Place(fonts, new Rectangle(inset, 0, (stacked ? width : width - buttonsWidth - gap) - inset, line), 18 * s);
-                int x = Math.Max(0, width - buttonsWidth), space = Math.Max(1, width - (commands.Count - 1) * gap);
-                int btnHeight = Math.Max(1, (int)Math.Round(27 * s));
-                int y = (stacked ? line : 0) + (line - btnHeight) / 2;
-                foreach (Button command in commands)
-                {
-                    int w = CommandWidth(command, btnFont, s);
-                    if (buttonsWidth > width) w = w * space / (buttonsWidth - gap * (commands.Count - 1));
-                    command.SetBounds(x, y, w, btnHeight);
-                    command.Font = fonts.Fit(command.Text, Ui.Small, 12 * s, new Size(Math.Max(1, w - 6), btnHeight - 2), false);
-                    x += w + gap;
-                }
+            var dial=dials.FirstOrDefault(d=>d.Ring==selected)??dials.FirstOrDefault();
+            var target=dial==null?null:dial.Ring.Target;
+            using(var sheet=new Form{Name="QuotaDetails"}){
+                var rows=QuotaToolUi.Layout(sheet,title.Text+" · 額度詳情",new Size(490,400),58,-1,54);
+                sheet.MinimumSize=new Size(386,300);sheet.FormBorderStyle=FormBorderStyle.Sizable;
+                rows.Controls.Add(Ui.Label(title.Text,Ui.Heading,Ui.Ink),0,0);
+                var paper=new Surface{Padding=new Padding(16),CornerRadius=16};
+                var area=new RichTextBox{ReadOnly=true,DetectUrls=false,BorderStyle=BorderStyle.None,BackColor=Ui.Card,ForeColor=Ui.Ink,
+                    Dock=DockStyle.Fill,Font=Ui.Body,Name="QuotaDetailText"};
+                area.Text=string.Join("\n\n",dials.OrderByDescending(d=>d==dial).Select(d=>d.Caption+"     "+d.ValueText+
+                    (d.ResetUtc.HasValue?"\n重設時間   "+d.ResetUtc.Value.ToLocalTime().ToString("yyyy/MM/dd HH:mm"):"")))+
+                    "\n\n"+stamp.Text+(error.Text.Length>0?"\n"+error.Text:"")+"\n\n"+Services.RefreshCondition(Name);
+                paper.Controls.Add(area);rows.Controls.Add(paper,0,1);
+                var strip=new CommandStrip();rows.Controls.Add(strip,0,2);
+                strip.Add(WorkspaceFileUi.Button("QuotaManage","管理服務",false,()=>{sheet.DialogResult=DialogResult.Retry;}));
+                if(target!=null && allowReplay && ReplayQuota!=null)
+                    strip.Add(WorkspaceFileUi.Button("QuotaPast","額度回放",false,()=>{sheet.DialogResult=DialogResult.Yes;}));
+                strip.Add(WorkspaceFileUi.Button("QuotaDone","完成",true,sheet.Close),82,false,true);
+                var answer=sheet.ShowDialog(FindForm());
+                if(answer==DialogResult.Yes && ReplayQuota!=null)ReplayQuota(target);
+                else if(answer==DialogResult.Retry)ShowOptions();
             }
-            return line * (stacked ? 2 : 1) + gap;
+        }
+        private int Header(int width,float s,OverviewFonts fonts,bool place)
+        {
+            int inset=(int)Math.Ceiling(11*s),line=(int)Math.Ceiling(33*s);
+            if(place)title.Place(fonts,new Rectangle(inset,0,Math.Max(1,width-inset*2),line),17*s);
+            return line;
         }
 
         private static int NoteHeight(OverviewLabel label, int width, float s, OverviewFonts fonts)
@@ -233,7 +244,6 @@ namespace QuotaDesk
         internal void ApplyAppearance()
         {
             BackColor = Ui.Card; title.ForeColor = Ui.Ink; stamp.ForeColor = Ui.Muted; error.ForeColor = Ui.Error;
-            foreach (SoftButton button in commands) button.SetColors(ButtonTone.Quiet);
             Ui.StyleMenu(menu); Ui.StyleMenu(actorMenu);
             foreach (var dial in dials) dial.ApplyAppearance();
             Invalidate();
@@ -292,6 +302,8 @@ namespace QuotaDesk
                     dial.Ring.ContextMenuStrip = actorMenu;
                     dial.SetReplay(allowReplay ? ReplayQuota : null);
                 }
+                dial.Ring.Details=()=>OpenDetails(dial.Ring);
+                if(dial.Unit==null)dial.Ring.ContextMenuStrip=menu;
                 Controls.Add(dial);
             }
             ResumeLayout(false);
