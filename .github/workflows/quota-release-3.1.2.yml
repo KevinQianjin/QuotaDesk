@@ -1,4 +1,4 @@
-name: Verify QuotaDesk 3.1.2
+name: Inspect Windows task card responsiveness
 on:
   push:
     branches: ['release-files/v3.1.2']
@@ -53,6 +53,20 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           # Split the test invocations into steps so a timeout identifies the failing suite.
+          # Instrument the test driver in the temporary checkout only.
+          $file = 'tests/Tests.cs'
+          $tests = Get-Content -Raw $file
+          $tests = $tests.Replace('if (!ok) throw new Exception(label);', 'Console.WriteLine("Check " + checks + " " + label); if (!ok) throw new Exception(label);')
+          $tests = $tests.Replace('if(args.Length>=1 && args[0]=="--memory-recovery"){', 'if(args.Length==1 && args[0]=="--trace"){ Application.EnableVisualStyles(); Application.SetCompatibleTextRenderingDefault(false); RunDesktop(()=>TaskCardDesktop(temp,null)); Console.WriteLine("PASS "+checks+" card diagnostics");return 0; } if(args.Length>=1 && args[0]=="--memory-recovery"){')
+          $tests = $tests.Replace('Exception error = null; bool handled = false;', 'Console.WriteLine("Entering " + typeof(T).Name + " at line " + line); Exception error = null; bool handled = false;')
+          $tests = $tests.Replace('do { Application.DoEvents(); if (ok())', 'Console.WriteLine("Waiting " + why); do { Application.DoEvents(); if (ok())')
+          Set-Content $file $tests -Encoding utf8
+          $file = 'tests/TaskCardDesktopTests.cs'
+          $tests = Get-Content -Raw $file
+          foreach ($stage in @('WorkbenchRoutes(temp,shots);','CrewDesktop(temp,shots);','GroupDesktop(temp,shots);','ReadLongConversation();','FreshAntigravityCard(temp);','DiscussionDesktop(temp,shots);')) {
+            $tests = $tests.Replace($stage, 'Console.WriteLine("Stage ' + $stage + '");' + $stage)
+          }
+          Set-Content $file $tests -Encoding utf8
           $script = Get-Content -Raw ./build.cmd
           $start = $script.IndexOf('bin\QuotaDesk.Tests.exe --ui')
           $end = $script.IndexOf(':missing', $start)
@@ -71,16 +85,17 @@ jobs:
           $out = Join-Path $env:RUNNER_TEMP 'suite.out'
           $err = Join-Path $env:RUNNER_TEMP 'suite.err'
           $test = Start-Process -FilePath '.\bin\QuotaDesk.Tests.exe' -ArgumentList $Suite -RedirectStandardOutput $out -RedirectStandardError $err -PassThru -NoNewWindow
-          $limit = (Get-Date).AddMinutes(6)
-          while (-not $test.WaitForExit(30000)) {
+          $limit = (Get-Date).AddSeconds(110)
+          while (-not $test.WaitForExit(10000)) {
             $test.Refresh()
             $status = "$Suite $($test.MainWindowTitle) CPU $([int]$test.CPU)s"
-            if ($Suite -contains '--ui') {
+            if ($Suite -contains '--trace') {
               $recent = Get-Content $out -Tail 1
               if ($recent) { $status += " · $recent" }
             }
             Write-Host "::notice::$status"
             if ((Get-Date) -gt $limit) {
+              Get-Content $out -Tail 15 | ForEach-Object { Write-Host $_ }
               $test.Kill($true)
               throw "Test timed out. $status"
             }
@@ -90,75 +105,7 @@ jobs:
           if ($test.ExitCode -ne 0 -or $result -notmatch 'PASS [0-9]+') { Write-Host "::error::$Suite $result"; throw "Failed $Suite" }
           Write-Host "::notice::$result"
           '@ | Set-Content -Path ./run-suite.ps1 -Encoding utf8
-      - name: Interrupted saves and locked projects
+      - name: Trace the task card tests in isolation
         shell: pwsh
         working-directory: unpacked/source
-        run: .\run-suite.ps1 -Suite @('--memory-recovery')
-      - name: English desktop and language selection
-        shell: pwsh
-        working-directory: unpacked/source
-        run: .\run-suite.ps1 -Suite @('--english')
-      - name: Responsive dashboard
-        shell: pwsh
-        working-directory: unpacked/source
-        run: .\run-suite.ps1 -Suite @('--layout','--english')
-      - name: Traditional Chinese dashboard
-        shell: pwsh
-        working-directory: unpacked/source
-        run: .\run-suite.ps1 -Suite @('--layout')
-      - name: Saved memory
-        shell: pwsh
-        working-directory: unpacked/source
-        run: .\run-suite.ps1 -Suite @('--memory')
-      - name: Project navigation
-        shell: pwsh
-        working-directory: unpacked/source
-        run: .\run-suite.ps1 -Suite @('--workbench')
-      - name: Team collaboration
-        shell: pwsh
-        working-directory: unpacked/source
-        run: .\run-suite.ps1 -Suite @('--crew')
-      - name: Turn recovery
-        shell: pwsh
-        working-directory: unpacked/source
-        run: .\run-suite.ps1 -Suite @('--recovery')
-      - name: Workflow checks
-        shell: pwsh
-        working-directory: unpacked/source
-        run: .\run-suite.ps1 -Suite @('--automation')
-      - name: Windows Forms integration
-        shell: pwsh
-        working-directory: unpacked/source
-        run: .\run-suite.ps1 -Suite @('--ui')
-
-  upload:
-    needs: windows
-    if: github.repository == 'KevinQianjin/QuotaDesk' && !github.event.deleted
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    timeout-minutes: 8
-    steps:
-      - name: Check digests and attach verified assets to the 3.1.2 draft
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          draft="repos/$GITHUB_REPOSITORY/releases/479433917"
-          gh api "$draft" | jq -e '.draft and (.prerelease | not) and .tag_name == "v3.1.2" and .target_commitish == "19af9bc2eb4a9bfa3ca1f69183292907aeb0c0ad"'
-          git init --quiet .
-          git fetch --quiet --depth=1 "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
-          git -c core.autocrlf=false checkout --quiet --detach FETCH_HEAD
-          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          cd release-assets/v3.1.2
-          echo 'b9407317823b01003b65ec0205771405e979126d4ff512f3fda7c262bb70c811  SHA256SUMS.txt' | sha256sum --check --strict
-          sha256sum --check --strict SHA256SUMS.txt
-          for file in QuotaDesk-3.1.2.exe QuotaDesk-Windows-3.1.2.zip QuotaDesk-3.1.2-quick-start.txt LICENSE.txt SHA256SUMS.txt; do
-            digest="sha256:$(sha256sum "$file" | cut -d' ' -f1)"
-            asset_digest() { gh api "$draft/assets" | jq -r --arg file "$file" '.[] | select(.name == $file) | .digest'; }
-            if [[ -z "$(asset_digest)" ]]; then
-              gh release upload v3.1.2 "$file" --repo "$GITHUB_REPOSITORY"
-            fi
-            test "$(asset_digest)" = "$digest"
-          done
+        run: .\run-suite.ps1 -Suite @('--trace')
