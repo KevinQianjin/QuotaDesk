@@ -47,27 +47,81 @@ jobs:
           } finally {
             if (-not $app.HasExited) { Stop-Process -Id $app.Id }
           }
-      - name: Compile and run the Windows Forms suite from the ZIP
+      - name: Compile the test executable with the build script from the archive
         shell: pwsh
         working-directory: unpacked/source
         run: |
-          $report = & .\build.cmd test 2>&1
+          $ErrorActionPreference = 'Stop'
+          # Split the test invocations into steps so a timeout identifies the failing suite.
+          $script = Get-Content -Raw ./build.cmd
+          $start = $script.IndexOf('bin\QuotaDesk.Tests.exe --ui')
+          $end = $script.IndexOf(':missing', $start)
+          if ($start -lt 0 -or $end -le $start) { throw 'Unexpected build script.' }
+          $compile = $script.Substring(0,$start) + "goto :done`r`n" + $script.Substring($end)
+          Set-Content ./compile.cmd $compile -Encoding ascii
+          $report = & .\compile.cmd test 2>&1
           $code = $LASTEXITCODE
           $report | ForEach-Object { Write-Host $_ }
-          $result = ($report | Select-Object -Last 18) -join ' '
-          if ($code -ne 0 -or $result -notmatch 'PASS [0-9]+ checks' -or $result -notmatch 'PASS [0-9]+ database recovery checks') { Write-Output "::error::$result"; throw 'Windows test failure.' }
-          Write-Output "::notice::$result"
-      - name: Exercise project navigation, collaboration and recovery
+          if ($code -ne 0) { throw "Build failed ($code) $report" }
+          if (-not (Test-Path ./bin/QuotaDesk.Tests.exe)) { throw 'No test executable.' }
+          # Unhandled UI exceptions in tests must fail the step, not wait for input.
+          '<configuration><system.windows.forms jitDebugging="true" /></configuration>' | Set-Content ./bin/QuotaDesk.Tests.exe.config -Encoding ascii
+          @'
+          param([string[]]$Suite)
+          $out = Join-Path $env:RUNNER_TEMP 'suite.out'
+          $err = Join-Path $env:RUNNER_TEMP 'suite.err'
+          $test = Start-Process -FilePath '.\bin\QuotaDesk.Tests.exe' -ArgumentList $Suite -RedirectStandardOutput $out -RedirectStandardError $err -PassThru -NoNewWindow
+          $limit = (Get-Date).AddMinutes(7)
+          while (-not $test.WaitForExit(30000)) {
+            $test.Refresh()
+            $status = "$Suite $($test.MainWindowTitle) CPU $([int]$test.CPU)s"
+            Write-Host "::notice::$status"
+            if ((Get-Date) -gt $limit) {
+              $test.Kill($true)
+              throw "Test timed out. $status"
+            }
+          }
+          $test.WaitForExit()
+          $result = (Get-Content -Path $out,$err | Select-Object -Last 22) -join ' '
+          if ($test.ExitCode -ne 0 -or $result -notmatch 'PASS [0-9]+') { Write-Host "::error::$Suite $result"; throw "Failed $Suite" }
+          Write-Host "::notice::$result"
+          '@ | Set-Content -Path ./run-suite.ps1 -Encoding utf8
+      - name: Interrupted saves and locked projects
         shell: pwsh
         working-directory: unpacked/source
-        run: |
-          foreach ($test in @('--memory', '--workbench', '--crew', '--recovery', '--automation')) {
-            $report = & .\bin\QuotaDesk.Tests.exe $test 2>&1
-            $code = $LASTEXITCODE
-            $result = ($report | Select-Object -Last 18) -join ' '
-            if ($code -ne 0 -or $result -notmatch 'PASS [0-9]+') { Write-Output "::error::$result"; throw "Failed $test" }
-            Write-Output "::notice::$result"
-          }
+        run: .\run-suite.ps1 -Suite @('--memory-recovery')
+      - name: English desktop and language selection
+        shell: pwsh
+        working-directory: unpacked/source
+        run: .\run-suite.ps1 -Suite @('--english')
+      - name: Responsive dashboard
+        shell: pwsh
+        working-directory: unpacked/source
+        run: .\run-suite.ps1 -Suite @('--layout','--english')
+      - name: Saved memory
+        shell: pwsh
+        working-directory: unpacked/source
+        run: .\run-suite.ps1 -Suite @('--memory')
+      - name: Project navigation
+        shell: pwsh
+        working-directory: unpacked/source
+        run: .\run-suite.ps1 -Suite @('--workbench')
+      - name: Team collaboration
+        shell: pwsh
+        working-directory: unpacked/source
+        run: .\run-suite.ps1 -Suite @('--crew')
+      - name: Turn recovery
+        shell: pwsh
+        working-directory: unpacked/source
+        run: .\run-suite.ps1 -Suite @('--recovery')
+      - name: Workflow checks
+        shell: pwsh
+        working-directory: unpacked/source
+        run: .\run-suite.ps1 -Suite @('--automation')
+      - name: Windows Forms integration
+        shell: pwsh
+        working-directory: unpacked/source
+        run: .\run-suite.ps1 -Suite @('--ui')
 
   upload:
     needs: windows
