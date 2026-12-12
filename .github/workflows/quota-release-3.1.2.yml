@@ -17,14 +17,14 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           git init --quiet .
-          git fetch --quiet --depth=1 "https://github.com/$env:GITHUB_REPOSITORY.git" $env:GITHUB_SHA 4fd49aa271132f54fbc24a5105b5178f7080645a
+          git fetch --quiet --depth=1 "https://github.com/$env:GITHUB_REPOSITORY.git" $env:GITHUB_SHA 63fcaeca4f7b3569dfc5233c11a33d14ce2a64d0
           if ($LASTEXITCODE) { throw 'Could not fetch the package.' }
           git -c core.autocrlf=false checkout --quiet --detach FETCH_HEAD
           if ($LASTEXITCODE -or (git rev-parse HEAD) -ne $env:GITHUB_SHA) { throw 'Checkout failed.' }
-          git diff --exit-code 4fd49aa271132f54fbc24a5105b5178f7080645a HEAD -- src tests assets helper tools build.cmd LICENSE README.md
+          git diff --exit-code 63fcaeca4f7b3569dfc5233c11a33d14ce2a64d0 HEAD -- src tests assets helper tools build.cmd LICENSE README.md
           if ($LASTEXITCODE) { throw 'Application sources differ from the release commit.' }
           $zip = 'release-assets/v3.1.2/QuotaDesk-Windows-3.1.2.zip'
-          if ((Get-FileHash $zip).Hash -ne 'f65bf480f6696c5301d57a4657ad176c49a9b7b48c561ef320050eb5a69a6c08') { throw 'Unexpected archive hash.' }
+          if ((Get-FileHash $zip).Hash -ne 'f69edf877dc305d924cca3c9911f7b99a06bd9ee34e91d862c7d5fab66be2e5b') { throw 'Unexpected archive hash.' }
           Expand-Archive $zip 'unpacked'
           $sources = @(git ls-files -- .gitignore LICENSE README.md assets build.cmd helper src tests tools)
           if ($LASTEXITCODE -or $sources.Count -ne 214) { throw 'Unexpected file list.' }
@@ -48,6 +48,7 @@ jobs:
             if (-not $app.HasExited) { Stop-Process -Id $app.Id }
           }
       - name: Compile the test executable with the build script from the archive
+        id: build
         shell: pwsh
         working-directory: unpacked/source
         run: |
@@ -71,14 +72,13 @@ jobs:
           $out = Join-Path $env:RUNNER_TEMP 'suite.out'
           $err = Join-Path $env:RUNNER_TEMP 'suite.err'
           $test = Start-Process -FilePath '.\bin\QuotaDesk.Tests.exe' -ArgumentList $Suite -RedirectStandardOutput $out -RedirectStandardError $err -PassThru -NoNewWindow
-          $limit = (Get-Date).AddMinutes(7)
+          $limit = (Get-Date).AddMinutes(6)
           while (-not $test.WaitForExit(30000)) {
             $test.Refresh()
             $status = "$Suite $($test.MainWindowTitle) CPU $([int]$test.CPU)s"
             if ($Suite -contains '--ui') {
-              $fixtures = Get-ChildItem -Path $env:TEMP -Filter 'quota-test-*' -Directory
-              $recent = $fixtures | Get-ChildItem -Recurse -File -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1
-              if ($recent) { $status += " · latest fixture $($recent.Name)" }
+              $recent = Get-Content $out -Tail 1
+              if ($recent) { $status += " · $recent" }
             }
             Write-Host "::notice::$status"
             if ((Get-Date) -gt $limit) {
@@ -87,45 +87,54 @@ jobs:
             }
           }
           $test.WaitForExit()
-          $result = (Get-Content -Path $out,$err | Select-Object -Last 22) -join ' '
+          $result = (Get-Content -Path $out,$err | Select-Object -Last 10) -join ' '
           if ($test.ExitCode -ne 0 -or $result -notmatch 'PASS [0-9]+') { Write-Host "::error::$Suite $result"; throw "Failed $Suite" }
           Write-Host "::notice::$result"
           '@ | Set-Content -Path ./run-suite.ps1 -Encoding utf8
       - name: Interrupted saves and locked projects
         shell: pwsh
         working-directory: unpacked/source
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: .\run-suite.ps1 -Suite @('--memory-recovery')
       - name: English desktop and language selection
         shell: pwsh
         working-directory: unpacked/source
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: .\run-suite.ps1 -Suite @('--english')
       - name: Responsive dashboard
         shell: pwsh
         working-directory: unpacked/source
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: .\run-suite.ps1 -Suite @('--layout','--english')
       - name: Saved memory
         shell: pwsh
         working-directory: unpacked/source
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: .\run-suite.ps1 -Suite @('--memory')
       - name: Project navigation
         shell: pwsh
         working-directory: unpacked/source
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: .\run-suite.ps1 -Suite @('--workbench')
       - name: Team collaboration
         shell: pwsh
         working-directory: unpacked/source
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: .\run-suite.ps1 -Suite @('--crew')
       - name: Turn recovery
         shell: pwsh
         working-directory: unpacked/source
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: .\run-suite.ps1 -Suite @('--recovery')
       - name: Workflow checks
         shell: pwsh
         working-directory: unpacked/source
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: .\run-suite.ps1 -Suite @('--automation')
       - name: Windows Forms integration
         shell: pwsh
         working-directory: unpacked/source
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: .\run-suite.ps1 -Suite @('--ui')
 
   upload:
@@ -143,13 +152,13 @@ jobs:
         run: |
           set -euo pipefail
           draft="repos/$GITHUB_REPOSITORY/releases/479433917"
-          gh api "$draft" | jq -e '.draft and (.prerelease | not) and .tag_name == "v3.1.2" and .target_commitish == "4fd49aa271132f54fbc24a5105b5178f7080645a"'
+          gh api "$draft" | jq -e '.draft and (.prerelease | not) and .tag_name == "v3.1.2" and .target_commitish == "63fcaeca4f7b3569dfc5233c11a33d14ce2a64d0"'
           git init --quiet .
           git fetch --quiet --depth=1 "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
           git -c core.autocrlf=false checkout --quiet --detach FETCH_HEAD
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           cd release-assets/v3.1.2
-          echo '175436d76392c68d5a74501351530befb8523989f3e5227e57bb9b9b1ef0b592  SHA256SUMS.txt' | sha256sum --check --strict
+          echo 'f1b4731fa75aeffb19ebdb7f6ef053347527c0c2d2f6aeafc752dc30d43d2b03  SHA256SUMS.txt' | sha256sum --check --strict
           sha256sum --check --strict SHA256SUMS.txt
           for file in QuotaDesk-3.1.2.exe QuotaDesk-Windows-3.1.2.zip QuotaDesk-3.1.2-quick-start.txt LICENSE.txt SHA256SUMS.txt; do
             digest="sha256:$(sha256sum "$file" | cut -d' ' -f1)"

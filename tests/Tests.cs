@@ -127,7 +127,31 @@ namespace QuotaDesk
                 {
                     RunDesktop(()=>{
                         if (args.Contains("--preview")) Preview(temp, args);
-                        else { Launching(); SimpleDeskDesktop(temp,null); MemoryDesktop(temp,null); Desktop(temp); CodexDesktop(temp); CodexAccountDesktop(temp); AntigravityDesktop(temp); DisplayAndMoonshot(temp); PresentationDesktop(temp); TheatreDesktop(temp); QuotaToolsDesktop(temp); PlacementDesktop(temp); OverviewSizes(temp); TypefaceDesktop(temp); FittedSettings(); FloatingPortraits(temp); RelayDesktopChecks(temp); SimpleHandoff(temp,null); WorkspaceDataUi(temp,null); WorkflowUi(temp,null); TaskCardDesktop(temp,null); HandoffLedgerUi(temp,null); }
+                        else
+                        {
+                            Console.WriteLine("UI Launching"); Launching();
+                            Console.WriteLine("UI SimpleDeskDesktop"); SimpleDeskDesktop(temp,null);
+                            Console.WriteLine("UI MemoryDesktop"); MemoryDesktop(temp,null);
+                            Console.WriteLine("UI Desktop"); Desktop(temp);
+                            Console.WriteLine("UI CodexDesktop"); CodexDesktop(temp);
+                            Console.WriteLine("UI CodexAccountDesktop"); CodexAccountDesktop(temp);
+                            Console.WriteLine("UI AntigravityDesktop"); AntigravityDesktop(temp);
+                            Console.WriteLine("UI DisplayAndMoonshot"); DisplayAndMoonshot(temp);
+                            Console.WriteLine("UI PresentationDesktop"); PresentationDesktop(temp);
+                            Console.WriteLine("UI TheatreDesktop"); TheatreDesktop(temp);
+                            Console.WriteLine("UI QuotaToolsDesktop"); QuotaToolsDesktop(temp);
+                            Console.WriteLine("UI PlacementDesktop"); PlacementDesktop(temp);
+                            Console.WriteLine("UI OverviewSizes"); OverviewSizes(temp);
+                            Console.WriteLine("UI TypefaceDesktop"); TypefaceDesktop(temp);
+                            Console.WriteLine("UI FittedSettings"); FittedSettings();
+                            Console.WriteLine("UI FloatingPortraits"); FloatingPortraits(temp);
+                            Console.WriteLine("UI RelayDesktopChecks"); RelayDesktopChecks(temp);
+                            Console.WriteLine("UI SimpleHandoff"); SimpleHandoff(temp,null);
+                            Console.WriteLine("UI WorkspaceDataUi"); WorkspaceDataUi(temp,null);
+                            Console.WriteLine("UI WorkflowUi"); WorkflowUi(temp,null);
+                            Console.WriteLine("UI TaskCardDesktop"); TaskCardDesktop(temp,null);
+                            Console.WriteLine("UI HandoffLedgerUi"); HandoffLedgerUi(temp,null);
+                        }
                     });
                 }
                 Console.WriteLine("PASS " + checks + " checks"); return 0;
@@ -431,6 +455,18 @@ namespace QuotaDesk
         }
         private static void OverviewSizes(string dir)
         {
+            string longName = "Gemini " + new string('額', 80) + " Pro";
+            using (var fonts = new OverviewFonts())
+            using (var tips = new ToolTip())
+            using (var dial = new QuotaDial("Antigravity", "42.00%", longName, "", 42m, false, false, tips))
+            {
+                dial.Arrange(new Rectangle(0, 0, 36, 42), 1, fonts);
+                var label = dial.Controls.OfType<OverviewLabel>().Single(c => c.AccessibleName == longName);
+                Check(label.Text.Contains("…") && tips.GetToolTip(label) == longName && dial.Caption == longName,
+                    "compact labels keep the full name available");
+                dial.Arrange(new Rectangle(0, 0, 1100, 240), 1, fonts);
+                Check(label.Text == longName, "roomy labels restore the full name");
+            }
             var sizes = new[] { new Size(1028, 924), new Size(1056, 738), new Size(1024, 690),
                 new Size(760, 485), new Size(562, 390), new Size(1366, 685), new Size(1920, 990) };
             foreach (bool crowded in new[] { false, true })
