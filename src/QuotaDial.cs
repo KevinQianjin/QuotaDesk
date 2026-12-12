@@ -441,10 +441,16 @@ namespace QuotaDesk
             nameHeight = nameHeight == 0 ? 0 : Math.Max(minLine, (int)Math.Round(nameHeight * share));
             detailHeight = detailHeight == 0 ? 0 : Math.Max(minLine, (int)Math.Round(detailHeight * share));
             // Windows may use a fallback CJK face whose smallest wrapped glyphs are taller than the nominal font.
-            int minimumName = MinimumTextHeight(fullName, fonts.At(Ui.Bold, 1));
             int minimumDetail = MinimumTextHeight(detailLabel.Text, fonts.At(Ui.Small, 1));
             int minimumValue = MinimumTextHeight(number.Text, fonts.At(Ui.Number, 1));
-            int spare = Height - gap - 5 - minimumName - minimumDetail - minimumValue;
+            // Reserve the ring, amount and reset line before measuring the visible
+            // caption. An unabridged name can otherwise consume the reset line.
+            int nameBudget = Height - gap - 5 - minimumDetail - minimumValue;
+            int captionBox = Math.Min(nameHeight, nameBudget);
+            Font captionFont = fonts.At(Ui.Bold, Math.Min(7, 14 * density));
+            string visibleName = FitCaption(fullName, captionFont, captionBox);
+            int minimumName = MinimumTextHeight(visibleName, fonts.At(Ui.Bold, 1));
+            int spare = nameBudget - minimumName;
             if (spare >= 0 && (nameHeight < minimumName || detailHeight < minimumDetail || valueHeight < minimumValue))
             {
                 int extraValue = Math.Max(0, valueHeight - minimumValue), extraName = Math.Max(0, nameHeight - minimumName);
@@ -461,7 +467,7 @@ namespace QuotaDesk
             ring.SetBounds((Width - surfaceWidth) / 2, y, surfaceWidth, diameter); y += diameter + gap;
             number.Place(fonts, new Rectangle(0, y, Width, valueHeight), 35 * density); y += valueHeight;
             nameLabel.AccessibleName = fullName;
-            nameLabel.Text = FitCaption(fullName, fonts.At(Ui.Bold, Math.Min(7, 14 * density)), nameHeight);
+            nameLabel.Text = nameHeight < captionBox ? FitCaption(fullName, captionFont, nameHeight) : visibleName;
             nameLabel.Place(fonts, new Rectangle(0, y, Width, nameHeight), 14 * density); y += nameHeight;
             detailLabel.Place(fonts, new Rectangle(0, y, Width, detailHeight), 12 * density);
         }
