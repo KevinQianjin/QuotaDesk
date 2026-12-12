@@ -114,6 +114,7 @@ namespace QuotaDesk
             trayFloating.Enabled = writable;
             trayMenu.Items.Add("懸浮窗設定…", null, (s,e) => ConfigureDisplay(true)).Enabled = writable;
             trayMenu.Items.Add("進入工作台…",null,(s,e)=>OpenStudio()).Enabled=writable;
+            trayMenu.Items.Add("搜尋成果庫…",null,(s,e)=>{OpenStudio();if(studio!=null && !studio.IsDisposed)studio.FindWork();}).Enabled=writable;
             trayWork = (ToolStripMenuItem)trayMenu.Items.Add("開工模式…", null, (s, e) => OpenWork(Services.Codex));
             ApplyQuotaTools(CurrentDisplay());
             trayMenu.Items.Add(new ToolStripSeparator());
@@ -156,11 +157,11 @@ namespace QuotaDesk
                 if(writable && File.Exists(Path.Combine(store.Sidecar("workspace"),"projects.json")))
                     try { LoadRelay(); } catch(Exception ex) { footer.Text="工作紀錄 · "+ex.Message; }
             };
-            Shown += async (s, e) => { if (writable) { timer.Start(); BindCodexWatch(); await Task.WhenAll(SyncAntigravity(true), SyncCodex(), RefreshBalance(deep), RefreshBalance(kimi)); } };
-            codexTimer.Tick += async (s, e) => await SyncCodex();
+            Shown += async (s, e) => { if (writable) { nextBalance=DateTime.UtcNow.AddMilliseconds(timer.Interval);timer.Start(); BindCodexWatch(); await Task.WhenAll(SyncAntigravity(true), SyncCodex(), RefreshBalance(deep), RefreshBalance(kimi)); } };
+            codexTimer.Tick += async (s, e) => {nextCodex=DateTime.UtcNow.AddMilliseconds(codexTimer.Interval);await SyncCodex();};
             codexChanges.Tick += async (s, e) => { codexChanges.Stop(); await SyncCodex(false); };
-            antigravityTimer.Tick += async (s,e)=>await SyncAntigravity(false);
-            timer.Tick += async (s, e) => await Task.WhenAll(RefreshBalance(deep), RefreshBalance(kimi));
+            antigravityTimer.Tick += async (s,e)=>{nextAg=DateTime.UtcNow.AddMilliseconds(antigravityTimer.Interval);await SyncAntigravity(false);};
+            timer.Tick += async (s, e) => {nextBalance=DateTime.UtcNow.AddMilliseconds(timer.Interval);await Task.WhenAll(RefreshBalance(deep), RefreshBalance(kimi));};
             clockTimer.Tick += (s, e) =>
             {
                 if (Enabled || work.Active != null)
@@ -419,6 +420,7 @@ namespace QuotaDesk
                 bool changed=before!=(current==null?null:current.Id) || agSample!=sample || agHint!=hint || agHasReceipt!=receipt;
                 agConnection=current;agSample=sample;agHasReceipt=receipt;agConfigHint=config;agHint=hint;agUpgradeChecked=upgraded;
                 if(current!=null || checkSettings)CheckedSource(Services.Antigravity);
+                if(!antigravityTimer.Enabled)nextAg=DateTime.UtcNow.AddMilliseconds(antigravityTimer.Interval);
                 antigravityTimer.Enabled=current!=null || config!=null;
                 if(changed)RenderManual(Services.Antigravity);UpdateRefreshButton();
                 checkSettings=recheckAg;
@@ -459,7 +461,7 @@ namespace QuotaDesk
                 try { BeginInvoke((Action)(() => { if (!closing && watcher == codexWatch) codexChanges.Start(); })); }
                 catch (InvalidOperationException) { } // The form can be disposed while a notification is in flight.
             });
-            codexTimer.Start();
+            nextCodex=DateTime.UtcNow.AddMilliseconds(codexTimer.Interval);codexTimer.Start();
         }
 
         private async Task SyncCodex(bool full = true, bool showActivity = false)

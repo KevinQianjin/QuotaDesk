@@ -30,7 +30,7 @@ namespace QuotaDesk
                     Role=settings.Single?"執行者":i==0?"起草者":i>=settings.Seats.Length?"總結者":"審閱者",Task=scene.Goal};
             }
             if(record==null)return scene;
-            if(record.Crew!=null){scene.Quality=record.Crew.Quality;scene.Motion=record.Crew.Motion;}
+            if(record.Crew!=null){scene.Lighting=record.Crew.Lighting;scene.Quality=record.Crew.Quality;scene.Motion=record.Crew.Motion;}
             var last=record.Turns.LastOrDefault(t=>t.WorkspaceTurn);
             if(last==null)return scene;
             var turns=record.Turns.Where(t=>t.Discussion==last.Discussion).ToList();

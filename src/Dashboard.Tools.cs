@@ -171,6 +171,27 @@ namespace QuotaDesk
             return card.SourceNote;
         }
 
+        private DateTime nextCodex,nextAg,nextBalance;
+        private string NextUpdate(string name,DateTime now)
+        {
+            DateTime next;
+            string source;
+            if(!writable)return "本機紀錄唯讀，已暫停自動更新";
+            if(name==Services.Codex && codexTimer.Enabled){
+                next=nextCodex;source="本機補查，有新事件會提早讀取";
+            }else if(name==Services.Antigravity && antigravityTimer.Enabled){
+                next=nextAg;source="讀取本機 CLI 回報";
+            }else if(name==Services.DeepSeek || name==Services.Kimi){
+                var account=name==Services.Kimi?kimi:deep;
+                if(account.Id==null || !timer.Enabled)return "連接平台後開始定時查詢";
+                next=nextBalance;source="查詢官方餘額";
+                if(account.RetryAfter>next){
+                    next=next.AddMilliseconds(Math.Ceiling((account.RetryAfter-next).TotalMilliseconds/timer.Interval)*timer.Interval);
+                    source="平台要求稍後再試";
+                }
+            }else return name==Services.Codex || name==Services.Antigravity?"啟用同步後開始檢查":"手動記錄";
+            return (now>=next?"稍後":next.ToLocalTime().ToString(next.ToLocalTime().Date==now.ToLocalTime().Date?"HH:mm:ss":"MM/dd HH:mm:ss"))+"  ·  "+source;
+        }
         private string[] DiagnosticStatus(ServiceCard card)
         {
             DateTime time, now = DateTime.UtcNow;
@@ -189,6 +210,7 @@ namespace QuotaDesk
                 checkedOnce ? QuotaToolUi.Time(time, now) : "本次尚無檢查紀錄",
                 QuotaToolUi.Time(report, now),
                 note,
+                NextUpdate(card.Name,now),
                 detail
             };
         }

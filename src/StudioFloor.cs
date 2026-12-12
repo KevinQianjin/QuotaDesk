@@ -32,21 +32,29 @@ namespace QuotaDesk
         internal readonly StudioFrame[] Seats;
         internal readonly StudioFrame Boss,Cabinet;
         internal readonly double Left,Right;
-        internal const double Back=-3.23,Front=3.18,Clearance=.36,ChairTravel=.69,DockOffset=1.25;
-        internal const double DeskWidth=1.66,DeskDepth=.71,DeskOffset=.85;
+        internal const double Back=-3.56,Front=4.15,Clearance=.32,ChairTravel=.83,DockOffset=1.25;
+        // The seats, tablets, rounded ends and path obstacles follow the same circular centreline.
+        internal const double Radius=7.8,DeskOffset=.99,HalfDepth=.48;
+        internal readonly double Arc;
+        internal StudioFrame AtAngle(double a)
+        {
+            return new StudioFrame(new StudioPoint(Radius*Math.Sin(a),0,-1.20+Radius*(1-Math.Cos(a))),-a);
+        }
         internal StudioFloor(int count)
         {
-            Seats=new StudioFrame[count];int columns=(count+1)/2;
-            for(int i=0;i<count;i++){
-                double x=(i/2-(columns-1)*.5)*2.10;
-                Seats[i]=new StudioFrame(new StudioPoint(x,0,i%2==0?-1.30:1.30),i%2==0?0:Math.PI);
-            }
-            double reach=(columns-1)*1.05;
-            Left=-reach-3.75;Right=reach+3.04;
-            Cabinet=new StudioFrame(new StudioPoint(Right-.79,0,-1.38),0);
-            Boss=new StudioFrame(new StudioPoint(Left+1.07,0,.30),Math.PI/2);
+            Seats=new StudioFrame[count];
+            const double pitch=1.485/Radius;
+            for(int i=0;i<count;i++)Seats[i]=AtAngle((i-(count-1)*.5)*pitch);
+            Arc=(count-1)*pitch*.5+(count==1?.093:.051);
+            double reach=Math.Max(.81,Seats[count-1].Origin.X);
+            Left=-reach-1.99;Right=reach+3.12;
+            Boss=new StudioFrame(new StudioPoint(-reach-1.04,0,2.10),.68);
+            Cabinet=new StudioFrame(new StudioPoint(Right-1.04,0,-.10),0);
         }
-        internal double TableSpan{get{return Seats[Seats.Length-1].Origin.X-Seats[0].Origin.X+DeskWidth;}}
+        internal double TableSpan{get{return 2*((Radius-DeskOffset)*Math.Sin(Arc)+HalfDepth);}}
+        internal double BoardWidth{get{return Math.Max(1.89,Math.Min(3.35,(Right-Left)*.315));}}
+        internal double BoardX{get{return Right-BoardWidth*.5-.38;}}
+        internal double BoardY{get{return 2.23;}}
         internal StudioFrame Home(int seat){return seat<0?Boss:Seats[seat];}
         internal StudioPoint Dock{get{return Cabinet.At(0,0,DockOffset);}}
         private static RectangleF Rect(StudioPoint at,double width,double depth)
@@ -55,15 +63,34 @@ namespace QuotaDesk
         {
             var list=new List<RectangleF>();
             for(int i=-1;i<Seats.Length;i++){
-                var f=Home(i);list.Add(Rect(f.At(0,0,DeskOffset),i<0?DeskDepth:DeskWidth,i<0?DeskWidth:DeskDepth));
-                list.Add(Rect(f.At(0,0,-.07-(i==walker?ChairTravel:0)),.68,.65));
+                var f=Home(i);
+                list.Add(Rect(f.At(0,0,-.08-(i==walker?ChairTravel:0)),.78,.71));
             }
-            if(Seats.Length>1)list.Add(Rect(new StudioPoint(0,0,0),TableSpan,1.62));
-            list.Add(Rect(new StudioPoint(Left+.85,0,Back+.46),1.32,.59));
-            list.Add(Rect(Cabinet.At(0,0,.19),1.30,1.26)); // includes the fully extended drawer
-            list.Add(Rect(new StudioPoint(Right-.51,0,2.42),.66,.66));
+            list.Add(Rect(new StudioPoint(Left+.49,0,Back+.63),.80,.78));
+            list.Add(Rect(Cabinet.At(0,0,.19),1.36,1.26));
             for(int i=0;i<list.Count;i++){var r=list[i];r.Inflate((float)Clearance,(float)Clearance);list[i]=r;}
+            // Inflate a swept capsule, then split it into conservative vertical strips.
+            // Inflating a square at every sample would close the exit at angled seats.
+            SweptDesk(list,Arc*Radius,t=>AtAngle(t/Radius).At(0,0,DeskOffset));
+            SweptDesk(list,.63,t=>Boss.At(t,0,DeskOffset));
             return list;
+        }
+        private static void SweptDesk(List<RectangleF> list,double extent,Func<double,StudioPoint> point)
+        {
+            const double radius=HalfDepth+Clearance+.006;
+            var centers=new List<StudioPoint>();
+            int n=(int)Math.Ceiling(extent*2/.066);
+            for(int i=0;i<=n;i++)centers.Add(point(extent*(2.0*i/n-1)));
+            for(double x=centers[0].X-radius;x<centers[n].X+radius;x+=.122){
+                double low=double.MaxValue,high=double.MinValue;
+                foreach(var p in centers){
+                    double dx=Math.Max(0,Math.Abs(p.X-x-.061)-.061);
+                    if(dx>radius)continue;
+                    double dz=Math.Sqrt(radius*radius-dx*dx);
+                    low=Math.Min(low,p.Z-dz);high=Math.Max(high,p.Z+dz);
+                }
+                if(low<=high)list.Add(Rect(new StudioPoint(x+.061,0,(low+high)/2),.1221,high-low));
+            }
         }
         private static bool Slab(double origin,double delta,double low,double high,ref double enter,ref double leave)
         {

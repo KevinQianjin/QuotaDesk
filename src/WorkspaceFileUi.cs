@@ -150,7 +150,7 @@ namespace QuotaDesk
             reveal=WorkspaceFileUi.Button("LocalReveal","顯示位置",false,()=>Guard(()=>WorkspaceDocuments.Reveal(PathForSelection())));
             more=WorkspaceFileUi.Button("LocalMore","更多",false,()=>menu.Show(more,new Point(0,more.Height)));
             actions.Controls.AddRange(new Control[]{read,open,reveal,more});
-            Ui.StyleMenu(menu);menu.Items.Add("用模型編輯這份文件…",null,(s,e)=>Guard(()=>edit(PathForSelection())));menu.Items.Add(new ToolStripSeparator());menu.Items.Add("重新命名…",null,(s,e)=>Guard(Rename));menu.Items.Add("刪除…",null,(s,e)=>Guard(Delete));
+            Ui.StyleMenu(menu);menu.Items.Add("用模型編輯這份文件…",null,(s,e)=>Guard(()=>edit(PathForSelection())));menu.Items.Add("版本與比較…",null,(s,e)=>Guard(()=>DocumentEditions.Show(this,hub,select(),PathForSelection(),RefreshFiles)));menu.Items.Add(new ToolStripSeparator());menu.Items.Add("重新命名…",null,(s,e)=>Guard(Rename));menu.Items.Add("刪除…",null,(s,e)=>Guard(Delete));
             list.ContextMenuStrip=menu;menu.Opening+=(s,e)=>e.Cancel=Selected==null;
             list.SelectedIndexChanged+=(s,e)=>{if(!bindingList)Buttons();};list.DoubleClick+=(s,e)=>Guard(Read);
             list.KeyDown+=(s,e)=>{if(e.KeyCode==Keys.F2){e.Handled=true;Guard(Rename);}else if(e.KeyCode==Keys.Delete){e.Handled=true;Guard(Delete);}else if(e.KeyCode==Keys.Enter){e.Handled=true;Guard(Read);}};
@@ -167,7 +167,7 @@ namespace QuotaDesk
             try
             {
                 if(!same){list.Items.Clear();
-                foreach(var r in rows)list.Items.Add(new ListViewItem(new[]{Path.GetFileName(r.Path),Path.GetExtension(r.Path).TrimStart('.').ToUpperInvariant(),new DateTime(r.Stamp,DateTimeKind.Utc).ToLocalTime().ToString("yyyy/MM/dd HH:mm")}){Tag=r,ToolTipText=r.Path+(r.Reviewed?"\n自動審核通過":"")});}
+                foreach(var r in rows)list.Items.Add(new ListViewItem(new[]{Path.GetFileName(r.Path),Path.GetExtension(r.Path).TrimStart('.').ToUpperInvariant(),new DateTime(r.Stamp,DateTimeKind.Utc).ToLocalTime().ToString("yyyy/MM/dd HH:mm")}){Tag=r,ToolTipText=r.Path+(r.Reviewed?"\n已核對存檔":"")});}
                 var first=list.Items.Cast<ListViewItem>().FirstOrDefault(x=>string.Equals(((RelayExport)x.Tag).Path,prefer,StringComparison.OrdinalIgnoreCase))??list.Items.Cast<ListViewItem>().FirstOrDefault();
                 if(first!=null){first.Selected=true;first.Focused=true;}
             }

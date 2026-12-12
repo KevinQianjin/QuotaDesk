@@ -1,20 +1,32 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
 
 namespace QuotaDesk
 {
     internal sealed partial class GroupWorkspace
     {
+        private Dictionary<string,ReplyDocument> preparedReplies;
         private async void OpenLargeProject(RelayProject project,WorkspaceView prior,int generation)
         {
             try{
                 while(!IsDisposed && projectLoad==generation){
                     long version=hub.Cards.VersionFor(project.Job);
-                    var snapshot=await Task.Run(()=>hub.Cards.ReadIndex(project));
+                    var parsed=new Dictionary<string,ReplyDocument>();
+                    var snapshot=await Task.Run(()=>{
+                        var record=hub.Cards.ReadIndex(project);
+                        if(record!=null && prior==WorkspaceView.Conversation){
+                            foreach(var turn in record.Turns.Skip(Math.Max(0,record.Turns.Count-RecentTurns)))
+                                if(turn.State=="已完成" && !string.IsNullOrWhiteSpace(turn.Reply) && !parsed.ContainsKey(turn.Reply))
+                                    parsed.Add(turn.Reply,ReplyDocument.Parse(turn.Reply));
+                        }
+                        return record;
+                    });
                     if(IsDisposed || projectLoad!=generation)return;
                     if(hub.Cards.VersionFor(project.Job)!=version)continue;
                     if(Current==null || Current.Job!=project.Job){openingHistory=false;Choose(null);return;}
-                    var typed=input.Text;viewState=snapshot;loadedVersion=version;openingHistory=false;
+                    var typed=input.Text;preparedReplies=parsed;viewState=snapshot;loadedVersion=version;openingHistory=false;
                     BindProject(project,prior,typed);return;
                 }
             }catch(Exception ex){

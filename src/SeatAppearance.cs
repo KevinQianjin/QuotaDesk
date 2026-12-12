@@ -21,7 +21,7 @@ namespace QuotaDesk
             SetStyle(ControlStyles.UserPaint|ControlStyles.AllPaintingInWmPaint|ControlStyles.ResizeRedraw,true);
             var tint=StudioRenderer.ColorOf(Tints[index]);
             top=Ui.Blend(Ui.Card,tint,Ui.Dark?.13f:.24f);bottom=Ui.Blend(Ui.Card,tint,Ui.Dark?.27f:.50f);
-            using(var r=new StudioRenderer(256,214,new StudioFloor(1),index%2==0?.24:-.22,.10,1)){
+            using(var r=new StudioRenderer(384,321,new StudioFloor(1),index%2==0?.24:-.22,.10,1)){
                 r.PortraitView();r.ClearGradient(top.ToArgb()&0xffffff,bottom.ToArgb()&0xffffff);
                 var p=StudioPose.Seated(new StudioFrame(new StudioPoint(),0),"轉身");p.Stand=1;
                 StudioPeople.Draw(r,p,index,.45,new StudioPoint(),index);portrait=new Bitmap(r.Image());

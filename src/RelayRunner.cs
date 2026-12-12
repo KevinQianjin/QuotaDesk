@@ -268,7 +268,11 @@ namespace QuotaDesk
         {
             var d=RelayJson.Load<RelayDraft>(Manifest(p));
             if(d==null || (!d.Verified && !manual)) throw new IOException("草稿仍待驗證。");
+            var versions=new DocumentEditions(store,p);
+            var edited=d.After.Keys.Where(WorkspaceDocuments.Supported).Select(name=>RelayFiles.At(p.Root,name)).ToList();
+            foreach(var path in edited)versions.Capture(path,"套用前");
             RelayFiles.Apply(p,d,Manifest(p));
+            foreach(var path in edited)versions.Capture(path,"修訂後",d.FlowId);
             Record(p,"已套用 · "+d.Summary);
             Discard(p,"已套用到原專案。");
         }

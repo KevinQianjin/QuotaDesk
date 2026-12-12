@@ -15,7 +15,7 @@ namespace QuotaDesk
         {
             StudioRoutes();
             var dir=Directory.CreateDirectory(Path.Combine(temp,"crew-engine")).FullName;var p=FlowProject(dir);
-            p.Files=new string[0];var api=new CardApiFixture{Answer="驗核項目及下一步。"};string cli=ExampleCli(dir,p.Root,"card");
+            p.Files=new string[0];var api=new CardApiFixture{Answer="[PASS] 驗核項目及下一步。"};string cli=ExampleCli(dir,p.Root,"card");
             var fx=Path.GetDirectoryName(cli);File.WriteAllText(Path.Combine(fx,"card-reply"),"正式交付內容。");
             using(var h=new RelayController(Path.Combine(dir,"state"),s=>new Connection("fixture","local"),()=>cli,()=>null,s=>null,api,null,null,()=>cli)){
                 h.Store.Put(p);var director=new CrewDirector(h);var plan=CrewState.Defaults(true);
@@ -57,7 +57,7 @@ namespace QuotaDesk
             p.Name="月報編輯室";p.Files=new string[0];string cli=ExampleCli(dir,p.Root,"card");
             File.WriteAllText(Path.Combine(Path.GetDirectoryName(cli),"agy-reply"),"月報可分成本月成果、待解問題及下月安排三段。");
             File.WriteAllText(Path.Combine(Path.GetDirectoryName(cli),"card-reply"),"本月工作紀要\n\n本月成果\n完成工作盤點及日程核對。\n\n下月安排\n逐項確認負責人與交付日期。");
-            var api=new CardApiFixture{Answer="已核對月報中的工作項目與交付日期，可交給主管審閱。"};
+            var api=new CardApiFixture{Answer="[PASS] 已核對月報中的工作項目與交付日期，可交給主管審閱。"};
             using(var h=new RelayController(Path.Combine(dir,"state"),s=>new Connection("fixture","local"),()=>cli,()=>null,s=>null,api,null,null,()=>cli))
             using(var room=new CrewRoom(h,null,true)){
                 h.Store.Put(p);h.Store.Index.LastCrewProject=p.Id;var cfg=CrewState.Defaults(true);cfg.Goal="幫我建立「本月工作紀要」.docx";
@@ -66,7 +66,7 @@ namespace QuotaDesk
                 var editor=(Button)room.Controls.Find("CrewConfigure",true).Single();
                 InDialog<CrewSetup>(editor.PerformClick,d=>{
                     Check(d.Controls.Find("CrewRoster",true).Single() is ListBox && ((ListBox)d.Controls.Find("CrewRoster",true).Single()).Items.Count==3,"each configured role has a model seat in the room setup");
-                    SaveDialogShot(d,shots,"QuotaDesk-2.27.0-crew-setup");d.Close();});
+                    SaveDialogShot(d,shots,"QuotaDesk-2.32.0-crew-setup");d.Close();});
                 var held=new TaskCompletionSource<bool>();api.Wait=held;var run=room.StartApproved(p);
                 Until(()=>{lock(api.Packets)return api.Packets.Count==1;},"verifier is in progress after the document has been written");
                 var live=director.Read(p);Check(live.Reports.Any(x=>x.File!=null && File.Exists(x.File)),"the archival animation follows a committed document");
@@ -77,7 +77,8 @@ namespace QuotaDesk
                 held.SetResult(true);Until(()=>run.IsCompleted,"scene run completes");Until(()=>room.Controls.Find("CrewStart",true).Single().Text=="新一輪協作","completed room updates its actions");
                 var reports=(ListBox)room.Controls.Find("CrewReports",true).Single();Check(reports.Items.Count==3,"three role responses are recorded");
                 var motion=(CheckBox)room.Controls.Find("CrewMotion",true).Single();motion.Checked=false;Check(!scene.Motion && director.Read(p).Motion==false,"motion can be disabled independently of event updates");
-                SaveDialogShot(room,shots,"QuotaDesk-2.27.0-crew");
+                Until(()=>scene.Ready,"the new reply and its actor are presented together");
+                SaveDialogShot(room,shots,"QuotaDesk-2.32.0-crew");
                 Action<int,bool> clickScene=(seat,bubble)=>{
                     scene.Refresh();Application.DoEvents();var flags=BindingFlags.NonPublic|BindingFlags.Instance;
                     var all=(System.Collections.IEnumerable)typeof(CrewScene).GetField("hits",flags).GetValue(scene);
@@ -88,10 +89,26 @@ namespace QuotaDesk
                 clickScene(0,true);var reading=room.Controls.Find("CrewFullText",true).Single();
                 Check(reading.Visible && reading.Text.Contains("主管審閱"),"speech bubble opens the complete model response beside the scene");
                 ((Button)room.Controls.Find("CloseCrewReading",true).Single()).PerformClick();
+                typeof(CrewScene).GetMethod("OnKeyDown",BindingFlags.NonPublic|BindingFlags.Instance).Invoke(scene,new object[]{new KeyEventArgs(Keys.P)});
+                Check(reading.Visible && reading.Text.Contains("主管審閱"),"projection shortcut shows the latest verified report");
+                ((Button)room.Controls.Find("CloseCrewReading",true).Single()).PerformClick();
                 clickScene(-2,false);Check(pages.SelectedIndex==2 && ((ListView)room.Controls.Find("LocalDocumentList",true).Single()).Items.Count==1,"the 3D cabinet opens the real document list");
-                SaveDialogShot(room,shots,"QuotaDesk-2.27.0-crew-files");
+                SaveDialogShot(room,shots,"QuotaDesk-2.32.0-crew-files");
                 var entry=(TextBox)room.Controls.Find("CrewDirective",true).Single();entry.Text="請在下輪補上日期";
                 ((Button)room.Controls.Find("CrewGuide",true).Single()).PerformClick();Check(director.Read(p).Directive=="請在下輪補上日期","the supervisor can steer from the cabinet page");
+                cfg=ProductionPlan();cfg.Goal="幫我建立「本月工作紀要」.docx";
+                director.Configure(p,cfg);pages.SelectedIndex=0;
+                api.Answer="[REVISE] 請補上兩處資料。\n\n1. 「完成工作盤點及日程核對」缺少統計期間，請寫明月份與截止日期。\n2. 「逐項確認負責人與交付日期」仍是安排，請列出負責人及預定日期。";
+                var pending=room.StartApproved(p);
+                Until(()=>pending.IsCompleted && room.Controls.Find("ReviewDelivery",true).Single().Visible,"negative review is actionable");
+                InDialog<Form>(((Button)room.Controls.Find("ReviewDelivery",true).Single()).PerformClick,sheet=>{
+                    var source=(RichTextBox)sheet.Controls.Find("ReviewSource",true).Single();
+                    var picker=(ComboBox)sheet.Controls.Find("ReviewLocation",true).Single();
+                    Check(picker.Items.Count==2 && source.SelectedText.Contains("工作盤點"),"review opens on the quoted passage");
+                    picker.SelectedIndex=1;Application.DoEvents();
+                    Check(source.SelectedText.Contains("負責人") && sheet.Controls.Find("ReviseDelivery",true).Single().Visible,"next issue points at the correct sentence and offers return to writer");
+                    SaveDialogShot(sheet,shots,"QuotaDesk-2.32.0-review");sheet.Close();
+                });
                 room.Close();
             }
         }

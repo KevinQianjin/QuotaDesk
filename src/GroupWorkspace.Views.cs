@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using System.Drawing;
 using System.Linq;
 using System.Threading.Tasks;
@@ -64,8 +65,15 @@ namespace QuotaDesk
                 if(page==WorkspaceView.Studio){
                     if(crewPage==null || crewPage.IsDisposed){
                         crewPage=new CrewRoom(hub,(project,path)=>{Navigate(WorkspaceView.Conversation);EditProjectDocument(project,path);},sceneMotion,true);
-                        crewPage.WorkspaceProjection=WorkspaceScene;crewPage.FocusDirective=()=>input.Focus();
+                        crewPage.WorkspaceRecord=ViewRecord;crewPage.WorkspaceProjection=WorkspaceScene;crewPage.FocusDirective=()=>input.Focus();
                         crewPage.OpenFiles=()=>Navigate(WorkspaceView.Files);
+                        crewPage.AttachSelected=()=>share;crewPage.QuotedText=()=>quote;
+                        crewPage.Talk=member=>{
+                            settings.Solo=member.Seat();settings.Single=true;settings.Roles=false;share=false;
+                            settings.Produce=settings.LocalDocument=false;
+                            SetMode();SaveInput();Navigate(WorkspaceView.Conversation);
+                            status.Text="已選擇 "+member.Service+"。送出前可預覽共享內容。";input.Focus();
+                        };
                         Embed(viewHost,crewPage);crewPage.ProjectChanged+=FromChild;
                     }
                     if(handoffPage!=null)handoffPage.Hide();
@@ -99,6 +107,25 @@ namespace QuotaDesk
             var record=hub.Cards.Read(p,false);
             var turn=record.Turns.Find(t=>t.Id==id);if(turn==null)return;
             bool crew=record.Crew!=null && record.Crew.InFlight!=null && record.Crew.InFlight==turn.Discussion;
+            if(turn.State=="待存檔"){
+                if(crew)new CrewDirector(hub).SavePending(p);
+                else{
+                    if(!hub.BeginReview(p.Id))throw new RelayRefused("請等這項工作完成再存檔。");
+                    try{
+                        if(!hub.Documents.List(p).Any(x=>x.Turn==id && File.Exists(x.Path))){
+                            var path=WorkspaceFileUi.Destination(this,p,turn.DocumentName??WorkspaceDocuments.Suggested(turn.Message,p.Name));
+                            if(path==null)return;
+                            hub.Documents.Create(p,path,hub.Cards.FullReply(p,turn),id);
+                        }
+                        lock(hub.Store.Gate){
+                            record=hub.Cards.Read(p,false);turn=record.Turns.Find(t=>t.Id==id);
+                            turn.State="已完成";turn.Note="已存到本機 · 沿用原回覆";
+                            record.Journal.Finish(turn,true);hub.Cards.Save(record);
+                        }
+                    }finally{hub.EndReview(p.Id);}
+                }
+                historyStamp=null;RefreshWork(true);return;
+            }
             if(turn.BlockingReceipt!=null){
                 var charge=ChargeReview.For(hub,p,id);if(charge!=null){charge(this);RefreshWork(true);return;}
             }
@@ -135,12 +162,12 @@ namespace QuotaDesk
             }catch(Exception ex){if(!IsDisposed)status.Text=RelayFiles.Scrub(ex.Message);}
             finally{hub.EndReview(p.Id);}
         }
-        private async Task<bool> PreviewTransfer(DiscussionPlan plan,bool inspect)
+        private async Task<bool> PreviewTransfer(DiscussionPlan plan,bool inspect,CrewPreparation brief=null)
         {
             if(pendingPreview!=null)return false;
             var result=new TaskCompletionSource<bool>();pendingPreview=result;
             try{
-                using(var sheet=new DiscussionConfirmDialog(plan,hub.Store,inspect)){
+                using(var sheet=new DiscussionConfirmDialog(plan,hub.Store,inspect,brief)){
                     Embed(this,sheet);
                     foreach(string id in new[]{"DiscussionStart","DiscussionBack"}){
                         var button=(Button)sheet.Controls.Find(id,true)[0];

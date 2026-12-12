@@ -48,7 +48,7 @@ namespace QuotaDesk
         {
             return path!=null && (path.EndsWith(".docx",StringComparison.OrdinalIgnoreCase) || path.EndsWith(".md",StringComparison.OrdinalIgnoreCase) || path.EndsWith(".txt",StringComparison.OrdinalIgnoreCase));
         }
-        private static string Leaf(string name)
+        internal static string Leaf(string name)
         {
             if(string.IsNullOrWhiteSpace(name) || name.Length>180 || name.IndexOfAny(new[]{'/','\\'})>=0 || !Supported(name) ||
                 string.IsNullOrWhiteSpace(Path.GetFileNameWithoutExtension(name)))throw new IOException("請使用 Word、Markdown 或 TXT 文件名稱。");
@@ -108,8 +108,9 @@ namespace QuotaDesk
                     if(known!=null && known.Turn==turn)continue;
                     try{
                         var info=new FileInfo(Resolve(file.Key));if(!info.Exists || LocalWorkspacePath.Redirects(info.FullName,info.Attributes))continue;
-                        string hash=RelayFiles.Digest(info.FullName);var item=new RelayExport{Project=p.Id,Job=p.Job,Path=info.FullName,Hash=hash,Stamp=info.LastWriteTimeUtc.Ticks,Length=info.Length,Turn=turn,Observed=known==null || known.Observed,Reviewed=known!=null && known.Reviewed && known.Hash==hash};
+                        string hash=RelayFiles.Digest(info.FullName);var item=new RelayExport{Project=p.Id,Job=p.Job,Path=info.FullName,Hash=hash,Stamp=info.LastWriteTimeUtc.Ticks,Length=info.Length,Turn=turn,Observed=true,Reviewed=known!=null && known.Reviewed && known.Hash==hash};
                         if(known!=null)entries.Remove(known);entries.Add(item);changed=true;
+                        new DocumentEditions(store,p).Capture(item.Path,Author(p,turn),turn);
                     }catch(IOException){}catch(UnauthorizedAccessException){}
                 }
                 if(!changed)return;
@@ -143,10 +144,10 @@ namespace QuotaDesk
             folder=RelayFiles.Root(folder);
             lock(store.Gate){var next=Current(project).Copy();next.OutputFolder=folder;store.Put(next);}
         }
-        internal string Create(RelayProject project,string target,string markdown,string turn)
+        internal string Create(RelayProject project,string target,string markdown,string turn,string parent=null)
         {
             if(string.IsNullOrWhiteSpace(markdown))throw new IOException("這則回覆沒有可寫入的內容。");
-            return Write(project,target,markdown,turn,false);
+            return Write(project,target,markdown,turn,false,parent);
         }
         internal string CreateFromAction(RelayProject project,string folder,string json,string turn)
         {
@@ -166,7 +167,7 @@ namespace QuotaDesk
         {
             return Write(project,target,string.Empty,turn,true);
         }
-        private string Write(RelayProject project,string target,string markdown,string turn,bool literal)
+        private string Write(RelayProject project,string target,string markdown,string turn,bool literal,string parent=null)
         {
             string full=CheckTarget(target),ext=Path.GetExtension(full).ToLowerInvariant();
             var document=ext==".md"?null:literal?ReplyDocument.Literal(markdown):ReplyDocument.Parse(markdown);
@@ -196,8 +197,15 @@ namespace QuotaDesk
                     p.OutputFolder=oldFolder;store.Index.Exports.Remove(record);store.Index.Exports.AddRange(stale);
                     if(RelayFiles.Digest(full)==record.Hash)File.Delete(full);throw;
                 }
+                new DocumentEditions(store,p).Capture(full,Author(p,turn),turn,parent);
                 return full;
             }
+        }
+        private string Author(RelayProject p,string turn)
+        {
+            if(turn==null)return "本機";
+            var saved=store.Cards.Read(p,false).Turns.LastOrDefault(t=>t.Id==turn);
+            return saved==null?"本機":saved.Target+" · "+saved.Phase;
         }
         private RelayExport Match(RelayProject p,string path)
         {

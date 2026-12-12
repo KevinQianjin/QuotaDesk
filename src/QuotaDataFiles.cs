@@ -83,7 +83,7 @@ namespace QuotaDesk
         private static bool ReceiptName(string name)
         {return name.EndsWith(".receipt",StringComparison.OrdinalIgnoreCase) && GuidName(Path.GetFileNameWithoutExtension(name));}
         private static bool RecordName(string name)
-        {return ReceiptName(name) || name=="working.record" || name=="draft.record" || name=="completed.record" || name==RelayFlows.Record || name==RelayFlows.PacketFile || name==TaskCardRecords.Record || TaskCardDrafts.VersionFile(name) || TaskCardRecords.AnswerFile(name);}
+        {return DocumentEditions.Owned(name) || ReceiptName(name) || name=="working.record" || name=="draft.record" || name=="completed.record" || name==RelayFlows.Record || name==RelayFlows.PacketFile || name==TaskCardRecords.Record || TaskCardDrafts.VersionFile(name) || TaskCardRecords.AnswerFile(name);}
         private static bool TreeContains(string root,string path)
         {
             if(string.IsNullOrEmpty(root) || string.IsNullOrEmpty(path))return false;
@@ -146,7 +146,7 @@ namespace QuotaDesk
                     string n=Path.GetFileName(f),temp=TempOwner(f);
                     if(temp!=null && RecordName(temp)){FileRow(plan,f,"暫存",job,owner,true);continue;}
                     if(!RecordName(n))continue;
-                    FileRow(plan,f,n==TaskCardRecords.Record?"任務對話":TaskCardRecords.AnswerFile(n)?"完整回覆":TaskCardDrafts.VersionFile(n)?"草稿歷史版本":n==RelayFlows.Record?"交接流程":n==RelayFlows.PacketFile?"實際傳送內容":archived?"工作歷史":ReceiptName(n)?"模型帳目":"工作紀錄",job,owner,archived);
+                    FileRow(plan,f,DocumentEditions.Owned(n)?"本機文件版本":n==TaskCardRecords.Record?"任務對話":TaskCardRecords.AnswerFile(n)?"完整回覆":TaskCardDrafts.VersionFile(n)?"草稿歷史版本":n==RelayFlows.Record?"交接流程":n==RelayFlows.PacketFile?"實際傳送內容":archived?"工作歷史":ReceiptName(n)?"模型帳目":"工作紀錄",job,owner,archived);
                     if(n!="draft.record" && n!="working.record")continue;
                     var draft=RelayJson.Load<RelayDraft>(f);
                     if(draft==null || draft.Job!=job || !GuidName(draft.Project) || (owner!=null && draft.Project!=owner))continue;

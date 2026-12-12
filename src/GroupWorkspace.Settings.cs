@@ -27,7 +27,11 @@ namespace QuotaDesk
             Ui.StyleMenu(projectMenu);
             var team=Section("模型與分工");
             Setting(team,"GroupConfigure",settings.Single?"型號與推理…":"成員、輪數與總結模型…",Configure,idle);
-            Setting(team,"CrewConfigure","角色與持續協作…",()=>{InStudio(room=>{if(room.EditTeam()){settings.Single=false;settings.Roles=true;SetMode();SaveInput();room.ReloadScene();Navigate(WorkspaceView.Studio);}});},idle);
+            Setting(team,"CrewConfigure","角色與持續協作…",()=>ConfigureTeam(false),idle);
+            Setting(team,"PlanWorkflow","AI 專案經理…",()=>ConfigureTeam(true),idle);
+            Setting(team,"ModelScores","模型表現與推薦…",ModelReport,idle);
+            if(p!=null && UsesRoles(ViewRecord(p)) && ViewRecord(p).Crew.Reports.Exists(r=>r.Decision!=null))
+                Setting(team,"ReviewDelivery","查看驗核與問題段落…",()=>InStudio(room=>room.ReviewLatest()));
             Setting(team,"MeetingAgenda","查看會議議程…",()=>InStudio(room=>room.ShowAgenda()));
             string[] intents={settings.Single?"問答":"討論問題",settings.Single?"撰寫成果":"一起做出成果","建立本機文件"};
             for(int i=0;i<intents.Length;i++){
@@ -38,6 +42,7 @@ namespace QuotaDesk
             Setting(team,"GroupPreview","預覽本輪共享原文",()=>Submit(true),idle && input.TextLength>0);
             var automate=Section("自動化與額度");
             Setting(automate,"AutoReviewWork","自動審核操作",()=>{var work=EnsureProject();hub.SetAutoReview(work,!work.AutoReview);RefreshWork(true);},idle).Checked=p!=null && p.AutoReview;
+            Setting(automate,"ExtendDeepSeek","一般對話截斷時付費續寫（DeepSeek 最多再 2 次）",()=>{EnsureProject();settings.ContinueLong=!settings.ContinueLong;SaveInput();RefreshWork(true);},idle).Checked=settings.ContinueLong;
             Setting(automate,"WorkBudget","預算與輸出上限…",()=>{EnsureProject();ShowHandoff();handoffPage.ShowSettings(2);},idle);
             Setting(automate,"WorkLedger","查看待核對用量…",()=>{EnsureProject();ShowHandoff();handoffPage.ShowSettings(3);});
             var look=Section("外觀與效能");
@@ -45,7 +50,13 @@ namespace QuotaDesk
             var style=p==null?null:ViewRecord(p).Crew;
             bool motion=style==null?sceneMotion:style.Motion??sceneMotion;
             Setting(look,"CrewMotion","人物動畫",()=>InStudio(room=>room.ChangeMotion(!motion))).Checked=motion;
-            string[] quality={"標準畫質","細緻畫質","輕量畫質"};
+            string[] lighting={"跟隨 Windows","日間","黃昏","夜間"};
+            var light=new ToolStripMenuItem("會議室光線");look.Add(light);
+            for(int i=0;i<lighting.Length;i++){
+                int option=i;
+                Setting(light.DropDownItems,"RoomLight"+i,lighting[i],()=>InStudio(room=>room.ChangeLighting(option))).Checked=(style==null?0:style.Lighting)==option;
+            }
+            string[] quality={"標準畫質","精緻畫質","省電畫質"};
             for(int i=0;i<quality.Length;i++){
                 int level=i;
                 Setting(look,"Quality"+i,quality[i],()=>InStudio(room=>room.ChangeQuality(level))).Checked=(style==null?0:style.Quality)==level;
@@ -53,6 +64,9 @@ namespace QuotaDesk
             var run=hub.ActiveWorkspace(projectId);
             if(run!=null)Setting(automate,"StopWorkspace","停止本輪工作",()=>hub.StopDiscussion(p.Id,p.Job));
             var project=Section("管理工作");
+            Setting(project,"WorkspaceMemory","專案記憶與偏好…",OpenMemory,idle);
+            Setting(project,"FindWorkingFile","搜尋專案與文件…",FindWork,idle);
+            Setting(project,"OpenEditions","版本與比較…",Editions,p!=null && idle);
             Setting(project,"WorkImport","從對話或其他專案接手…",ShowHandoff,idle);
             Setting(project,"WorkFolder","選擇本機工作資料夾…",ChooseDocumentFolder,idle);
             Setting(project,"WorkOpenFolder","開啟本機工作資料夾",()=>WorkspaceDocuments.OpenFolder(hub.Documents.WorkFolder(EnsureProject(),true)));

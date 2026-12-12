@@ -70,13 +70,15 @@ namespace QuotaDesk
             Directory.CreateDirectory(temp);
             try
             {
-                bool desktop=args.Contains("--workbench-perf") || args.Contains("--workbench") || args.Contains("--recovery") || args.Contains("--studio-frames") || args.Contains("--studio-stills") || args.Contains("--crew") || args.Contains("--ui") || args.Contains("--preview") || args.Contains("--work-protocol") ||
+                bool desktop=args.Contains("--alpine") || args.Contains("--workbench-perf") || args.Contains("--workbench") || args.Contains("--recovery") || args.Contains("--studio-frames") || args.Contains("--studio-stills") || args.Contains("--crew") || args.Contains("--ui") || args.Contains("--preview") || args.Contains("--work-protocol") ||
                     (args.Length==2 && (args[0]=="--task-cards" || args[0]=="--workflow-preview" || args[0]=="--handoff-preview"));
                 if(desktop)
                 {
                     Application.EnableVisualStyles();
                     Application.SetCompatibleTextRenderingDefault(false);
                 }
+                if(args.Length==1 && args[0]=="--automation"){AutomationRules(temp);Console.WriteLine("PASS "+checks+" workflow checks");return 0;}
+                if(args.Length>=2 && args[0]=="--alpine"){RunDesktop(()=>Alpine(temp,args[1],args.Contains("frames")));Console.WriteLine("PASS "+checks+" scene previews");return 0;}
                 if(args.Length==1 && args[0]=="--workbench-perf"){RunDesktop(()=>WorkbenchPerformance(temp));return 0;}
                 if(args.Length>=1 && args[0]=="--workbench"){RunDesktop(()=>WorkbenchRoutes(temp,args.Length>1?args[1]:null));Console.WriteLine("PASS "+checks+" integrated workbench checks");return 0;}
                 if(args.Length>=1 && args[0]=="--recovery"){TurnRecovery(temp);RunDesktop(()=>RecoveryScreen(temp,args.Length>1?args[1]:null));Console.WriteLine("PASS "+checks+" recovery checks");return 0;}

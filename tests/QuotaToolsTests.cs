@@ -214,6 +214,7 @@ namespace QuotaDesk
                 InDialog<SyncDiagnosticForm>(() => OpenToolMenu(more, "同步診斷…"), dialog =>
                 {
                     Check(dialog.Controls.Find("Diagnostic1", true).Single().Text.Contains(LocalTime.Display(sample.RecordedUtc)), "diagnostics shows report time without turning a repaint into a check");
+                    Check(dialog.Controls.Find("Diagnostic3",true).Single().Text.Length>0,"diagnostics gives next check separately from source freshness");
                     Btn(dialog, "關閉").PerformClick();
                 });
                 InDialog<WorkForm>(() => OpenToolMenu(more, "開工模式…"), dialog =>

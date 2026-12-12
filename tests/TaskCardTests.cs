@@ -22,6 +22,7 @@ namespace QuotaDesk
             internal string Answer="產品 12 件，加上營運 9 件，共 21 件。";
             internal HttpStatusCode Code=HttpStatusCode.OK;
             internal string Refusal,Reason="stop";
+            internal readonly Queue<string> Answers=new Queue<string>(),Reasons=new Queue<string>();
             internal TaskCompletionSource<bool> Wait;
             protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage req,CancellationToken cancel)
             {
@@ -29,7 +30,7 @@ namespace QuotaDesk
                 if(req.RequestUri.AbsoluteUri!="https://api.deepseek.com/chat/completions")throw new Exception("unexpected destination");
                 lock(Packets){Requests.Add(call);Packets.Add(RelayJson.Str(RelayJson.List(call,"messages").Last(),"content"));Models.Add(RelayJson.Str(call,"model"));}
                 var wait=Wait;Wait=null;if(wait!=null)using(cancel.Register(()=>wait.TrySetCanceled()))await wait.Task.ConfigureAwait(false);
-                var body=new {id="card-local",choices=new[]{new {finish_reason=Reason,message=new {content=Answer,refusal=Refusal}}},usage=new {prompt_tokens=38,completion_tokens=16}};
+                var body=new {id="card-local",choices=new[]{new {finish_reason=Reasons.Count>0?Reasons.Dequeue():Reason,message=new {content=Answers.Count>0?Answers.Dequeue():Answer,refusal=Refusal}}},usage=new {prompt_tokens=38,completion_tokens=16}};
                 return new HttpResponseMessage(Code){Content=new StringContent(RelayJson.Encode(body),Encoding.UTF8,"application/json")};
             }
         }
@@ -226,7 +227,7 @@ namespace QuotaDesk
         }
         private static void CardsScenario(string temp)
         {
-            GroupRules(temp);CrewRules(temp);
+            GroupRules(temp);CrewRules(temp);AutomationRules(temp);
             ExternalCardCheckpoint(temp);CardDiffBaseline(temp);CardModelScenario(temp);DiscussionScenario(temp);
             var root=Directory.CreateDirectory(Path.Combine(temp,"task-cards")).FullName;
             var p=FlowProject(root);p.Thread=ExampleThread;

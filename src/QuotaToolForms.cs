@@ -82,22 +82,23 @@ namespace QuotaDesk
         };
         internal SyncDiagnosticForm(string service, Func<string[]> status, Func<Task<bool>> probe, bool canConfigure)
         {
-            var grid = QuotaToolUi.Layout(this, "同步診斷", new Size(560, 342), 40, -1, 43, 42);
+            var grid = QuotaToolUi.Layout(this, "同步診斷", new Size(610, 405), 40, -1, 43, 42);
             grid.Controls.Add(Ui.Label(Services.Caption(service), Ui.Title, Ui.Ink), 0, 0);
-            var rows = Ui.Table(2, 4);
-            Ui.Col(rows, 118);
+            var rows = Ui.Table(2, 5);
+            Ui.Col(rows, 129);
             Ui.Col(rows, -100);
             var names = new[]
             {
                 "上次實際檢查",
                 "最新額度回報",
                 "顯示資料來源",
+                "預計下次檢查",
                 "目前狀態"
             };
             var labels = new List<Label>();
             for (int i = 0; i < names.Length; i++)
             {
-                Ui.Row(rows, i < 3 ? 36 : -1);
+                Ui.Row(rows, i < 4 ? 38 : -1);
                 rows.Controls.Add(Ui.Label(names[i], Ui.Bold, Ui.Ink), 0, i);
                 var label = Ui.Label("", Ui.Body, Ui.Ink);
                 label.Name = "Diagnostic" + i;

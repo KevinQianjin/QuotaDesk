@@ -200,6 +200,7 @@ namespace QuotaDesk
                     if(owner==Services.Codex)rec.CodexThread=session;
                     if(owner==Services.Antigravity)rec.AgyThread=session;
                 }
+                rec.Journal.Finish(turn,Store.Index.Exports.Any(x=>x.Turn==turn.Id && x.Job==latest.Job));
                 Cards.Save(rec);
             }
         }
@@ -320,11 +321,26 @@ namespace QuotaDesk
             {
                 var wire=new object[]{new Dictionary<string,object>{{"role","system"},{"content",preview.Instruction}},
                     new Dictionary<string,object>{{"role","user"},{"content",preview.Body}}};
-                RelayAnswer reply;
-                try{reply=await Api.Send(preview.Project,preview.Rate,"QuotaDesk",step,wire,preview.Project.MaxOutput,null,cancel,null,flow,true,preview.Request.Effort).ConfigureAwait(false);}
-                catch(RelayRefused ex){if(ex.Code==402 && ex.Message==Services.DeepSeek+" HTTP 402")throw new CardQuotaEmpty(service);throw;}
-                if(reply.FinishReason!="stop")throw RelayRefused.Incomplete(reply.FinishReason);
-                return new CardNativeAnswer{Text=reply.Content};
+                string text="";
+                for(int attempt=0;;attempt++)
+                {
+                    cancel.ThrowIfCancellationRequested();
+                    RelayAnswer reply;
+                    string label=attempt==0?step:step+" · 續寫 "+attempt;
+                    try{reply=await Api.Send(preview.Project,preview.Rate,"QuotaDesk",label,wire,preview.Project.MaxOutput,null,cancel,null,flow,true,preview.Request.Effort).ConfigureAwait(false);}
+                    catch(RelayRefused ex){if(ex.Code==402 && ex.Message==Services.DeepSeek+" HTTP 402")throw new CardQuotaEmpty(service);throw;}
+                    if(reply.FinishReason=="stop"){
+                        if(attempt>0 && string.IsNullOrWhiteSpace(reply.Content))throw RelayRefused.Incomplete("length");
+                        return new CardNativeAnswer{Text=text+reply.Content};
+                    }
+                    if(!preview.ContinueLong || reply.FinishReason!="length" || attempt>=2 || string.IsNullOrWhiteSpace(reply.Content))
+                        throw RelayRefused.Incomplete(reply.FinishReason);
+                    text+=reply.Content;
+                    wire=wire.Concat(new object[]{
+                        new Dictionary<string,object>{{"role","assistant"},{"content",reply.Content}},
+                        new Dictionary<string,object>{{"role","user"},{"content","上一段因輸出長度截斷。請接著最後一字繼續，保持原格式，不重複、不加開場白。"}}
+                    }).ToArray();
+                }
             }
             Action<string> accepted=session=>{
                 Store.Flows.Dispatch(flow,null,preview.Body,preview.Instruction);

@@ -41,6 +41,13 @@ namespace QuotaDesk
         private readonly Font codeFont=new Font(FontFamily.GenericMonospace,Ui.Body.Size);
         private readonly ContextMenuStrip copyMenu = new ContextMenuStrip(), replyMenu=new ContextMenuStrip();
         internal Func<IList<CardTurn>> FullHistory;
+        // A large project can become interactive before its replies have been parsed.
+        internal void ClearForLoad()
+        {
+            FullHistory=null;newReply.Visible=false;
+            ClearRows();messages.Clear();entries.Clear();expansion.Clear();
+            scroll.Visible=false;contentHeight=0;
+        }
         internal Func<string,Action> PendingCrewAction;
         internal Action<string> FixTurn;
         internal Func<string,Action<IWin32Window>> PendingChargeAction;
@@ -133,10 +140,10 @@ namespace QuotaDesk
                 string time = local.ToString("HH:mm");
                 string key=turn.Id??("local-"+turn.Time+"-"+next.Count);
                 if (turn.Discussion == null || turn.OpensDiscussion)
-                    next.Add(new Entry { Key="u-"+key,User = true, Author = "你", Time = time, Body = (turn.OpensDiscussion && !turn.Solo ? "多模型工作\n" : "") + (turn.Message ?? "") });
+                    next.Add(new Entry { Key="u-"+key,User = true, Author = turn.Assignment==null?"你":"團隊分工", Time = time, Body = turn.Assignment??((turn.OpensDiscussion && !turn.Solo ? "多模型工作\n" : "") + (turn.Message ?? "")) });
                 string state = turn.State == "處理中" && !busy ? "上次交接中斷，請核對" : turn.State;
                 var parts = new List<string>();
-                if (!string.IsNullOrWhiteSpace(turn.Reply)) parts.Add(turn.Reply);
+                if (!string.IsNullOrWhiteSpace(turn.Reply)) parts.Add(turn.Assignment==null?turn.Reply:CrewDirector.DisplayVerdict(turn.Reply));
                 if (!string.IsNullOrEmpty(turn.TransferNote) && turn.TransferNote != turn.Note) parts.Add(turn.TransferNote);
                 if (!string.IsNullOrEmpty(turn.Note) && turn.Note != "已回覆" && turn.Note != "草稿待確認") parts.Add(turn.Note);
                 string version = turn.Revision != null && saved.Contains(turn.Revision) ? turn.Revision : null;
@@ -146,11 +153,11 @@ namespace QuotaDesk
                 if(!string.IsNullOrWhiteSpace(turn.Model) || turn.Discussion!=null)status+="  ·  "+CardModels.Label(turn.Model);
                 status+=turn.Effort==null && turn.Discussion!=null && turn.Model!=null?" · 推理預設":CardModels.EffortLabel(turn.Effort);
                 if(turn.Discussion!=null && !string.IsNullOrEmpty(turn.Phase) && (!onPaper || turn.Phase!="回覆"))status+="  ·  "+turn.Phase;
-                string repair=FixTurn==null || (turn.State!="需處理" && (turn.State!="處理中" || busy))?null:
+                string repair=FixTurn!=null && turn.State=="待存檔"?"只重存檔案":FixTurn==null || (turn.State!="需處理" && (turn.State!="處理中" || busy))?null:
                     turn.FinishReason=="length"?"調整輸出上限":turn.Target==Services.Codex && turn.CodexTurnId!=null?"核對原回覆":
                     turn.BlockingReceipt!=null?"核對這筆費用":turn.Discussion!=null?"處理這一步":"調整本輪設定";
                 string label;fileLabels.TryGetValue(key,out label);
-                next.Add(new Entry { Key=key,FileCaption=label,Stored=turn.ReplyHash,Excerpt=turn.Reply,Repair=repair,Pending=busy && turn.Target==Services.Codex && turn.State=="處理中",Answer=state=="已完成" && !string.IsNullOrWhiteSpace(turn.Reply),Summary=turn.GroupFinal || turn.Phase=="討論總結",DetailId=detailReply!=null && state=="已完成" && !string.IsNullOrWhiteSpace(turn.Reply)?turn.Id:null,Error = state == "需處理" || (turn.State=="處理中" && !busy), DiscussId=turn.Discussion==null && turn.State=="已完成" && !string.IsNullOrWhiteSpace(turn.Reply)?turn.Id:null,
+                next.Add(new Entry { Key=key,FileCaption=label,Stored=turn.ReplyHash,Excerpt=turn.Reply,Repair=repair,Pending=busy && turn.Target==Services.Codex && turn.State=="處理中",Answer=(state=="已完成" || state=="待存檔") && !string.IsNullOrWhiteSpace(turn.Reply),Summary=turn.GroupFinal || turn.Phase=="討論總結",DetailId=detailReply!=null && state=="已完成" && !string.IsNullOrWhiteSpace(turn.Reply)?turn.Id:null,Error = state == "需處理" || (turn.State=="處理中" && !busy), DiscussId=turn.Discussion==null && turn.State=="已完成" && !string.IsNullOrWhiteSpace(turn.Reply)?turn.Id:null,
                     FollowId = followDiscussion!=null && (turn.GroupFinal || turn.Phase=="討論總結") && turn.State=="已完成" ? turn.Id : null,
                     Author = turn.Target, Time = status, Body = string.Join("\n", parts), Revision = version });
             }
@@ -159,7 +166,7 @@ namespace QuotaDesk
                     Body = string.IsNullOrWhiteSpace(goal) ? "選擇工具，寫下第一個問題。" : goal });
             return next;
         }
-        internal void Bind(IList<CardTurn> turns,string goal,bool busy,ISet<string> saved,string legacyFlow,bool newJob,bool earlier=false)
+        internal void Bind(IList<CardTurn> turns,string goal,bool busy,ISet<string> saved,string legacyFlow,bool newJob,bool earlier=false,IDictionary<string,ReplyDocument> prepared=null)
         {
             lastBusy=busy;bool follow=newJob || AtEnd();int offset=scroll.Value;
             var anchor=entries.LastOrDefault(e=>e.Top<=offset);
@@ -174,6 +181,7 @@ namespace QuotaDesk
                 var item=next[i];Entry prior;
                 if(item.Key!=null && existing.TryGetValue(item.Key,out prior) && item.Same(prior)){next[i]=prior;continue;}
                 if(item.Key!=null && existing.TryGetValue(item.Key,out prior) && prior.Body==item.Body && prior.Answer==item.Answer)item.Document=prior.Document;
+                else if(item.Answer && prepared!=null && prepared.TryGetValue(item.Body,out item.Document))continue;
                 else item.Document=item.Answer?ReplyDocument.Parse(item.Body):ReplyDocument.Literal(item.Body);
             }
             if(newJob)ClearRows();
@@ -275,6 +283,13 @@ namespace QuotaDesk
                     entry.Preview = entry.Error ? string.Join("\n",normalized.Split('\n').Where(line=>!string.IsNullOrWhiteSpace(line)).Take(2)) : normalized;
                     if(entry.Error)entry.Preview=RelayJson.Short(entry.Preview,220);
                     if(!entry.Expanded && entry.Preview.Length>8000)entry.Preview=RelayJson.Short(entry.Preview,8000);
+                    // A preview can never show more explicit lines than its line budget.
+                    // Trim at the next newline before measuring very long, paragraph-heavy replies.
+                    if(!entry.Expanded){
+                        int remaining=entry.User?12:28;
+                        for(int i=0;i<entry.Preview.Length;i++)
+                            if(entry.Preview[i]=='\n' && --remaining==0){entry.Preview=entry.Preview.Substring(0,i);break;}
+                    }
                     var measured = TextRenderer.MeasureText(entry.Preview, Ui.Body, new Size(Math.Max(1, max - 2 * inset - 7), int.MaxValue), wrap);
                     int maxBody=Ui.Body.Height*(entry.User?12:28);
                     // Limit the excerpt at a line boundary where possible and always offer the original.

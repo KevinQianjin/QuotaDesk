@@ -90,10 +90,10 @@ namespace QuotaDesk
 
     internal sealed class DiscussionConfirmDialog : Form
     {
-        internal DiscussionConfirmDialog(DiscussionPlan plan,RelayStore store,bool inspectOnly=false)
+        internal DiscussionConfirmDialog(DiscussionPlan plan,RelayStore store,bool inspectOnly=false,CrewPreparation brief=null)
         {
-            bool transfer=plan.Switching && !inspectOnly;
-            var title=inspectOnly?"本輪會送出的內容":transfer?"確認模型交接":"開始模型討論";
+            bool transfer=brief==null && plan.Switching && !inspectOnly;
+            var title=brief!=null?"團隊分工與共享原文":inspectOnly?"本輪會送出的內容":transfer?"確認模型交接":"開始模型討論";
             var grid=QuotaToolUi.Layout(this,title,new Size(704,502),54,-1,50);
             grid.Controls.Add(Ui.Label(title,Ui.Heading,Ui.Ink),0,0);
             var content=Ui.Table(1,2);Ui.Col(content,-1);Ui.Row(content,45);Ui.Row(content,-1);
@@ -105,14 +105,16 @@ namespace QuotaDesk
             sections.Changed+=()=>{bool raw=sections.SelectedIndex==1;packet.Visible=raw;schedule.Visible=!raw;if(raw)packet.BringToFront();else schedule.BringToFront();};
             content.Controls.Add(stack,0,1);grid.Controls.Add(content,0,1);
             var lines=new List<string>();
+            if(brief!=null)lines.Add(brief.Schedule);
+            else{
             if(plan.Switching){lines.Add("上一輪");lines.Add(plan.PreviousRoute);lines.Add("");lines.Add("這一輪");lines.Add(plan.Route);lines.Add("");}
             lines.AddRange(new[]{plan.Topic,"",plan.Single?"本輪模型":plan.Produce?"撰寫、審閱與定稿順序":"每輪發言順序"});
             lines.AddRange(plan.Seats.Select((seat,i)=>(i+1)+".  "+seat.Label+(plan.Produce?(i==0?"  ·  撰寫":"  ·  審閱"):"")));
-            lines.Add("");lines.Add(plan.Single?"本輪 1 次呼叫。":plan.Rounds+" 輪討論，加上 "+plan.Summarizer.Label+" 的總結，最多 "+plan.Calls+" 次呼叫。");
+            lines.Add("");lines.Add(plan.Single?"本輪 1 次發言。":plan.Rounds+" 輪討論，加上 "+plan.Summarizer.Label+" 的總結，最多 "+(plan.Calls+(plan.ContinueLong?plan.PaidCalls*2:0))+" 次呼叫。");
             if(plan.PaidCalls>0)
             {
                 decimal held=RelayStore.Held(store.Entries(plan.Project.Job).Where(r=>r.Currency==plan.Project.Currency));
-                lines.Add("DeepSeek 最多 "+plan.PaidCalls+" 次。距離工作預算提醒額 "+Math.Max(0,plan.Project.Budget-held).ToString("0.00")+" / "+plan.Project.Budget.ToString("0.00")+" "+plan.Project.Currency+"。");
+                lines.Add("DeepSeek 最多 "+plan.PaidCalls*(plan.ContinueLong?3:1)+" 次"+(plan.ContinueLong?"（含付費續寫）":"")+"。距離工作預算提醒額 "+Math.Max(0,plan.Project.Budget-held).ToString("0.00")+" / "+plan.Project.Budget.ToString("0.00")+" "+plan.Project.Currency+"。");
                 foreach(var rate in plan.Seats.Concat(new[]{plan.Summarizer}).Where(s=>s.Rate!=null).Select(s=>s.Rate).GroupBy(r=>r.Model).Select(g=>g.First()))
                     lines.Add(rate.Model+" · 每百萬 token 未快取輸入 "+rate.Input+"／輸出 "+rate.Output+" "+rate.Currency);
             }
@@ -124,12 +126,13 @@ namespace QuotaDesk
             if(!plan.Single)lines.Add("之後的發言者還會收到前面每則發言的前 "+plan.ExcerptLimit.ToString("N0")+" 字。你可以在任務卡隨時停止討論。");
             if(plan.WorkFolder!=null){lines.Add("");lines.Add("本機工作資料夾（本輪定稿工具使用）");lines.Add(plan.WorkFolder);}
             if(plan.LocalTarget!=null){lines.Add("");lines.Add("本機文件位置");lines.Add(plan.LocalTarget);}
+            }
             schedule.Controls.Add(Reader("DiscussionSchedule",string.Join("\n",lines)));
-            packet.Controls.Add(Reader("DiscussionPacket",plan.Body));
+            packet.Controls.Add(Reader("DiscussionPacket",brief==null?plan.Body:brief.Packet));
             var actions=new CommandStrip();
             var back=DiscussionSetupDialog.DiscussionButton("返回修改","DiscussionBack",false);back.DialogResult=DialogResult.Retry;
-            var start=DiscussionSetupDialog.DiscussionButton(inspectOnly?"返回工作區":transfer?(plan.PaidCalls>0?"確認付費交接":"確認交接並送出"):plan.Produce?"開始協作":"開始討論","DiscussionStart",true);start.DialogResult=inspectOnly?DialogResult.Cancel:DialogResult.OK;
-            back.Visible=!inspectOnly;if(transfer){back.Text="取消";back.DialogResult=DialogResult.Cancel;CancelButton=back;}
+            var start=DiscussionSetupDialog.DiscussionButton(inspectOnly?"返回工作區":brief!=null?"確認並開始":transfer?(plan.PaidCalls>0?"確認付費交接":"確認交接並送出"):plan.Produce?"開始協作":"開始討論","DiscussionStart",true);start.DialogResult=inspectOnly?DialogResult.Cancel:DialogResult.OK;
+            back.Visible=!inspectOnly;if(transfer || brief!=null && !inspectOnly){back.Text="取消";back.DialogResult=DialogResult.Cancel;CancelButton=back;}
             actions.Add(back,0,false,true);actions.Add(start);grid.Controls.Add(actions,0,2);
             Action fit=()=>{if(IsHandleCreated)grid.RowStyles[2].Height=actions.RequiredHeight(Math.Max(1,grid.ClientSize.Width-grid.Padding.Horizontal))+6;};
             Load+=(s,e)=>fit();VisibleChanged+=(s,e)=>fit();grid.SizeChanged+=(s,e)=>fit();

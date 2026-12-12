@@ -6,6 +6,7 @@ using System.Drawing.Drawing2D;
 using System.IO;
 using System.Linq;
 using System.Windows.Forms;
+using System.Threading.Tasks;
 
 namespace QuotaDesk
 {
@@ -24,11 +25,18 @@ namespace QuotaDesk
         private CrewState state;
         private CrewReport delivering;
         private StudioTrip trip;
-        private double guideUntil=-1;
-        private double since,yaw=.43,pitch=.55,zoom=1;
+        private double guideUntil=-1,handOffUntil=-1;
+        private int fromSeat,toSeat;
+        internal event Action<int> PaperOpened;
+        internal event Action ProjectScreen;
+        private double since,yaw=0,pitch=.38,zoom=1;
         private int selection=-1,documents,canvasW,canvasH;
-        private bool viewDirty=true,bossView,focus,labels=true,running,motion=true,suspended,dragging,moved,roomDirty=true;
+        private bool building,bossView,archiveView,focus,labels=true,running,motion=true,suspended,dragging,moved,roomDirty=true;
         private string pulse,pulseId,staticSignature;
+        private Bitmap lastPicture;
+        private Func<StudioPoint,PointF> projection;
+        private int projectGeneration;
+        internal bool Ready{get{return !building && !roomDirty && failure==null && lastPicture!=null;}}
         private CardLiveReply live;
         internal void ShowLive(CardLiveReply value){if(live==value)return;live=value;Invalidate();}
         private Point drag;
@@ -37,11 +45,17 @@ namespace QuotaDesk
         internal event Action<string> ReplyOpened;
         internal event Action BossSelected,AgendaOpened;
         private int quality;
-        internal int Quality{set{if(quality!=value){quality=value;CameraChanged();}}}
+        private bool appDark;
+        internal void RefreshLight()
+        {
+            bool dark=Ui.WindowsDark("AppsUseLightTheme");
+            if(dark!=appDark){appDark=dark;CameraChanged();}
+        }
+        internal int Quality{set{if(quality!=value){quality=value;frames.Interval=quality==2?64:30;CameraChanged();}}}
         internal bool Motion
         {
             get{return motion;}
-            set{if(motion==value)return;motion=value;if(!value){ResetDeliveries();guideUntil=-1;}Animate();Invalidate();}
+            set{if(motion==value)return;motion=value;if(!value){ResetDeliveries();guideUntil=handOffUntil=-1;}roomDirty=true;Animate();Invalidate();}
         }
         internal bool Suspended
         {
@@ -50,7 +64,7 @@ namespace QuotaDesk
         internal CrewScene():this(null){}
         internal CrewScene(Func<double> externalClock)
         {
-            clock=externalClock;Name="CrewScene";AccessibleName="協作指揮室 3D 場景";AccessibleRole=AccessibleRole.Graphic;Dock=DockStyle.Fill;TabStop=true;
+            clock=externalClock;appDark=Ui.WindowsDark("AppsUseLightTheme");Name="CrewScene";AccessibleName="協作指揮室 3D 場景";AccessibleRole=AccessibleRole.Graphic;Dock=DockStyle.Fill;TabStop=true;
             SetStyle(ControlStyles.UserPaint|ControlStyles.AllPaintingInWmPaint|ControlStyles.OptimizedDoubleBuffer|ControlStyles.ResizeRedraw|ControlStyles.Selectable,true);
             frames.Tick+=(s,e)=>{Advance();Invalidate();};
             VisibleChanged+=(s,e)=>Animate();help.SetToolTip(this,"水平或上下拖曳旋轉 · 滾輪縮放 · 點主管寫指示 · 點會議螢幕看議程 · 點氣泡閱讀全文");
@@ -58,28 +72,38 @@ namespace QuotaDesk
         private double Now{get{return clock!=null?clock():watch.Elapsed.TotalSeconds;}}
         internal double TripDuration{get{return trip==null?0:trip.Duration;}}
         internal string DeliveryAction{get{return trip==null?null:trip.Sample(Now-since).Action;}}
-        internal bool FocusWork{get{return focus;}set{if(focus!=value || bossView && value){focus=value;bossView=false;CameraChanged();}}}
+        internal bool FocusWork{get{return focus;}set{if(focus!=value || (bossView || archiveView) && value){focus=value;bossView=archiveView=false;CameraChanged();}}}
         internal bool Labels{get{return labels;}set{labels=value;Invalidate();}}
         internal void Home(){focus=false;Camera(0);}
         internal void Camera(int view)
         {
-            bossView=view==4;if(bossView)focus=false;
-            yaw=bossView?.54:view==1?1.27:view==2?.001:view==3?0:.43;
-            pitch=bossView?.38:view==1?.27:view==2?1.50:view==3?.33:.55;zoom=1;CameraChanged();
+            bossView=view==4;archiveView=view==5;if(bossView || archiveView)focus=false;
+            yaw=archiveView?-.96:bossView?.21:view==1?1.16:view==2?.001:view==3?.16:0;
+            pitch=archiveView?.42:bossView?.23:view==1?.34:view==2?1.50:view==3?.30:.38;zoom=1;CameraChanged();
         }
-        private void CameraChanged(){viewDirty=roomDirty=true;Invalidate();}
+        protected override void OnMouseCaptureChanged(EventArgs e)
+        {
+            base.OnMouseCaptureChanged(e);
+            if(dragging && !Capture){dragging=false;CameraChanged();}
+        }
+        private void CameraChanged(){roomDirty=true;Invalidate();}
         internal void SelectSeat(int seat){if(selection!=seat){selection=seat;roomDirty=true;Invalidate();}}
         internal void Activity(string id,string kind){if(pulseId==id && pulse==kind)return;pulseId=id;pulse=kind;Invalidate();}
         private void ResetDeliveries(){deliveries.Clear();delivering=null;trip=null;roomDirty=true;}
         internal void Bind(CrewState next,int count,bool active,bool initial)
         {
-            if(initial){guideUntil=-1;ResetDeliveries();seen.Clear();pulse=null;pulseId=null;}
+            if(initial){handOffUntil=-1;projectGeneration++;hits.Clear();lastPicture=null;live=null;guideUntil=-1;ResetDeliveries();seen.Clear();pulse=null;pulseId=null;}
             state=next;documents=count;running=active;roomDirty=true;
             if(next!=null && (floor==null || floor.Seats.Length!=next.Members.Length)){ResetDeliveries();floor=new StudioFloor(next.Members.Length);CameraChanged();}
             var current=new HashSet<string>();
             if(next!=null)foreach(var report in next.Reports){
                 string key=report.Turn+"|"+report.File;current.Add(key);
-                if(seen.Add(key) && !initial && motion && report.Seat>=0 && report.Seat<floor.Seats.Length && File.Exists(report.File))deliveries.Enqueue(report);
+                if(seen.Add(key) && !initial && motion && report.Seat>=0 && report.Seat<floor.Seats.Length){
+                    if(File.Exists(report.File))deliveries.Enqueue(report);
+                    else if(report.Seat!=next.Next && next.Status!="已完成" && active){
+                        fromSeat=report.Seat;toSeat=next.Next;handOffUntil=Now+1.35;
+                    }
+                }
             }
             seen.IntersectWith(current);Animate();Invalidate();
         }
@@ -103,6 +127,7 @@ namespace QuotaDesk
         }
         private void Advance()
         {
+            if(handOffUntil>=0 && Now>=handOffUntil){handOffUntil=-1;roomDirty=true;Animate();}
             if(guideUntil>=0 && Now>=guideUntil){guideUntil=-1;roomDirty=true;Animate();}
             if(trip!=null && Now-since>=trip.Duration){trip=null;delivering=null;roomDirty=true;Animate();}
         }
@@ -110,7 +135,7 @@ namespace QuotaDesk
         {
             bool visible=Visible && !suspended && !IsDisposed && motion;
             if(visible)StartDelivery();
-            bool live=visible && (running || trip!=null || guideUntil>=0);
+            bool live=visible && (running || trip!=null || guideUntil>=0 || handOffUntil>=0);
             if(live)watch.Start();else watch.Stop();
             frames.Enabled=live && clock==null;
         }
@@ -119,6 +144,10 @@ namespace QuotaDesk
             if(delivering!=null && delivering.Seat==i){string a=DeliveryAction;return a=="打字"?a:"歸檔";}
             if(i<0)return guideUntil>=0?"主管指導":"主管";
             if(state==null)return "等候";
+            if(state.Partner!=null && i==state.Next+1 && running)return "思考";
+            if(state.Verdict=="退回" && i==state.Members.Length-1 && i!=state.Next)return "提出異議";
+            if(handOffUntil>=0 && i==fromSeat)return "傳遞文件";
+            if(guideUntil>=0 && (!running || i!=state.Next))return "收到指導";
             if(i==state.Next && (state.Status=="需處理" || state.Status=="已停止" || state.Status=="已暫停"))return state.Status;
             if(i==state.Next && running && state.InFlight!=null){
                 if(pulseId==state.InFlight && pulse=="typing")return "打字";
@@ -131,117 +160,221 @@ namespace QuotaDesk
         }
         private StudioPose Actor(int i)
         {return delivering!=null && delivering.Seat==i?trip.Sample(Now-since):StudioPose.Seated(floor.Home(i),Pose(i));}
-        private bool Moving(int i){return delivering!=null && delivering.Seat==i || i<0 && guideUntil>=0 || motion && running && i>=0 && i==state.Next;}
-        private void DrawActor(int i,StudioPose pose,double time)
+        private bool Moving(int i)
         {
-            renderer.ObjectId=i;StudioFurniture.Chair(renderer,floor.Home(i),pose.Chair,i<0?0x8a7554:StudioRenderer.Blend(StudioFurniture.Coats[i],0x49565b,.36));
-            StudioPeople.Draw(renderer,pose,i,time,floor.Boss.Origin,i<0?-1:state.Members[i].Appearance(i));
+            if(delivering!=null && delivering.Seat==i || guideUntil>=0 || handOffUntil>=0 && i==fromSeat)return true;
+            if(motion && running && state.Partner!=null && i==state.Next+1)return true;
+            return motion && running && i>=0 && (i==state.Next || quality!=2 && i==(state.Next+1)%state.Members.Length);
+        }
+        private static void DrawActor(StudioRenderer target,StudioFloor plan,int i,StudioPose pose,double time,int avatar)
+        {
+            target.ObjectId=i;
+            StudioFurniture.Chair(target,plan.Home(i),pose.Chair,i<0?0x8a7554:StudioRenderer.Blend(StudioFurniture.Coats[i%6],0x49565b,.36));
+            if(i>=0 && (pose.Stand>0 || pose.Action=="起身" || pose.Action=="入座"))
+                StudioFurniture.Cup(target,plan.Home(i),-.47,.810,.713,StudioFurniture.Coats[i%6]);
+            StudioPeople.Draw(target,pose,i,time,plan.Boss.Origin,avatar);
+        }
+        // Only one painter owns the depth and colour buffers. While it builds the next static
+        // layer the UI displays the last committed bitmap. A burst of edits collapses to
+        // the latest viewport and state, without queueing intermediate frames.
+        private async void Prepare(int w,int h,string signature)
+        {
+            building=true;roomDirty=false;
+            var plan=floor;var team=state;var previous=renderer;
+            bool reuse=previous!=null && canvasW==w && canvasH==h;
+            int sceneGeneration=projectGeneration;
+            double angle=yaw,elevation=pitch,magnification=zoom;
+            bool close=focus,supervisor=bossView,archive=archiveView,fast=quality==2 || dragging,dark=appDark;
+            int highlight=running?team.Next:team.Reports.Count>0?team.Reports.Last().Seat:selection;
+            string font=Ui.Body.FontFamily.Name;
+            var actors=new List<Tuple<int,StudioPose,int>>();
+            for(int i=-1;i<plan.Seats.Length;i++)if(!Moving(i))
+                actors.Add(Tuple.Create(i,Actor(i),i<0?-1:team.Members[i].Appearance(i)));
+            Func<StudioRenderer> draw=()=>{
+                var target=reuse?previous:new StudioRenderer(w,h,plan,angle,elevation,magnification,close);
+                try{
+                    if(reuse)target.SetView(plan,angle,elevation,magnification,close);
+                    if(archive)target.CenterOn(plan.Cabinet.At(0,.88,.64),magnification*.87);
+                    if(supervisor)target.CenterOn(plan.Boss.At(0,1.00,.30),magnification);
+                    target.Fast=fast;
+                    StudioFurniture.Room(target,plan,team,highlight,dark,font);
+                    foreach(var actor in actors)DrawActor(target,plan,actor.Item1,actor.Item2,0,actor.Item3);
+                    target.Finish();target.SaveRoom();
+                    return target;
+                }catch{if(!reuse)target.Dispose();throw;}
+            };
+            try{
+                // Offscreen exports have an external deterministic clock and no message loop.
+                var next=clock==null?await Task.Run(draw):draw();
+                if(IsDisposed || Disposing){if(!reuse)next.Dispose();return;}
+                if(!reuse && previous!=null){lastPicture=null;previous.Dispose();}
+                renderer=next;projection=next.CaptureProjection();canvasW=w;canvasH=h;staticSignature=signature;
+                if(sceneGeneration!=projectGeneration)roomDirty=true;
+                if(clock==null)Invalidate();
+            }catch(Exception ex){
+                failure=ex.Message;staticSignature=signature;
+                if(!IsDisposed && clock==null)Invalidate();
+            }finally{
+                building=false;
+                if(IsDisposed && previous!=null)previous.Dispose();
+            }
+        }
+        private string failure;
+        private void PaintFrame(Graphics g)
+        {
+            if(lastPicture==null){
+                g.Clear(Ui.Card);
+                TextRenderer.DrawText(g,failure==null?"正在準備會議室…":"無法顯示會議室 · "+failure,Ui.Body,ClientRectangle,Ui.Muted,
+                    TextFormatFlags.VerticalCenter|TextFormatFlags.HorizontalCenter|TextFormatFlags.EndEllipsis|TextFormatFlags.NoPrefix);
+                return;
+            }
+            if(lastPicture.Width==Width && lastPicture.Height==Height)g.DrawImageUnscaled(lastPicture,0,0);
+            else{g.InterpolationMode=InterpolationMode.Bilinear;g.PixelOffsetMode=PixelOffsetMode.Half;g.DrawImage(lastPicture,ClientRectangle);}
         }
         protected override void OnPaint(PaintEventArgs e)
         {
             base.OnPaint(e);if(Width<8 || Height<8 || suspended)return;
-            if(state==null || floor==null){e.Graphics.Clear(Ui.Dark?Color.FromArgb(37,49,53):Color.FromArgb(238,239,230));return;}
+            if(state==null || floor==null){e.Graphics.Clear(Ui.Card);return;}
             Advance();
-            double factor=quality==1?Math.Min(1.4,Math.Min(1440.0/Width,960.0/Height)):quality==2?Math.Min(.82,Math.Min(710.0/Width,490.0/Height)):Math.Min(1,Math.Min(1060.0/Width,710.0/Height));
-            int w=(int)Math.Round(Width*factor),h=(int)Math.Round(Height*factor);
-            if(renderer==null || canvasW!=w || canvasH!=h){
-                if(renderer!=null)renderer.Dispose();canvasW=w;canvasH=h;renderer=new StudioRenderer(w,h,floor,yaw,pitch,zoom,focus);roomDirty=true;viewDirty=false;
-            }else if(viewDirty){renderer.SetView(floor,yaw,pitch,zoom,focus);viewDirty=false;}
-            if(bossView)renderer.CenterOn(floor.Boss.At(0,.94,.30),zoom);
-            string signature=Ui.Dark+"/"+(int)Ui.Body.SizeInPoints+"/"+(delivering==null?-3:delivering.Seat)+"/"+(running && motion?state.Next:-3);
-            int first=focus && floor.Seats.Length==1?0:-1;
-            if(roomDirty || staticSignature!=signature){
-                StudioFurniture.Room(renderer,floor,state,selection,Ui.Dark);
-                for(int i=first;i<floor.Seats.Length;i++)if(!Moving(i))DrawActor(i,Actor(i),0);
-                renderer.SaveRoom();roomDirty=false;staticSignature=signature;
+            double factor=dragging && moved?Math.Min(.83,Math.Min(805.0/Width,510.0/Height)):quality==1?Math.Min(1.6,Math.Min(1800.0/Width,1080.0/Height)):quality==2?Math.Min(.82,Math.Min(710.0/Width,490.0/Height)):Math.Min(1,Math.Min(1280.0/Width,800.0/Height));
+            int w=Math.Max(1,(int)Math.Round(Width*factor)),h=Math.Max(1,(int)Math.Round(Height*factor));
+            string signature=Ui.Dark+"/"+Ui.Body.Name+"/"+(int)Ui.Body.SizeInPoints;
+            if(!building && (roomDirty || failure==null && (renderer==null || w!=canvasW || h!=canvasH || signature!=staticSignature))){
+                failure=null;Prepare(w,h,signature);
+            }
+            var g=e.Graphics;
+            if(building || failure!=null || renderer==null){
+                PaintFrame(g);
+                if(lastPicture==null)hits.Clear();else Overlay(g);
+                return;
             }
             renderer.BeginFrame();var packet=trip==null?new StudioPose():trip.Sample(Now-since);
             StudioFurniture.Drawer(renderer,floor.Cabinet,packet.Drawer,packet.Placed>.5);
-            for(int i=first;i<floor.Seats.Length;i++)if(Moving(i))DrawActor(i,Actor(i),motion?Now:0);
-            var g=e.Graphics;g.InterpolationMode=InterpolationMode.HighQualityBilinear;g.PixelOffsetMode=PixelOffsetMode.Half;
-            if(w==Width && h==Height)g.DrawImageUnscaled(renderer.Image(),0,0);else g.DrawImage(renderer.Image(),ClientRectangle);
+            for(int i=-1;i<floor.Seats.Length;i++)if(Moving(i))
+                DrawActor(renderer,floor,i,Actor(i),motion?Now:0,i<0?-1:state.Members[i].Appearance(i));
+            if(handOffUntil>=0 && trip==null && fromSeat<floor.Seats.Length && toSeat<floor.Seats.Length){
+                double u=Math.Max(0,Math.Min(1,1-(handOffUntil-Now)/1.35));u=u*u*(3-2*u);
+                var a=floor.Home(fromSeat);var b=floor.Home(toSeat);
+                var position=StudioPoint.Between(a.At(.48,.91,1.012),b.At(.52,.91,1.012),u).Add(0,.29*Math.Sin(Math.PI*u),0);
+                StudioFurniture.PaperStack(renderer,new StudioFrame(position,a.Yaw+(b.Yaw-a.Yaw)*u),fromSeat,false);
+            }
+            lastPicture=renderer.Image();PaintFrame(g);
             g.SmoothingMode=SmoothingMode.AntiAlias;Overlay(g);
         }
-        private PointF P(StudioPoint p){var v=renderer.Point(p);return new PointF(v.X*Width/canvasW,v.Y*Height/canvasH);}
-        private static Color Mix(Color a,Color b,double v){return Color.FromArgb((int)(a.R+(b.R-a.R)*v),(int)(a.G+(b.G-a.G)*v),(int)(a.B+(b.B-a.B)*v));}
+        private PointF P(StudioPoint p){var v=projection(p);return new PointF(v.X*Width/canvasW,v.Y*Height/canvasH);}
         private void Overlay(Graphics g)
         {
-            hits.Clear();if(!labels)return;var taken=new List<RectangleF>();var replies=new List<CrewReport>();
-            var chosen=state.Reports.LastOrDefault(r=>r.Seat==selection);
-            var latest=running && live!=null && live.Discussion!=null && live.Discussion==state.InFlight?new CrewReport{Seat=state.Next,Text=live.Text,Turn=live.Turn}:state.Reports.LastOrDefault();
-            if(chosen!=null && chosen!=latest && (latest==null || chosen.Seat!=latest.Seat) && Width>900*g.DpiX/96f)replies.Add(chosen);
-            if(latest!=null)replies.Add(latest);
-            // Reserve the reading area first so that badges can never cover a speech bubble.
-            for(int i=0;i<replies.Count;i++){
-                var reply=replies[i];if(reply.Seat<0 || reply.Seat>=floor.Seats.Length)continue;
-                var actor=Actor(reply.Seat);var head=P(actor.Position.Add(0,1.46+actor.Stand*.22,0));
-                float x=replies.Count==1?Math.Max(Width*.23f,Math.Min(Width*.77f,head.X)):Width*(i==0?.25f:.75f);
-                Bubble(g,new PointF(x,Ui.Small.Height+14),head,reply,StudioRenderer.ColorOf(StudioFurniture.Coats[reply.Seat]),taken);
+            hits.Clear();if(!labels || Width<85 || Height<45)return;
+            g.SmoothingMode=SmoothingMode.AntiAlias;
+            var taken=new List<RectangleF>();
+            var latest=running && live!=null && live.Discussion!=null && live.Discussion==state.InFlight?
+                new CrewReport{Seat=state.Next,Text=live.Text,Turn=live.Turn}:state.Reports.LastOrDefault();
+            if(latest!=null && latest.Seat>=0 && latest.Seat<floor.Seats.Length){
+                var actor=Actor(latest.Seat);
+                var head=P(actor.Position.Add(0,2.04+actor.Stand*.17,0));
+                if(!bossView && !archiveView && (delivering==null || delivering.Seat!=latest.Seat))Bubble(g,head,latest,taken);
             }
-            var archive=P(floor.Cabinet.At(0,1.73,0));Nameplate(g,archive,"檔案櫃  "+documents,StudioRenderer.ColorOf(0x417467),-2,taken);
-            if(!(focus && floor.Seats.Length==1) && Width>=500)Nameplate(g,P(Actor(-1).Position.Add(0,.04,.46)),guideUntil>=0?"主管 · 已送出指導":"你 · 主管",StudioRenderer.ColorOf(0x99713a),-1,taken);
-            for(int i=0;i<floor.Seats.Length;i++){
-                bool show=i==selection || running && state.Next==i || delivering!=null && delivering.Seat==i;
-                if(!show)continue;
-                var pos=Actor(i);string caption=state.Members[i].Role+" · "+(delivering!=null && delivering.Seat==i?pos.Action:running && state.Next==i?Pose(i):state.Members[i].Service);
-                Nameplate(g,P(pos.Position.Add(0,.015,.38)),caption,StudioRenderer.ColorOf(StudioFurniture.Coats[i]),i,taken);
+            if(!bossView && delivering==null && !archiveView){
+                var archive=P(floor.Cabinet.At(0,-.18,.42));
+                Nameplate(g,archive,"檔案櫃  "+documents,StudioRenderer.ColorOf(0x32695e),-2,taken);
             }
+            if(!bossView && !archiveView && !focus && Width>=630 && state.Reports.Count>0)
+                Nameplate(g,P(new StudioPoint(floor.BoardX,floor.BoardY-.84,StudioFloor.Back+.28)),"投影  P",StudioRenderer.ColorOf(0x345067),-4,taken);
+            if(!bossView && !archiveView && state.Partner!=null && running && state.Next+1<state.Members.Length && Width>=480)
+                Nameplate(g,P(floor.Home(state.Next+1).At(0,.35,1.33)),state.Members[state.Next+1].Service+" · 並行",StudioRenderer.ColorOf(0x316e91),state.Next+1,taken);
+            if(!focus && !archiveView && Width>=470)Nameplate(g,P(Actor(-1).Position.Add(.34,-.12,1.34)),guideUntil>=0?"已送出指導":"你 · 主管",StudioRenderer.ColorOf(0x976827),-1,taken);
+            int active=delivering!=null?delivering.Seat:running?state.Next:-1;
+            if(active<0 || active>=floor.Seats.Length || bossView)return;
+            var pos=Actor(active);
+            string caption=state.Members[active].Service+" · "+(delivering==null?Pose(active):pos.Action);
+            var anchor=delivering==null?floor.Home(active).At(0,.359,1.32):pos.Position.Add(0,-.179,.12);
+            if(delivering==null && (latest!=null && latest.Seat==active || Width<630*g.DpiX/96))return;
+            Nameplate(g,P(anchor),caption,StudioRenderer.ColorOf(0x23766f),active,taken);
         }
         private RectangleF Place(PointF point,float width,float height,List<RectangleF> taken)
         {
             width=Math.Max(1,Math.Min(width,Width-8));float left=Math.Max(4,Math.Min(Width-width-4,point.X-width/2));
             float y=Math.Max(4,Math.Min(Height-height-4,point.Y-height/2));
-            for(int radius=0;radius<8;radius++)foreach(int direction in new[]{1,-1}){
-                var box=new RectangleF(left,y+radius*(height+4)*direction,width,height);
-                if(box.Y<2 || box.Bottom>Height-2 || taken.Any(r=>r.IntersectsWith(box)))continue;taken.Add(box);return box;
-            }
-            return RectangleF.Empty;
+            var box=new RectangleF(left,y,width,height);
+            if(box.Height>Height-4 || taken.Any(r=>r.IntersectsWith(box)))return RectangleF.Empty;
+            taken.Add(box);return box;
         }
         private void Nameplate(Graphics g,PointF point,string text,Color c,int seat,List<RectangleF> taken)
         {
-            var font=Ui.Small;var sz=TextRenderer.MeasureText(text,font);
-            var r=Place(point,Math.Min(Math.Max(55,sz.Width+17),Width*.42f),font.Height+9,taken);
+            if(point.X<0 || point.X>Width || point.Y<0 || point.Y>Height+22)return;
+            var font=Ui.Small;var sz=TextRenderer.MeasureText(g,text,font);
+            float unit=g.DpiX/96f;
+            var r=Place(point,Math.Min(sz.Width+23*unit,Width*.42f),sz.Height+9*unit,taken);
             if(r.IsEmpty)return;
-            using(var path=Rounded(r,8))using(var b=new SolidBrush(seat==selection?Mix(c,Color.White,.78):Ui.Dark?Color.FromArgb(244,48,58,66):Color.FromArgb(245,255,255,251)))
-            using(var pen=new Pen(seat==selection?c:Color.FromArgb(90,c))){g.FillPath(b,path);g.DrawPath(pen,path);}
-            TextRenderer.DrawText(g,text,font,Rectangle.Round(r),seat==selection||!Ui.Dark?Color.FromArgb(43,57,58):Color.White,TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis|TextFormatFlags.NoPrefix);
+            using(var path=Rounded(r,r.Height/2))using(var b=new SolidBrush(Color.FromArgb(232,c)))
+            using(var pen=new Pen(Color.FromArgb(133,Color.White))){g.FillPath(b,path);g.DrawPath(pen,path);}
+            TextRenderer.DrawText(g,text,font,Rectangle.Round(r),Color.White,TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter|TextFormatFlags.SingleLine|TextFormatFlags.EndEllipsis|TextFormatFlags.NoPrefix);
             hits.Add(new Hit{Area=r,Seat=seat});
         }
-        private void Bubble(Graphics g,PointF point,PointF speaker,CrewReport report,Color c,List<RectangleF> taken)
+        private void Bubble(Graphics g,PointF head,CrewReport report,List<RectangleF> taken)
         {
-            var font=Ui.Body;string body=(report.Text??"").Trim();if(body.Length==0)return;
-            float unit=g.DpiX/96f;bool narrow=Width<530*unit || Height<200*unit;
-            float width=narrow?Width-14*unit:Math.Min(Width-16*unit,Math.Max(210*unit,Width*.35f));
-            int padding=(int)Math.Ceiling(9*unit);
-            int fontHeight=TextRenderer.MeasureText(g,"額度 Ag",font).Height;
-            int lines=narrow?2:Height>470*unit?5:3;
-            int headHeight=TextRenderer.MeasureText(g,"模型",Ui.Bold).Height;
-            int textWidth=Math.Max(1,(int)width-2*padding);
+            string body=RelayJson.Short((report.Text??"").Trim(),420);
+            if(body.Length==0)return;
+            float unit=g.DpiX/96f;
+            bool narrow=Width<550*unit || Height<246*unit;
+            int pad=(int)Math.Ceiling((narrow?8:14)*unit);
+            var author=state.Members[report.Seat];
+            string title=author.Service+" · "+author.Role;
+            var ink=Ui.Dark?Color.White:StudioRenderer.ColorOf(0x16304a);
+            int maxWidth=(int)(narrow?Width-16:Math.Min(Width*.56,434*unit));
+            int width=Math.Min(maxWidth,Math.Max((int)(254*unit),Math.Max(TextRenderer.MeasureText(g,title,Ui.Bold).Width+(int)(82*unit),
+                TextRenderer.MeasureText(g,body,Ui.Body,new Size(10000,10000),TextFormatFlags.SingleLine|TextFormatFlags.NoPrefix).Width)+pad*2));
+            int line=TextRenderer.MeasureText(g,"額度 Ag",Ui.Body).Height;
+            int header=TextRenderer.MeasureText(g,"模型 Ag",Ui.Bold).Height;
             const TextFormatFlags flags=TextFormatFlags.WordBreak|TextFormatFlags.EndEllipsis|TextFormatFlags.NoPrefix|TextFormatFlags.TextBoxControl;
-            string excerpt=RelayJson.Short(body,600);
-            int natural=TextRenderer.MeasureText(g,excerpt,font,new Size(textWidth,int.MaxValue),flags).Height;
-            int content=Math.Min(lines*fontHeight,natural);
-            float height=Math.Min(Height-9,headHeight+content+2*padding+3);
-            if(height<headHeight+padding)return;
-            PointF anchor=narrow?new PointF(Width*.5f,Height-height*.5f-5):new PointF(point.X,height*.5f+6);
-            var r=Place(anchor,width,height,taken);if(r.IsEmpty)return;
-            float tailX=Math.Max(r.Left+16,Math.Min(r.Right-16,speaker.X));
-            using(var fill=new SolidBrush(Ui.Dark?Color.FromArgb(52,61,72):Color.FromArgb(255,254,249)))
-            using(var path=Rounded(r,12*unit))using(var pen=new Pen(Color.FromArgb(160,c),1.3f*unit)){
-                if(!narrow)using(var connector=new Pen(Color.FromArgb(90,c),1.2f*unit)){connector.DashStyle=DashStyle.Dot;g.DrawLine(connector,new PointF(tailX,r.Bottom+7),speaker);}
-                g.FillPath(fill,path);g.DrawPath(pen,path);
-                if(!narrow){var tail=new[]{new PointF(tailX-7,r.Bottom-1),new PointF(tailX,r.Bottom+6),new PointF(tailX+7,r.Bottom-1)};g.FillPolygon(fill,tail);g.DrawLines(pen,tail);}
+            int space=width-2*pad;
+            if(space<1)return;
+            int natural=Math.Max(line,TextRenderer.MeasureText(g,body,Ui.Body,new Size(space,int.MaxValue),flags).Height);
+            int rows=narrow?1:Height>480*unit?3:2;
+            while(rows>1 && 2*pad+header+Math.Min(natural,line*rows)+20*unit>Math.Min(head.Y,Height*.34))rows--;
+            int height=2*pad+header+Math.Min(natural,line*rows)+(int)Math.Ceiling(9*unit);
+            if(height>Height-12)height=header+pad;
+            float x=head.X;
+            if(!narrow && Math.Abs(yaw)<.22){
+                float edge=P(new StudioPoint(floor.BoardX-floor.BoardWidth/2,2.2,StudioFloor.Back)).X;
+                x=Math.Min(x,edge-width*.5f-17*unit);
             }
-            var area=Rectangle.Round(r);area.Inflate(-padding,-padding);
-            var title=new Rectangle(area.X,area.Y,area.Width,headHeight);
-            TextRenderer.DrawText(g,state.Members[report.Seat].Service+" · "+state.Members[report.Seat].Role,Ui.Bold,title,Ui.Dark?Color.White:StudioRenderer.ColorOf(0x344b52),TextFormatFlags.EndEllipsis|TextFormatFlags.SingleLine|TextFormatFlags.NoPrefix);
-            area.Y+=headHeight+3;area.Height=Math.Max(1,area.Height-headHeight-3);
-            TextRenderer.DrawText(g,excerpt,font,area,Ui.Dark?Color.White:Color.FromArgb(43,55,62),flags);
+            float y=Math.Max(height*.5f+8*unit,Math.Min(Height*.235f,head.Y-height*.5f-12*unit));
+            if(!narrow && head.X>x+width*.5f+12*unit && Height>340*unit){
+                // A speaker sitting directly under the agenda gets a lower bubble.
+                x=head.X;y=Height-height*.5f-16*unit;
+            }
+            if(narrow)y=height*.5f+5*unit;
+            var r=Place(new PointF(x,y),width,height,taken);if(r.IsEmpty)return;
+            float tail=Math.Max(r.Left+23*unit,Math.Min(r.Right-23*unit,head.X));
+            using(var bg=new SolidBrush(Ui.Dark?Color.FromArgb(244,29,42,58):Color.FromArgb(244,255,255,255)))
+            using(var shade=new SolidBrush(Color.FromArgb(31,15,32,44)))
+            using(var border=new Pen(Color.FromArgb(175,Color.White),1.3f*unit))
+            using(var path=Rounded(r,19*unit)){
+                var under=r;under.Offset(0,4*unit);
+                using(var s=Rounded(under,19*unit))g.FillPath(shade,s);
+                g.FillPath(bg,path);g.DrawPath(border,path);
+                if(!narrow && head.Y<r.Top){
+                    g.FillPolygon(bg,new[]{new PointF(tail-10*unit,r.Top+1),new PointF(tail,r.Top-11*unit),new PointF(tail+10*unit,r.Top+1)});
+                }
+                if(!narrow && head.Y>r.Bottom){
+                    float tip=Math.Max(tail-14*unit,Math.Min(tail+14*unit,head.X));
+                    g.FillPolygon(bg,new[]{new PointF(tail-11*unit,r.Bottom-1),new PointF(tip,r.Bottom+13*unit),new PointF(tail+11*unit,r.Bottom-1)});
+                }
+            }
+            var area=Rectangle.Round(r);area.Inflate(-pad,-pad);
+            int link=(int)(56*unit);
+            var top=new Rectangle(area.X,area.Y,Math.Max(1,area.Width-link),header);
+            TextRenderer.DrawText(g,title,Ui.Bold,top,ink,TextFormatFlags.EndEllipsis|TextFormatFlags.SingleLine|TextFormatFlags.NoPrefix);
+            TextRenderer.DrawText(g,"全文  ›",Ui.Small,new Rectangle(top.Right,top.Top,link,header),Ui.Dark?Color.Aquamarine:StudioRenderer.ColorOf(0x14756e),
+                TextFormatFlags.SingleLine|TextFormatFlags.Right|TextFormatFlags.VerticalCenter);
+            area.Y+=header+(int)(5*unit);area.Height=Math.Max(0,(int)r.Bottom-pad-area.Y);
+            if(area.Height>=line)TextRenderer.DrawText(g,body,Ui.Body,area,ink,rows==1?TextFormatFlags.SingleLine|TextFormatFlags.NoPrefix|TextFormatFlags.EndEllipsis:flags);
             hits.Add(new Hit{Area=r,Seat=report.Seat,Turn=report.Turn});
         }
         private static GraphicsPath Rounded(RectangleF r,float n)
         {var p=new GraphicsPath();n=Math.Min(n,Math.Min(r.Width,r.Height)/2);float d=n*2;p.AddArc(r.X,r.Y,d,d,180,90);p.AddArc(r.Right-d,r.Y,d,d,270,90);p.AddArc(r.Right-d,r.Bottom-d,d,d,0,90);p.AddArc(r.X,r.Bottom-d,d,d,90,90);p.CloseFigure();return p;}
-        private int ObjectAt(Point p){return renderer==null?StudioRenderer.Scenery:renderer.Pick(p.X*canvasW/Math.Max(1,Width),p.Y*canvasH/Math.Max(1,Height));}
+        private int ObjectAt(Point p){return !Ready?StudioRenderer.Scenery:renderer.Pick(p.X*canvasW/Math.Max(1,Width),p.Y*canvasH/Math.Max(1,Height));}
         protected override void OnMouseDown(MouseEventArgs e)
         {base.OnMouseDown(e);if(e.Button!=MouseButtons.Left)return;Focus();drag=e.Location;dragging=true;moved=false;Capture=true;}
         protected override void OnMouseMove(MouseEventArgs e)
@@ -253,22 +386,24 @@ namespace QuotaDesk
         }
         protected override void OnMouseUp(MouseEventArgs e)
         {
-            base.OnMouseUp(e);if(!dragging)return;dragging=false;Capture=false;if(moved)return;
+            base.OnMouseUp(e);if(!dragging)return;dragging=false;Capture=false;if(moved){CameraChanged();return;}
             var hit=hits.LastOrDefault(h=>h.Area.Contains(e.Location));int id=hit==null?ObjectAt(e.Location):hit.Seat;
             if(hit!=null && hit.Turn!=null){if(ReplyOpened!=null)ReplyOpened(hit.Turn);}
+            else if(id<=-10 && PaperOpened!=null)PaperOpened(-10-id);
             else if(id==-2){if(CabinetOpened!=null)CabinetOpened();}
             else if(id==-1){if(BossSelected!=null)BossSelected();}
             else if(id==-3){if(AgendaOpened!=null)AgendaOpened();}
+            else if(id==-4){if(ProjectScreen!=null)ProjectScreen();}
             else if(id>=0 && SeatSelected!=null)SeatSelected(id);
         }
         protected override void OnMouseWheel(MouseEventArgs e){base.OnMouseWheel(e);zoom=Math.Min(2.25,Math.Max(.70,zoom+Math.Sign(e.Delta)*.12));CameraChanged();}
         protected override bool IsInputKey(Keys key){return key==Keys.Left || key==Keys.Right || key==Keys.Up || key==Keys.Down || base.IsInputKey(key);}
         protected override void OnKeyDown(KeyEventArgs e)
         {
-            base.OnKeyDown(e);switch(e.KeyCode){case Keys.B:if(BossSelected!=null)BossSelected();return;case Keys.G:if(AgendaOpened!=null)AgendaOpened();return;case Keys.Left:yaw-=.15;break;case Keys.Right:yaw+=.15;break;
+            base.OnKeyDown(e);switch(e.KeyCode){case Keys.P:if(ProjectScreen!=null)ProjectScreen();return;case Keys.B:if(BossSelected!=null)BossSelected();return;case Keys.G:if(AgendaOpened!=null)AgendaOpened();return;case Keys.Left:yaw-=.15;break;case Keys.Right:yaw+=.15;break;
                 case Keys.Up:pitch=Math.Min(1.53,pitch+.12);break;case Keys.Down:pitch=Math.Max(.16,pitch-.12);break;case Keys.Home:Home();return;default:return;}
             CameraChanged();
         }
-        protected override void Dispose(bool disposing){if(disposing){frames.Dispose();help.Dispose();if(renderer!=null)renderer.Dispose();}base.Dispose(disposing);}
+        protected override void Dispose(bool disposing){if(disposing){frames.Dispose();help.Dispose();if(renderer!=null && !building)renderer.Dispose();}base.Dispose(disposing);}
     }
 }

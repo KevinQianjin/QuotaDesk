@@ -116,7 +116,8 @@ namespace QuotaDesk
                     SaveDialogShot(r,shots,"QuotaDesk-2.27.0-article");r.Close();});
                 var bounds=group.Size;
                 group.Width=1400;Application.DoEvents();
-                var body=group.Controls.Find("MessageText",true).OfType<RichTextBox>().Last();
+                // A recycled message row may precede the user's row in the control collection.
+                var body=group.Controls.Find("MessageText",true).OfType<RichTextBox>().Single(row=>row.Text.Contains("12 月 3 日日記"));
                 float dpi;using(var g=group.CreateGraphics())dpi=g.DpiX/96f;
                 Check(body.Width<=1020*dpi+1 && body.Width>=420*dpi,"maximized answers use the available reading column");
                 if(shots!=null){

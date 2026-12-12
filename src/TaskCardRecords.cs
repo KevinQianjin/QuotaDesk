@@ -25,6 +25,7 @@ namespace QuotaDesk
         public string Id,Source,Target,Model,Message,Quote,Reply,State,Flow,Note,TransferNote,Revision,Discussion,Phase,ContinueTo,ContinueModel,Effort,ContinueEffort;
         public bool OpensDiscussion,Artifact,GroupFinal,Solo;
         public bool WorkspaceTurn {get;set;}
+        public string Assignment {get;set;}
         public string WorkRoute,DocumentName,CodexThreadId,CodexTurnId,CodexDirectory,BlockingReceipt,FinishReason;
         public string ReplyHash;
         public int ReplyBytes;
@@ -56,6 +57,7 @@ namespace QuotaDesk
         public Dictionary<string,string> EffortChoices=new Dictionary<string,string>();
         public GroupSettings Group;
         public CrewState Crew;
+        public WorkJournal Journal=new WorkJournal();
         public string AutoScope,GroupInput,GroupQuoteTurn;
     }
     internal sealed class CardLiveReply
@@ -67,7 +69,7 @@ namespace QuotaDesk
         internal RelayProject Project;
         internal CardRequest Request;
         internal string Source,Body,Instruction,SourceSession,Session,Stamp,Scope,Fallback,FallbackSession;
-        internal bool WorkspaceWrite;
+        internal bool WorkspaceWrite,ContinueLong;
         internal string LocalDocumentInstruction;
         internal Action<string> Activity,LiveText;
         internal Action<string,string,string> NativeReceipt;
@@ -141,6 +143,14 @@ namespace QuotaDesk
             card.Turns.Add(new CardTurn{Id=flow.Id,Source=flow.Source,Target=flow.Service,Time=flow.Started,Flow=flow.Id,Edit=true,
                 Message=flow.Goal,Reply=flow.Summary??flow.ReplySummary,State=flow.Ended?"已記錄":"交接中",Note=flow.Last.Text});
         }
+        private static void Trim(TaskCardRecord card,int count)
+        {
+            foreach(var t in card.Turns.Take(count).Where(t=>t.Time>=card.Journal.Since && !string.IsNullOrEmpty(t.Reply))){
+                if(!card.Journal.Samples.Any(sample=>sample.Turn==t.Id))
+                    card.Journal.Add(t.Target+" · "+t.Phase+"　"+RelayJson.Short(t.Reply,190));
+            }
+            card.Turns.RemoveRange(0,count);
+        }
         internal void Save(TaskCardRecord card)
         {
             lock(Store.Gate)
@@ -159,13 +169,13 @@ namespace QuotaDesk
                         originals.Add(turn,turn.Reply);turn.ReplyHash=hash;turn.ReplyBytes=content.Length;
                         turn.Reply=RelayJson.Short(turn.Reply,6000);resources.Add(hash);
                     }
-                    if(card.Turns.Count>80)card.Turns.RemoveRange(0,card.Turns.Count-80);
+                    if(card.Turns.Count>80)Trim(card,card.Turns.Count-80);
                     int bytes=0;long external=0;
                     for(int i=card.Turns.Count-1;i>=0;i--)
                     {
                         bytes+=Encoding.UTF8.GetByteCount(RelayJson.Encode(card.Turns[i]))+1;external+=card.Turns[i].ReplyBytes;
                         if(bytes<=HistoryBytes && external<=24L*1024*1024)continue;
-                        card.Turns.RemoveRange(0,i+1);break;
+                        Trim(card,i+1);break;
                     }
                     RelayJson.Save(Path.Combine(dir,Record),card);
                 }
@@ -221,7 +231,7 @@ namespace QuotaDesk
                 }
             }
             message.AppendLine("\n## 任務進度");
-            var recent=state.Turns.Where(t=>(request.OmitDiscussion==null || t.Discussion!=request.OmitDiscussion) && (request.SummaryTurnId==null || t.Id!=request.SummaryTurnId) && (!string.IsNullOrEmpty(t.Reply) || t.State=="已記錄")).Reverse().Take(12).Reverse().ToArray();
+            var recent=state.Turns.Where(t=>t.Time>=state.Journal.Since && (request.OmitDiscussion==null || t.Discussion!=request.OmitDiscussion) && (request.SummaryTurnId==null || t.Id!=request.SummaryTurnId) && (!string.IsNullOrEmpty(t.Reply) || t.State=="已記錄")).Reverse().Take(12).Reverse().ToArray();
             foreach(var t in recent)
                 message.AppendLine(t.Target+" · "+RelayJson.Short(t.Message,950)).AppendLine(RelayJson.Short(t.Reply,2400)).AppendLine(RelayJson.Short(t.Note,400));
             if(!string.IsNullOrEmpty(request.SummaryTurnId))

@@ -14,6 +14,8 @@ namespace QuotaDesk
         {
             for(int count=1;count<=6;count++){
                 var floor=new StudioFloor(count);
+                Check(floor.Seats.All(s=>s.Cos>.82),"default camera sees every face for "+count+" seats");
+                Check(floor.Seats.All(s=>s.At(0,0,StudioFloor.DeskOffset).Z>s.Origin.Z),"devices sit in front of each seated actor");
                 for(int seat=-1;seat<count;seat++){
                     var home=floor.Home(seat);var route=floor.Route(seat);string label=count+" seats / "+seat;
                     Check(route.Count>=2 && route[0].Minus(home.Origin).Length<.0001 && route.Last().Minus(floor.Dock).Length<.0001,"valid door-to-drawer route: "+label);
@@ -64,8 +66,8 @@ namespace QuotaDesk
                 var fullFloor=new StudioFloor(6);var agenda=StudioTeam(6);
                 using(var rendering=new StudioRenderer(900,560,fullFloor,.43,.55,1)){
                     StudioFurniture.Room(rendering,fullFloor,agenda,-1,false);
-                    double boardX=fullFloor.Right-3.9*.5-.39;
-                    var projected=rendering.Point(new StudioPoint(boardX,1.60,StudioFloor.Back+.322));
+                    double boardX=fullFloor.BoardX;
+                    var projected=rendering.Point(new StudioPoint(boardX,fullFloor.BoardY,StudioFloor.Back+.382));
                     Check(rendering.Pick((int)projected.X,(int)projected.Y)==-3,"presentation screen surface opens the agenda at its projected pixel");
                 }
                 const int frames=225;

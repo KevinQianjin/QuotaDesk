@@ -6,7 +6,7 @@ using System.Windows.Forms;
 
 namespace QuotaDesk
 {
-    internal sealed class CrewSetup : Form
+    internal sealed partial class CrewSetup : Form
     {
         private readonly RelayController hub;
         private readonly RelayProject project;
@@ -15,26 +15,43 @@ namespace QuotaDesk
         private readonly TextBox goal=Field("CrewGoal",1400,true),task=Field("CrewTask",420,true);
         private readonly ComboBox service=new SettingsChoice{Name="CrewService",DropDownStyle=ComboBoxStyle.DropDownList,Dock=DockStyle.Fill};
         private readonly ComboBox role=new ComboBox{Name="CrewRole",DropDownStyle=ComboBoxStyle.DropDown,Dock=DockStyle.Fill,MaxLength=32};
-        private readonly CheckBox writes=new CheckBox{Name="CrewWrites",Text="允許此角色在工作資料夾建立或修改文件",Dock=DockStyle.Fill,AutoSize=true};
-        private readonly CheckBox continuous=new CheckBox{Name="CrewContinuous",Text="持續協作，直到我停止",AutoSize=true};
+        private readonly CheckBox writes=new CheckBox{Name="CrewWrites",Text="可在工作資料夾寫入",Dock=DockStyle.Fill,AutoSize=true};
+        private readonly CheckBox continuous=new CheckBox{Name="CrewContinuous",Text="持續討論",AutoSize=true};
         private readonly NumericUpDown rounds=new NumericUpDown{Name="CrewRounds",Minimum=1,Maximum=100,Width=57};
         private readonly Label model=Ui.Label("",Ui.Small,Ui.Muted);
         private bool loading;
         private int current=-1;
-        private readonly CheckBox autoReview=new CheckBox{Name="CrewAutoReview",Text="自動審核操作",AutoSize=true,Anchor=AnchorStyles.Left};
+        private readonly CheckBox autoReview=new CheckBox{Name="CrewAutoReview",Text="核對存檔及自動套用通過檢查的草稿",AutoSize=true,Anchor=AnchorStyles.Left};
         internal bool AutomaticReview{get{return autoReview.Checked;}}
         internal CrewState Settings{get;private set;}
         private static TextBox Field(string name,int max,bool multi)
-        {return new TextBox{Name=name,Multiline=multi,MaxLength=max,Dock=DockStyle.Fill,ScrollBars=multi?ScrollBars.Vertical:ScrollBars.None};}
+        {return new TextBox{Name=name,BackColor=Ui.Card,ForeColor=Ui.Ink,Multiline=multi,MaxLength=max,Dock=DockStyle.Fill,ScrollBars=multi?ScrollBars.Vertical:ScrollBars.None};}
         internal CrewSetup(RelayController controller,RelayProject p,CrewState initial)
         {
             hub=controller;project=p;members=RelayJson.Decode<CrewMember[]>(RelayJson.Encode(initial.Members)).ToList();
-            Name="CrewSetup";FormBorderStyle=FormBorderStyle.Sizable;MinimumSize=new Size(530,495);
-            var grid=QuotaToolUi.Layout(this,"分工設定",new Size(760,610),32,66,-1,42,36,45,48);
-            grid.Controls.Add(Ui.Label("專案目標",Ui.Bold,Ui.Ink),0,0);goal.Text=initial.Goal;grid.Controls.Add(goal,0,1);
+            Name="CrewSetup";FormBorderStyle=FormBorderStyle.Sizable;MinimumSize=new Size(655,565);
+            var grid=QuotaToolUi.Layout(this,"分工設定",new Size(848,690),45,78,-1,39,39,42,48);
+            var top=new CommandStrip();grid.Controls.Add(top,0,0);top.Add(Ui.Label("專案目標",Ui.Bold,Ui.Ink),100,true);
+            var grant=WorkspaceFileUi.Button("AssignWriter","指定執行者",false,()=>{
+                if(current<0)return;writes.Checked=true;role.Text="執行者";task.Text="整合建議，建立並核對要求的交付文件。";Commit();
+                summary.Text="已指定選取的成員，儲存分工後生效。";
+            });
+            Action refreshGrant=()=>grant.Visible=!members.Any(m=>m.Writes);
+            top.Add(grant);goal.TextChanged+=(s,e)=>refreshGrant();roster.SelectedIndexChanged+=(s,e)=>refreshGrant();
+            writes.CheckedChanged+=(s,e)=>{if(!loading && IsHandleCreated)BeginInvoke(refreshGrant);};
+            top.Add(WorkspaceFileUi.Button("SuggestTeam","建議分工",false,Suggest));
+            top.Add(WorkspaceFileUi.Button("PlanTasks","AI 拆解",false,BreakDown));
+            top.Add(WorkspaceFileUi.Button("WorkflowOptions","驗收與資料…",false,Options));
+            FormClosing+=(s,e)=>{if(planning)hub.Cancel(project.Id);};
+            goal.Text=initial.Goal;goal.BorderStyle=BorderStyle.None;
+            var brief=new Surface{Padding=new Padding(15,10,11,9),CornerRadius=14,Margin=new Padding(0,2,0,8)};
+            brief.Controls.Add(goal);grid.Controls.Add(brief,0,1);
             var split=Ui.Table(2,1);Ui.Col(split,-34);Ui.Col(split,-66);Ui.Row(split,-1);grid.Controls.Add(split,0,2);
             var left=Ui.Table(1,3);Ui.Col(left,-1);Ui.Row(left,33);Ui.Row(left,-1);Ui.Row(left,43);left.Padding=new Padding(5,0,11,0);split.Controls.Add(left,0,0);
-            left.Controls.Add(Ui.Label("執行順序",Ui.Bold,Ui.Ink),0,0);left.Controls.Add(roster,0,1);
+            left.Controls.Add(Ui.Label("執行順序",Ui.Bold,Ui.Ink),0,0);
+            roster.BackColor=Ui.Page;roster.ForeColor=Ui.Ink;roster.DrawMode=DrawMode.OwnerDrawFixed;
+            roster.ItemHeight=Math.Max(55,Ui.Bold.Height+Ui.Small.Height+24);
+            roster.DrawItem+=DrawMember;left.Controls.Add(roster,0,1);
             var changes=new FlowLayoutPanel{Dock=DockStyle.Fill,WrapContents=false};left.Controls.Add(changes,0,2);
             foreach(var button in new[]{Small("CrewAdd","＋",()=>Change(1)),Small("CrewRemove","－",()=>Change(-1)),Small("CrewUp","↑",()=>MoveSeat(-1)),Small("CrewDown","↓",()=>MoveSeat(1))})changes.Controls.Add(button);
             var surface=new Surface{Padding=new Padding(12),CornerRadius=16};split.Controls.Add(surface,1,0);
@@ -51,28 +68,79 @@ namespace QuotaDesk
             tools.SizeChanged+=(s,e)=>fitTools();VisibleChanged+=(s,e)=>fitTools();
             panel.Controls.Add(model,0,2);
             panel.Controls.Add(Ui.Label("角色與任務",Ui.Small,Ui.Muted),0,3);
-            role.Items.AddRange(new object[]{"觀點提出者","執行者","驗核者","資料整理者","反方審閱者","編輯"});panel.Controls.Add(role,0,4);panel.Controls.Add(task,0,5);panel.Controls.Add(writes,0,6);
-            var limit=new FlowLayoutPanel{Dock=DockStyle.Fill,Padding=new Padding(0,7,0,0),WrapContents=false};grid.Controls.Add(limit,0,3);
-            limit.Controls.Add(new Label{Text="執行輪數",AutoSize=true,Padding=new Padding(0,4,4,0)});limit.Controls.Add(rounds);limit.Controls.Add(continuous);
+            role.Items.AddRange(new object[]{"觀點提出者","執行者","驗核者","資料整理者","反方審閱者","編輯"});role.BackColor=Ui.Pale;role.ForeColor=Ui.Ink;role.FlatStyle=FlatStyle.Flat;panel.Controls.Add(role,0,4);
+            var taskBox=new Panel{Dock=DockStyle.Fill,BackColor=Ui.Pale,Padding=new Padding(10,8,8,6)};
+            task.BorderStyle=BorderStyle.None;task.BackColor=Ui.Pale;taskBox.Controls.Add(task);panel.Controls.Add(taskBox,0,5);
+            var permissions=new CommandStrip();permissions.Add(writes);permissions.Add(reviewer);panel.Controls.Add(permissions,0,6);
+            writes.CheckedChanged+=(s,e)=>{if(!loading && writes.Checked)reviewer.Checked=false;};
+            reviewer.CheckedChanged+=(s,e)=>{if(!loading && reviewer.Checked)writes.Checked=false;};
+            role.TextChanged+=(s,e)=>{if(!loading)reviewer.Checked=new CrewMember{Role=role.Text}.Reviewer;};
+            var limit=new CommandStrip();grid.Controls.Add(limit,0,3);
+            var label=Ui.Label("執行輪數",Ui.Small,Ui.Muted);limit.Add(label,82);limit.Add(rounds,68);limit.Add(continuous);limit.Add(accept);limit.Add(parallel);
             rounds.Value=Math.Max(1,Math.Min(100,initial.Rounds));continuous.Checked=initial.Continuous;rounds.Enabled=!continuous.Checked;
-            continuous.CheckedChanged+=(s,e)=>rounds.Enabled=!continuous.Checked;
+            continuous.CheckedChanged+=(s,e)=>{rounds.Enabled=!continuous.Checked;if(continuous.Checked)accept.Checked=false;};
+            accept.CheckedChanged+=(s,e)=>{label.Text=accept.Checked?"修訂上限":"執行輪數";if(accept.Checked)continuous.Checked=false;};
+            accept.Checked=initial.AutoAccept;parallel.Checked=initial.Parallel;
+            criteria=initial.Criteria;native=initial.ShareNative;extend=initial.ContinueLong;
             autoReview.Checked=p.AutoReview;grid.Controls.Add(autoReview,0,4);
-            var hints=Ui.Label("工作預算提醒額 "+p.Budget.ToString("0.00")+" "+p.Currency+"。開啟自動審核後會核對本機文件，並套用通過檢查的選定草稿。",Ui.Small,Ui.Muted);grid.Controls.Add(hints,0,5);
+            summary.Text="選中一位模型後，可請它拆解所有任務。儲存同一目標會保留進度。";summary.Dock=DockStyle.Fill;summary.AutoEllipsis=true;grid.Controls.Add(summary,0,5);
+            Action resize=()=>{if(!IsHandleCreated)return;
+                grid.RowStyles[0].Height=top.RequiredHeight(Math.Max(10,top.Width))+6;
+                grid.RowStyles[3].Height=limit.RequiredHeight(Math.Max(10,limit.Width))+6;
+                panel.RowStyles[6].Height=permissions.RequiredHeight(Math.Max(10,permissions.Width))+4;
+            };grid.SizeChanged+=(s,e)=>resize();top.MetricsChanged+=resize;Shown+=(s,e)=>resize();
             var bar=new FlowLayoutPanel{Dock=DockStyle.Fill,FlowDirection=FlowDirection.RightToLeft};
             var ok=WorkspaceFileUi.Button("CrewSetupSave","儲存分工",true,Save);bar.Controls.Add(ok);
             var back=WorkspaceFileUi.Button("CrewSetupCancel","取消",false,Close);bar.Controls.Add(back);grid.Controls.Add(bar,0,6);CancelButton=back;
-            service.SelectedIndexChanged+=(s,e)=>{if(!loading && current>=0){members[current].Model=members[current].Effort=null;model.Text="沿用工具預設";}};
+            service.SelectedIndexChanged+=(s,e)=>{if(!loading && current>=0){members[current].Model=members[current].Effort=null;model.Text="沿用工具預設";Commit();}};
+            role.TextChanged+=(s,e)=>{if(!loading)Commit();};
+            reviewer.CheckedChanged+=(s,e)=>{if(!loading)Commit();};
+            writes.CheckedChanged+=(s,e)=>{if(!loading)Commit();};
             roster.SelectedIndexChanged+=(s,e)=>{if(!loading){Commit();LoadSeat(roster.SelectedIndex);}};
-            Populate(0);
+            Populate(Math.Max(0,Math.Min(members.Count-1,initial.Next)));
+            refreshGrant();
+            if(initial.InFlight!=null){
+                var active=members[current];
+                var choices=TaskRoutes.ServicesList.Where(s=>s!=active.Service && (s!=Services.DeepSeek || hub.Api.ConnectedRegion(s).HasValue)).ToArray();
+                var preferred=hub.Cards.Read(p,false).Journal.Recommend(initial.Goal,choices,choices.FirstOrDefault());
+                summary.Text="中斷席位　"+active.Role+"。可改用 "+preferred+"。儲存後再確認重試。";
+            }
+        }
+        private void DrawMember(object sender,DrawItemEventArgs e)
+        {
+            if(e.Index<0 || e.Index>=roster.Items.Count)return;
+            var member=(CrewMember)roster.Items[e.Index];
+            var rect=Rectangle.Inflate(e.Bounds,-1,-3);
+            if(rect.Width<72 || rect.Height<12)return;
+            bool selected=(e.State&DrawItemState.Selected)!=0;
+            var g=e.Graphics;var saved=g.Save();
+            try{
+                g.SmoothingMode=System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+                using(var page=new SolidBrush(Ui.Page))g.FillRectangle(page,e.Bounds);
+                using(var path=Ui.Rounded(rect,12))
+                using(var fill=new SolidBrush(selected?Ui.ColorPair(0xE4EFFF,0x253950):Ui.Card))
+                using(var border=new Pen(selected?Ui.ColorPair(0x76A6EB,0x6597CE):Ui.Line)){
+                    g.FillPath(fill,path);g.DrawPath(border,path);
+                }
+                int icon=Math.Min(rect.Height-12,Math.Max(24,Ui.Bold.Height+10));
+                var mark=QuotaRing.Mark(member.Service);
+                if(mark!=null)g.DrawImage(mark,new Rectangle(rect.Left+12,rect.Top+(rect.Height-icon)/2,icon,icon));
+                int left=rect.Left+icon+22;
+                var line=new Rectangle(left,rect.Top+(rect.Height-Ui.Bold.Height-Ui.Small.Height-3)/2,Math.Max(1,rect.Right-left-7),Ui.Bold.Height+2);
+                var flags=TextFormatFlags.SingleLine|TextFormatFlags.VerticalCenter|TextFormatFlags.NoPrefix|TextFormatFlags.EndEllipsis;
+                TextRenderer.DrawText(g,(e.Index+1)+"   "+member.Role,Ui.Bold,line,selected?Ui.Pine:Ui.Ink,flags);
+                line.Y+=line.Height+1;line.Height=Ui.Small.Height+1;
+                TextRenderer.DrawText(g,member.Service+(member.Writes?"   ·   可寫入":member.Reviewer?"   ·   驗收":"   ·   唯讀"),Ui.Small,line,Ui.Muted,flags);
+            }finally{g.Restore(saved);}
         }
         private static Button Small(string name,string text,Action click){var b=WorkspaceFileUi.Button(name,text,false,click);b.AutoSize=false;b.Size=new Size(31,31);b.Margin=new Padding(0,2,3,2);b.Padding=Padding.Empty;return b;}
         private void Commit()
-        {if(current<0 || current>=members.Count)return;var m=members[current];m.Service=service.Text;m.Role=role.Text.Trim();m.Task=task.Text.Trim();m.Writes=writes.Checked;}
+        {if(current<0 || current>=members.Count)return;var m=members[current];m.Service=service.Text;m.Role=role.Text.Trim();m.Task=task.Text.Trim();m.Writes=writes.Checked;m.Verify=reviewer.Checked;roster.Invalidate();}
         private void LoadSeat(int index)
         {
             if(index<0 || index>=members.Count)return;
             current=index;var m=members[index];loading=true;try{
-                service.SelectedItem=m.Service;role.Text=m.Role;task.Text=m.Task;writes.Checked=m.Writes;model.Text=CardModels.Label(m.Model)+CardModels.EffortLabel(m.Effort);
+                service.SelectedItem=m.Service;role.Text=m.Role;task.Text=m.Task;writes.Checked=m.Writes;reviewer.Checked=m.Reviewer;model.Text=CardModels.Label(m.Model)+CardModels.EffortLabel(m.Effort);
             }finally{loading=false;}
         }
         private void Populate(int select)
@@ -88,7 +156,11 @@ namespace QuotaDesk
         {Commit();var m=members[current];using(var d=new CardModelDialog(hub,project,m.Service,m.Writes,m.Model,m.Effort))if(d.ShowDialog(this)==DialogResult.OK){m.Model=d.SelectedId;m.Effort=d.SelectedEffort;LoadSeat(current);}}
         private void Save()
         {
-            Commit();try{var cfg=new CrewState{Goal=goal.Text.Trim(),Members=members.ToArray(),Continuous=continuous.Checked,Rounds=(int)rounds.Value};cfg.Validate();Settings=cfg;DialogResult=DialogResult.OK;Close();}
+            Commit();
+            if(WorkspaceDocuments.Requested(goal.Text) && !members.Any(m=>m.Writes)){
+                summary.Text="請先選取一位成員，再按上方「指定執行者」。";roster.Focus();return;
+            }
+            try{var cfg=new CrewState{Goal=goal.Text.Trim(),Members=members.ToArray(),Continuous=continuous.Checked,Rounds=(int)rounds.Value,AutoAccept=accept.Checked,Parallel=parallel.Checked,Criteria=criteria,ShareNative=native,ContinueLong=extend};cfg.Validate();Settings=cfg;DialogResult=DialogResult.OK;Close();}
             catch(Exception ex){MessageBox.Show(this,ex.Message,"分工設定");}
         }
     }
