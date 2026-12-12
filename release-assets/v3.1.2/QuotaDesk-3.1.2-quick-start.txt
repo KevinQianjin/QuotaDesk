@@ -1,0 +1,48 @@
+﻿# QuotaDesk 3.1.2 · Windows preview
+
+QuotaDesk brings your Codex, DeepSeek, Antigravity Gemini and Kimi balances into one Windows dashboard. Use the workspace to talk to one model, direct a team and open the files they produce.
+
+## Quick start
+
+1. Save any open work and quit the previous version from the Windows system tray. Back up the entire `%LOCALAPPDATA%\QuotaDesk` folder and any documents saved outside it. Older versions may be unable to read upgraded data.
+2. Run `QuotaDesk-3.1.2.exe` on Windows 10 or 11 with .NET Framework 4.7.2 or later. If you downloaded a ZIP, extract it to a new folder first. The EXE runs on its own.
+3. **English** is the default when no language preference is saved. To switch, open **Settings → General → Language**, choose **繁體中文** or **English**, then select **Done**. The dashboard reopens. If the workspace is open or a task is running, finish your work, quit from the tray and reopen the app. Changing the interface language preserves your conversations and file names.
+4. Select a quota ring for details or use the **…** menu on a card to configure its data source. Open **Settings → General → Local storage locations** to find your data. Credentials for supported balance APIs use Windows Credential Manager.
+5. Open **Workspace** to choose a project. Use **Chat** to give instructions, **Team** to assign roles, **Studio** to watch progress and **Files** to inspect results. The **+** menu includes local documents. Check your project, files and provider before sending. Provider usage may incur charges.
+6. Press **Ctrl + K** to find a command. In Studio, **F6 → View → Follow speaker** tracks the active seat. **F11** toggles full screen and **Esc** exits it.
+
+### Reopen a project after an interrupted save
+
+1. Quit the old version from the Windows tray. Back up the **whole** `%LOCALAPPDATA%\QuotaDesk` folder before opening the new EXE. Keep any `-journal`, `-wal` and `-shm` files beside their databases. Keep copies of work files saved elsewhere.
+2. Sign in to the same Windows account, launch 3.1.2 and choose the existing project. When SQLite reports that an interrupted transaction needs recovery, QuotaDesk lets SQLite roll it back to the last commit. Unsaved changes can be lost. A temporary lock gets a short retry.
+3. If the project remains unavailable, autosave for that project pauses. **Retry** opens it again without sending a model request. **Database folder** opens its location. **Documents folder** appears if a local output folder is available. Choose another project or **New project** to continue separately.
+4. For support, send only the diagnostic code shown above the path. Keep the database, path, account and keys private. Damaged or incomplete files may require a known good backup. Do not clear program data to troubleshoot a read error.
+
+### Display and performance
+
+New rooms use **Auto**. Under **Workspace → Settings → Personalization**, choose Auto, Light (720p), Standard (1080p), High (1440p) or Ultra (2160p). These are maximum render sizes. Actual resolution depends on the window and the rendering load. Rendering uses the CPU. Try Light or Auto if motion feels slow. When you resize, maximize or restore Studio, the last frame keeps its proportions. A lightweight preview appears while a background worker renders at the selected quality. A narrow Studio keeps the main navigation on one line. Click the speech bubble to read the full reply. Press **F6** to show the room controls.
+
+When you start typing with Codex selected for a single-model chat, QuotaDesk can start the local official CLI in advance. The warm-up only initializes the app server. It does not send the draft or open a conversation. An unused connection expires after 25 seconds. Public reply fragments can appear as they arrive. Network and model response times still vary.
+
+The interface supports English and Traditional Chinese, including team roles, discussion progress, quota alerts and recovery actions. User files, chat history, provider diagnostics and the exact content of a handoff retain their original language.
+
+## 繁體中文快速上手
+
+下載單一執行檔可直接開啟 `QuotaDesk-3.1.2.exe`。使用 ZIP 時請先解壓縮到新資料夾。適用於具備 .NET Framework 4.7.2 或更新版本的 Windows 10、11。
+
+未選過語言時預設為英文。首頁按 **Settings → General → Language → 繁體中文 → Done** 即可切換。如果工作台仍開啟或有任務執行中，請先儲存工作，從系統匣結束程式，再重新開啟。
+
+**舊版顯示「無法讀取記憶庫結構」時**
+
+1. 先從系統匣結束舊版，複製整個 `%LOCALAPPDATA%\QuotaDesk` 資料夾作備份，包含可能存在的 `-journal`、`-wal`、`-shm` 檔案。請勿刪除或單獨移動這些檔案。另存的工作文件也請備份。
+2. 用原來的 Windows 帳戶開啟 3.1.2，在工作台選回原專案。若 SQLite 判定上次寫入中斷，會嘗試自動回復到最後一次成功儲存的狀態。尚未儲存的內容可能無法找回。
+3. 若仍無法讀取，工作台會暫停該專案的自動儲存。選「重試開啟」只會重讀資料，不會重送任務。按「記憶庫位置」可找到資料庫，有可用的成果資料夾時可按「文件資料夾」。也可切換其他專案或新增工作。
+4. 若需要協助，只需提供路徑上方的診斷代碼。請勿傳送帳戶、檔案路徑、金鑰或資料庫。如果資料庫已損壞或紀錄不完整，請保留原檔並查找可用的備份，避免清除程式資料。
+
+工作台的對話、3D 場景和文件使用同一個專案。窄視窗會自動調整導覽列。場景內按 **F11** 切換全螢幕、**Esc** 退出，按 **F6 → 視角 → 跟隨發言者** 可追蹤發言席位。新會議室預設自動調整畫質，舊專案沿用已儲存的選擇。在「設定 → 個人化」可切換畫質，最高為 3840 × 2160，實際渲染尺寸依視窗及負載調整。
+
+調整大小、最大化或還原會議室時，上一張畫面會保持人物與場景的比例。程式先顯示快速預覽，再於背景繪製所選畫質。小視窗會收起次要選項，點發言氣泡可讀全文，按 **F6** 可顯示會議室工具。
+
+單模型選擇 Codex 後，開始輸入時會預先啟動本機官方 CLI。預備階段只初始化 app server，草稿不會送出，也不會建立對話。未使用的連線會在 25 秒後釋放。收到可以顯示的回覆片段時，工作台會直接更新。實際等待時間仍受網路和模型運算影響。
+
+**更新前請先退出舊版並備份整個 `%LOCALAPPDATA%\QuotaDesk`。** 從 2.32 或更早版本升級時，儲存會將舊任務卡改成加密 SQLite 格式，較早的程式無法直接讀取。若要退回舊版，請在程式完全關閉後從升級前的備份還原。另存的工作文件請獨立備份。

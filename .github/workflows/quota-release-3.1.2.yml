@@ -1,0 +1,102 @@
+name: Verify QuotaDesk 3.1.2
+on:
+  push:
+    branches: ['release-files/v3.1.2']
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    if: github.repository == 'KevinQianjin/QuotaDesk' && !github.event.deleted
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check the Windows archive and launch its packaged executable
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          git init --quiet .
+          git fetch --quiet --depth=1 "https://github.com/$env:GITHUB_REPOSITORY.git" $env:GITHUB_SHA 206d161e2bceef169e69e278e6ab3a6bf8256339
+          if ($LASTEXITCODE) { throw 'Could not fetch the package.' }
+          git -c core.autocrlf=false checkout --quiet --detach FETCH_HEAD
+          if ($LASTEXITCODE -or (git rev-parse HEAD) -ne $env:GITHUB_SHA) { throw 'Checkout failed.' }
+          git diff --exit-code 206d161e2bceef169e69e278e6ab3a6bf8256339 HEAD -- src tests assets helper tools build.cmd LICENSE README.md
+          if ($LASTEXITCODE) { throw 'Application sources differ from the release commit.' }
+          $zip = 'release-assets/v3.1.2/QuotaDesk-Windows-3.1.2.zip'
+          if ((Get-FileHash $zip).Hash -ne '63434995618310d521f3db8d144622ec9d77630676166b737b994d0a6f1ba491') { throw 'Unexpected archive hash.' }
+          Expand-Archive $zip 'unpacked'
+          $sources = @(git ls-files -- .gitignore LICENSE README.md assets build.cmd helper src tests tools)
+          if ($LASTEXITCODE -or $sources.Count -ne 214) { throw 'Unexpected file list.' }
+          foreach ($file in $sources) {
+            if ((Get-FileHash -LiteralPath $file).Hash -ne (Get-FileHash -LiteralPath "unpacked/source/$file").Hash) { throw "Source mismatch in $file" }
+          }
+          $exe = (Resolve-Path 'unpacked/QuotaDesk-3.1.2.exe').Path
+          if ((Get-FileHash $exe).Hash -ne (Get-FileHash release-assets/v3.1.2/QuotaDesk-3.1.2.exe).Hash) { throw 'Executable mismatch.' }
+          if ((Get-Item $exe).VersionInfo.FileVersion -ne '3.1.2.0') { throw 'Unexpected Windows file version.' }
+          $app = Start-Process -FilePath $exe -PassThru
+          try {
+            $limit = (Get-Date).AddSeconds(35)
+            do {
+              Start-Sleep -Milliseconds 200
+              $app.Refresh()
+              if ($app.HasExited) { throw 'The packaged application exited early.' }
+            } until ($app.MainWindowTitle -eq 'QuotaDesk 3.1.2' -or (Get-Date) -ge $limit)
+            if ($app.MainWindowTitle -ne 'QuotaDesk 3.1.2') { throw 'The main window did not open.' }
+            Write-Host "Opened $($app.MainWindowTitle) from the Windows ZIP."
+          } finally {
+            if (-not $app.HasExited) { Stop-Process -Id $app.Id }
+          }
+      - name: Compile and run the Windows Forms suite from the ZIP
+        shell: pwsh
+        working-directory: unpacked/source
+        run: |
+          $report = & .\build.cmd test 2>&1
+          $code = $LASTEXITCODE
+          $report | ForEach-Object { Write-Host $_ }
+          $result = ($report | Select-Object -Last 18) -join ' '
+          if ($code -ne 0 -or $result -notmatch 'PASS [0-9]+ checks' -or $result -notmatch 'PASS [0-9]+ database recovery checks') { Write-Output "::error::$result"; throw 'Windows test failure.' }
+          Write-Output "::notice::$result"
+      - name: Exercise project navigation, collaboration and recovery
+        shell: pwsh
+        working-directory: unpacked/source
+        run: |
+          foreach ($test in @('--memory', '--workbench', '--crew', '--recovery', '--automation')) {
+            $report = & .\bin\QuotaDesk.Tests.exe $test 2>&1
+            $code = $LASTEXITCODE
+            $result = ($report | Select-Object -Last 18) -join ' '
+            if ($code -ne 0 -or $result -notmatch 'PASS [0-9]+') { Write-Output "::error::$result"; throw "Failed $test" }
+            Write-Output "::notice::$result"
+          }
+
+  upload:
+    needs: windows
+    if: github.repository == 'KevinQianjin/QuotaDesk' && !github.event.deleted
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    timeout-minutes: 8
+    steps:
+      - name: Check digests and attach verified assets to the 3.1.2 draft
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          draft="repos/$GITHUB_REPOSITORY/releases/479433917"
+          gh api "$draft" | jq -e '.draft and (.prerelease | not) and .tag_name == "v3.1.2" and .target_commitish == "206d161e2bceef169e69e278e6ab3a6bf8256339"'
+          git init --quiet .
+          git fetch --quiet --depth=1 "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+          git -c core.autocrlf=false checkout --quiet --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          cd release-assets/v3.1.2
+          echo 'b4cd4b57f392db1650a5cb7d2f0ee2ecc5bba79207f4ead2c2c3f232e40b1c98  SHA256SUMS.txt' | sha256sum --check --strict
+          sha256sum --check --strict SHA256SUMS.txt
+          for file in QuotaDesk-3.1.2.exe QuotaDesk-Windows-3.1.2.zip QuotaDesk-3.1.2-quick-start.txt LICENSE.txt SHA256SUMS.txt; do
+            digest="sha256:$(sha256sum "$file" | cut -d' ' -f1)"
+            asset_digest() { gh api "$draft/assets" | jq -r --arg file "$file" '.[] | select(.name == $file) | .digest'; }
+            if [[ -z "$(asset_digest)" ]]; then
+              gh release upload v3.1.2 "$file" --repo "$GITHUB_REPOSITORY"
+            fi
+            test "$(asset_digest)" = "$digest"
+          done
