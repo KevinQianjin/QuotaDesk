@@ -1,0 +1,56 @@
+/* Windows composites the transparent web surface directly above the desktop. */
+html.widget,html.widget body,.widget #root,.widget-frame,.widget .pill{
+  background:transparent!important;width:100%;height:100%;overflow:clip;user-select:none
+}
+html.widget{color-scheme:only light;--film:255 255 255;--edge:#ffffffce}
+html.widget.dark{--film:17 25 39;--edge:#f4f9ff7a}
+.widget-frame{position:relative;cursor:grab;border-radius:999px;isolation:isolate}
+.widget-frame.expanded{border-radius:20px}
+.widget .pill{border-radius:inherit;border:none;box-shadow:none;backdrop-filter:none;display:grid;align-items:center;justify-items:center;
+  grid-template-columns:10px repeat(var(--slots),minmax(0,1fr));grid-template-rows:minmax(0,1fr);padding:3px 6px}
+.widget .pill.vertical{grid-template-columns:minmax(0,1fr);grid-template-rows:10px repeat(var(--slots),minmax(0,1fr));padding:6px 3px}
+/* A transparent centre leaves the wallpaper and other apps visible. Only
+   narrow specular streaks are fed to the glass renderer for refraction. */
+.lens-light,.widget .pill::before,.widget-frame:after{position:absolute;inset:0;border-radius:inherit;pointer-events:none}
+.lens-light{z-index:-1;opacity:calc(var(--shade) * .48);background:
+  radial-gradient(62px 34px at var(--spot-x,18%) var(--spot-y,0px),#fff8,transparent 92%),
+  linear-gradient(112deg,#ffffff5e,transparent 27%,transparent 61%,#ffffff1e 78%,transparent 92%),
+  linear-gradient(175deg,rgb(var(--film)/.32),rgb(var(--film)/.13) 50%,rgb(var(--film)/.23))}
+.frosted .lens-light{opacity:var(--shade)}
+.widget .pill>canvas{opacity:var(--shade);mask-image:linear-gradient(to bottom,black,#0006 12%,#0003 30%,#0003 72%,#0007 90%,black)}
+.widget .pill.vertical>canvas{mask-image:linear-gradient(to right,black,#0006 14%,#0003 30%,#0003 72%,#0007 90%,black)}
+.widget .pill::before{content:'';z-index:-2;background:rgb(var(--film)/calc(.045 * var(--shade)))}
+.widget .frosted .pill::before{background:rgb(var(--film)/calc(.19 * var(--shade)))}
+.widget .expanded .pill::before{background:rgb(var(--film)/calc(.55 + .28 * var(--shade)))}
+.widget-frame:after{content:'';box-shadow:inset 0 1px 1px #ffffffeb,inset 1px 0 2px #fff9,inset -1px -1px 1px #ffffff9c,
+  inset 0 -3px 6px #13254038,inset 0 0 0 1px #37516f36}
+.widget-frame.idle{opacity:.48}
+.widget .mini .quota-meter{filter:drop-shadow(0 1px 1px #0e182e40)}
+.widget .mini-head .icon{min-height:28px;min-width:28px;padding:5px}
+.widget .pill.working:before{box-shadow:inset 0 0 0 2px #22ba99}
+.grip{width:10px;height:15px;color:var(--sub);filter:drop-shadow(0 1px 2px rgb(var(--film)/.85))}
+.vertical .grip{transform:rotate(90deg)}
+.mini{display:grid;place-items:center;min-width:0;position:relative;padding:0;border-radius:999px}
+.pill .quota-meter,.pill .actor{width:var(--dial);margin:auto}
+.pill .quota-meter .centre{width:68%;box-shadow:0 2px 6px #192d4928;background:#fffffff2}
+.pill .centre .logo{width:73%}
+.pill .track{stroke-width:10;stroke:rgb(var(--film)/.56)}
+.pill .fill{stroke-width:10;filter:drop-shadow(0 1px 1.5px #25344f43)}
+.widget .expanded .pill{grid-template-columns:minmax(0,1fr);grid-template-rows:36px;grid-auto-rows:minmax(0,1fr);
+  padding:4px 7px 8px;cursor:default}
+.mini-head{width:100%;height:100%;padding:0 4px 3px 10px;border-bottom:1px solid var(--line);cursor:grab;gap:4px}
+.mini-head strong{font-weight:650;letter-spacing:-.035em;font-size:14px}
+.mini-head .line{gap:2px;font-size:12px;font-variant-numeric:tabular-nums}
+.expanded .mini{display:grid;grid-template-columns:32px minmax(0,1fr) auto;gap:7px;width:100%;height:100%;border-radius:15px;
+  padding:2px 7px;font-size:13px;line-height:1.3;justify-items:start;text-align:left}
+.expanded .quota-meter{width:min(32px,100%);flex:none}
+.mini-name,.mini b{max-width:100%;min-width:0;word-break:normal;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.mini b{font-size:14px;font-weight:670;letter-spacing:-.025em;font-variant-numeric:tabular-nums;justify-self:end;max-width:44vw;text-align:right}
+@media(max-width:259px){
+ .widget .expanded .pill{padding:3px 5px 5px;grid-template-rows:34px}
+ .mini-head{padding:0 1px}
+ .mini-head .icon{margin-left:auto;min-height:25px;padding:4px}
+ .expanded .mini{grid-template-columns:34px minmax(0,1fr);grid-template-rows:auto auto;gap:1px 6px;padding:4px;font-size:12px}
+ .expanded .quota-meter{grid-row:1/3;width:31px}
+ .mini b{grid-column:2;justify-self:start;font-size:13px;max-width:100%}
+}

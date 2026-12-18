@@ -1,3 +1,9 @@
+# QuotaDesk 4.0.0 Beta 3 · Liquid Glass
+
+See the [Windows x64 quick start](glass/Quick-start.txt) and [build instructions](glass/README.md) for this test branch. Use `glass/build.ps1` to build the WebView2 interface with the floating widget. The previous release and its original build script remain available below.
+
+此分支提供 Windows x64 玻璃介面測試版。安裝、懸浮窗與返回經典介面的步驟請見[使用說明](glass/Quick-start.txt)。下方保留 3.1.2 的原版文件。
+
 # QuotaDesk 3.1.2 · Windows preview
 
 QuotaDesk brings your Codex, DeepSeek, Antigravity Gemini and Kimi balances into one Windows dashboard. Use the workspace to talk to one model, direct a team and open the files they produce.

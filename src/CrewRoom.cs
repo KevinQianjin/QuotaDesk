@@ -59,7 +59,12 @@ namespace QuotaDesk
             var followView=new ToolStripMenuItem(Loc.English?"Follow speaker":"跟隨發言者"){CheckOnClick=true};
             followView.Click+=(s,e)=>scene.FollowSpeaker=followView.Checked;views.Items.Add(followView);
             views.Opening+=(s,e)=>{focusView.Checked=scene.FocusWork;labels.Checked=scene.Labels;followView.Checked=scene.FollowSpeaker;};
-            Button camera=null;camera=B("CrewCamera",Loc.T("視角 ▾"),false,()=>views.Show(camera,new Point(0,camera.Height)));
+            Button camera=null;
+            Action chooseCamera=()=>{
+                focusView.Checked=scene.FocusWork;labels.Checked=scene.Labels;followView.Checked=scene.FollowSpeaker;
+                Ui.ShowMenu(camera,views);
+            };
+            camera=B("CrewCamera",Loc.T("視角 ▾"),false,chooseCamera);
             camera.Disposed+=(s,e)=>views.Dispose();toolbar.Add(camera);grid.Controls.Add(toolbar,0,1);
             var body=Row(-1,238);body.Margin=Padding.Empty;grid.Controls.Add(body,0,2);
             var stage=new Surface{Padding=new Padding(5),Margin=new Padding(0,3,8,2),CornerRadius=18};body.Controls.Add(stage,0,0);stage.Controls.Add(scene);
@@ -120,11 +125,19 @@ namespace QuotaDesk
                 stage.Controls.Add(toolbar);toolbar.BringToFront();
                 // Overlay the toolbar. Showing it must not resize the scene under the pointer.
                 Action<bool> reveal=visible=>{
+#if LIQUID
+                    if(GlassMaterial.ModernShell && projected)visible=false;
+#endif
                     if(toolsShown==visible)return;
                     toolsShown=visible;toolbar.Visible=visible;if(visible && fitRoom!=null)fitRoom();
                     if(visible)toolbar.BringToFront();
                 };
-                revealTools=()=>{reveal(true);camera.Focus();};
+                revealTools=()=>{
+#if LIQUID
+                    if(GlassMaterial.ModernShell){chooseCamera();return;}
+#endif
+                    reveal(true);camera.Focus();
+                };
                 scene.MouseMove+=(s,e)=>{if(e.Y<=Math.Max(30,Ui.Body.Height*2) && e.Button==MouseButtons.None)reveal(true);};
                 clock.Tick+=(s,e)=>{
                     if(pages.SelectedIndex!=0 || views.Visible || toolbar.ContainsFocus || readingTurn!=null){

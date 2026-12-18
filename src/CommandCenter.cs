@@ -31,6 +31,11 @@ namespace QuotaDesk
         }
         internal static void Open(Form owner,ContextMenuStrip menu)
         {
+#if LIQUID
+            if(GlassMaterial.ModernShell && GlassPanel.Root!=null){
+                GlassActions.Open(owner,menu,Loc.English?"Workspace commands":"工作台功能");return;
+            }
+#endif
             using(var window=new CommandCenter(menu)){
                 if(window.ShowDialog(owner)!=DialogResult.OK || owner.IsDisposed)return;
                 var selected=window.list.SelectedItem as Option;

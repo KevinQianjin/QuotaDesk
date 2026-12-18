@@ -53,11 +53,47 @@ namespace QuotaDesk
             }
             if(night)dark=map;else light=map;return map;
         }
+#if LIQUID
+        internal static bool ModernShell;
+        internal static bool IsSecondary(Control c)
+        {
+            var form=c as Form;
+            return ModernShell && Enabled && form!=null && form.TopLevel && !(form is Dashboard) &&
+                !(form is GroupWorkspace) && !(form is GlassWidget);
+        }
+        // Keep a readable fallback while a dialog web view starts. Paint the
+        // same material in their margins without overlaying any input controls.
+        internal static void StyleSecondary(Form form)
+        {
+            if(!IsSecondary(form))return;
+            form.BackgroundImageLayout=ImageLayout.Stretch;
+            form.BackgroundImage=Field(Ui.Dark);
+            StyleLayers(form);
+        }
+        private static void StyleLayers(Control parent)
+        {
+            foreach(Control c in parent.Controls){
+                var card=c as Surface;
+                if(card!=null){card.Frosted=true;continue;}
+                if(!(c is TableLayoutPanel || c is SettingsShell || c is FlowLayoutPanel))continue;
+                if(c.BackColor==Ui.Page || c.BackColor.A==0 || c.BackColor==SystemColors.Control)
+                    c.BackColor=Color.Transparent;
+                StyleLayers(c);
+            }
+        }
+#endif
+        private static bool Root(Control control)
+        {
+#if LIQUID
+            if(IsSecondary(control))return true;
+#endif
+            return control is OverviewPanel || control is GroupWorkspace;
+        }
         internal static bool Background(Graphics g,Control control)
         {
             if(!Enabled)return false;
             int x=0,y=0;var root=control;
-            while(root!=null && !(root is OverviewPanel) && !(root is GroupWorkspace))
+            while(root!=null && !Root(root))
             {x+=root.Left;y+=root.Top;root=root.Parent;}
             if(root==null || root.Width<1 || root.Height<1)return false;
             var state=g.Save();
@@ -85,7 +121,7 @@ namespace QuotaDesk
             int x=child.Left,y=child.Top;var parent=child.Parent;
             while(parent!=null && !(parent is Surface))
             {
-                if(parent is GroupWorkspace || parent is OverviewPanel)return Background(g,child);
+                if(Root(parent))return Background(g,child);
                 if(parent.BackColor.A==255 && !(parent is TableLayoutPanel))return false;
                 x+=parent.Left;y+=parent.Top;parent=parent.Parent;
             }

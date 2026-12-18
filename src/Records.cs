@@ -93,6 +93,11 @@ namespace QuotaDesk
         [DataMember] public List<string> Order;
         [DataMember] public List<string> Hidden;
         [DataMember] public bool ShowDeepSeekUsd;
+#if LIQUID
+        [DataMember(EmitDefaultValue=false)] public string GlassFinish;
+        [DataMember(EmitDefaultValue=false)] public int? WidgetSize;
+        [DataMember(EmitDefaultValue=false)] public bool WidgetVertical, WidgetFade, WidgetThrough, WidgetNoHover, WidgetNoBlur;
+#endif
         [DataMember(EmitDefaultValue = false)] public int? LowPercent;
         [DataMember(EmitDefaultValue = false)] public decimal LowCny;
         [DataMember(EmitDefaultValue = false)] public decimal LowUsd;
@@ -223,6 +228,10 @@ namespace QuotaDesk
                 Characters = Characters == null ? null : new Dictionary<string, Scholar>(Characters),
                 QuotaCharacters = QuotaCharacters == null ? null : new Dictionary<QuotaTarget, Scholar>(QuotaCharacters),
                 Floating = Floating, FloatPlacement = FloatPlacement, ClockServices = ClockServices == null ? null : new List<string>(ClockServices),
+#if LIQUID
+                GlassFinish=GlassFinish,WidgetSize=WidgetSize,WidgetVertical=WidgetVertical,WidgetFade=WidgetFade,WidgetNoBlur=WidgetNoBlur,
+                WidgetThrough=WidgetThrough,WidgetNoHover=WidgetNoHover,
+#endif
                 FloatTheme = FloatTheme, FloatCharacter = FloatCharacter, FloatMode = FloatMode, FloatTalk = FloatTalk, FloatTransparency = FloatTransparency, FloatX = FloatX, FloatY = FloatY, Motion = Motion, Glass=Glass };
         }
 

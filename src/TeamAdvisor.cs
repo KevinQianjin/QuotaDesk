@@ -74,7 +74,7 @@ namespace QuotaDesk
             var menu=new ContextMenuStrip();Ui.StyleMenu(menu);createItems(menu.Items);
             if(menu.Items.Count==0){menu.Dispose();return;}
             menu.Closed+=(s,e)=>{if(IsHandleCreated && !IsDisposed)BeginInvoke((Action)menu.Dispose);else menu.Dispose();};
-            menu.Show(anchor,new Point(0,anchor.Height));
+            Ui.ShowMenu(anchor,menu,true);
         }
         private void ProjectMenu()
         {

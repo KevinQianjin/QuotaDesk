@@ -71,13 +71,16 @@ namespace QuotaDesk
             Directory.CreateDirectory(temp);
             try
             {
-                bool desktop=Loc.English || args.Contains("--memory-recovery") || args.Contains("--resize") || args.Contains("--layout") || args.Contains("--simple") || args.Contains("--memory") || args.Contains("--alpine") || args.Contains("--workbench-perf") || args.Contains("--workbench") || args.Contains("--recovery") || args.Contains("--studio-frames") || args.Contains("--studio-stills") || args.Contains("--crew") || args.Contains("--ui") || args.Contains("--preview") || args.Contains("--work-protocol") ||
+                bool desktop=Loc.English || args.Contains("--glass") || args.Contains("--memory-recovery") || args.Contains("--resize") || args.Contains("--layout") || args.Contains("--simple") || args.Contains("--memory") || args.Contains("--alpine") || args.Contains("--workbench-perf") || args.Contains("--workbench") || args.Contains("--recovery") || args.Contains("--studio-frames") || args.Contains("--studio-stills") || args.Contains("--crew") || args.Contains("--ui") || args.Contains("--preview") || args.Contains("--work-protocol") ||
                     (args.Length==2 && (args[0]=="--task-cards" || args[0]=="--workflow-preview" || args[0]=="--handoff-preview"));
                 if(desktop)
                 {
                     Application.EnableVisualStyles();
                     Application.SetCompatibleTextRenderingDefault(false);
                 }
+#if LIQUID
+                if(args.Length>=1 && args[0]=="--glass"){RunDesktop(()=>GlassContract(temp));Console.WriteLine("PASS "+checks+" Glass bridge checks");return 0;}
+#endif
                 if(args.Length>=1 && args[0]=="--memory-recovery"){
                     MemoryRecovery(temp);RunDesktop(()=>MemoryRecoveryScreen(temp,args.Length>1 && !args[1].StartsWith("--")?args[1]:null));
                     Console.WriteLine("PASS "+checks+" database recovery checks");return 0;

@@ -170,6 +170,16 @@ namespace QuotaDesk
             var result=new TaskCompletionSource<bool>();pendingPreview=result;
             try{
                 using(var sheet=new DiscussionConfirmDialog(plan,hub.Store,inspect,brief)){
+#if LIQUID
+                    if(GlassActive){
+                        var start=(Button)sheet.Controls.Find("DiscussionStart",true)[0];
+                        glassApproval=new GlassApproval {
+                            key=Guid.NewGuid().ToString("N"),title=start.Text,inspect=inspect,
+                            text=sheet.Controls.Find("DiscussionSchedule",true)[0].Text+"\n\n"+sheet.Controls.Find("DiscussionPacket",true)[0].Text
+                        };
+                        try{return await result.Task;}finally{glassApproval=null;}
+                    }
+#endif
                     Embed(this,sheet);
                     foreach(string id in new[]{"DiscussionStart","DiscussionBack"}){
                         var button=(Button)sheet.Controls.Find(id,true)[0];

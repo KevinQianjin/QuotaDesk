@@ -86,7 +86,7 @@ namespace QuotaDesk
                 rail.Controls.Add(link);
             }
 
-            more=Ui.Button(Loc.T("更多設定 ▾"),false,(s,e)=>extra.Show(more,new Point(0,more.Height)));
+            more=Ui.Button(Loc.T("更多設定 ▾"),false,(s,e)=>Ui.ShowMenu(more,extra));
             more.Name="MoreSettings";more.AccessibleName=Loc.T("更多設定");more.AutoSize=false;more.Padding=Padding.Empty;
             more.TabIndex=3;rail.Controls.Add(more);
             for(int i=3;i<pages.TabCount;i++)

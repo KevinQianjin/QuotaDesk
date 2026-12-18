@@ -50,7 +50,7 @@ namespace QuotaDesk
             headerLine.Controls.Add(mark,0,0);headerLine.Controls.Add(names,1,0);
             Back=Button(Loc.T("返回工作"),"CardBack",back);
             var more=MakeButton(Loc.T("更多 ▾"),"CardMore",null);
-            more.Click+=(s,e)=>menu.Show(more,new Point(0,more.Height));
+            more.Click+=(s,e)=>Ui.ShowMenu(more,menu);
             foreach(var b in new[]{Back,more})
             {
                 b.Margin=new Padding(3,9,2,9);

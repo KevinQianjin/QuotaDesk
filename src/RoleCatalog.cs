@@ -111,7 +111,7 @@ namespace QuotaDesk
                 }
                 menu.Items.Add(Loc.T("另存為我的團隊…"),null,(s,e)=>SaveTemplate());
                 menu.Closed+=(s,e)=>{if(IsHandleCreated)BeginInvoke((Action)menu.Dispose);};
-                menu.Show(anchor,new Point(0,anchor.Height));
+                Ui.ShowMenu(anchor,menu,true);
             }catch(Exception e){summary.Text=Loc.Notice(e.Message);}
         }
         private void SaveTemplate()

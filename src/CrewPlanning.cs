@@ -104,13 +104,13 @@ namespace QuotaDesk
                 hub.Cards.Read(project,false).Journal.CheckService(selected.Service);
                 var msg=Loc.T("由 ")+selected.Service+" · "+CardModels.Label(selected.Model)+Loc.T(" 規劃一次")+(selected.Service==Services.DeepSeek?Loc.T("（付費）"):"")+Loc.T("。只傳送下列目標和角色。確認後只會更新分工草稿。\n\n")+goal.Text+"\n\n"+string.Join("、",roles);
                 if(MessageBox.Show(this,msg,Loc.T("AI 專案經理"),MessageBoxButtons.OKCancel)!=DialogResult.OK)return;
-                planning=true;summary.Text=Loc.T("規劃中…  關閉視窗可停止。");Controls[0].Enabled=false;
+                planning=true;summary.Text=Loc.T("規劃中…  關閉視窗可停止。");foreach(Control layer in Controls)if(layer is TableLayoutPanel)layer.Enabled=false;
                 var tasks=await hub.PlanTasks(project,selected.Seat(),goal.Text,roles);
                 if(IsDisposed || Disposing)return;
                 for(int i=0;i<tasks.Length;i++)if(!members[i].Locked)members[i].Task=tasks[i];
                 LoadSeat(current);summary.Text=Loc.T("模型已拆分任務。點選各席檢查，確認後再儲存。");
             }catch(Exception ex){if(!IsDisposed)summary.Text=Loc.Notice(RelayFiles.Scrub(ex.Message));}
-            finally{planning=false;if(!IsDisposed)Controls[0].Enabled=true;}
+            finally{planning=false;if(!IsDisposed)foreach(Control layer in Controls)if(layer is TableLayoutPanel)layer.Enabled=true;}
         }
     }
 }

@@ -8,7 +8,7 @@ using System.Windows.Forms;
 
 namespace QuotaDesk
 {
-    internal sealed class CardModelDialog : Form
+    internal sealed partial class CardModelDialog : Form
     {
         private readonly RelayController hub;
         private readonly RelayProject project;

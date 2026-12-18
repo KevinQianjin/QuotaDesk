@@ -48,6 +48,12 @@ namespace QuotaDesk
             {
                 if (DwmSetWindowAttribute(form.Handle, 20, ref dark, 4) != 0)
                     DwmSetWindowAttribute(form.Handle, 19, ref dark, 4);
+#if LIQUID
+                if(GlassMaterial.IsSecondary(form)){
+                    int rounded=2;
+                    DwmSetWindowAttribute(form.Handle,33,ref rounded,4);
+                }
+#endif
             }
             catch (DllNotFoundException) { }
             catch (EntryPointNotFoundException) { }
@@ -165,6 +171,10 @@ namespace QuotaDesk
                 if (form.Owner != null) form.Icon = form.Owner.Icon;
                 StyleTitleBar(form);
                 if (!fitOverview) StyleInputs(form);
+#if LIQUID
+                GlassMaterial.StyleSecondary(form);
+                GlassPanel.Attach(form);
+#endif
                 Rectangle work = Screen.FromControl(form.Owner??form).WorkingArea;
                 // Keep a small desktop margin and the complete window frame, including the close button.
                 if(!manualScale && work.Width>=820 && work.Height>=600){
@@ -216,6 +226,19 @@ namespace QuotaDesk
             }
         }
 
+        internal static void ShowMenu(Control anchor,ContextMenuStrip menu,bool dispose=false)
+        {
+#if LIQUID
+            if(GlassMaterial.ModernShell && GlassPanel.Root!=null){
+                try{
+                    string title=(anchor.AccessibleName??anchor.Text??"").TrimEnd(' ','▾','…');
+                    GlassActions.Open(anchor,menu,String.IsNullOrWhiteSpace(title)?Loc.T("更多選項"):title);
+                }finally{if(dispose)menu.Dispose();}
+                return;
+            }
+#endif
+            menu.Show(anchor,new Point(0,anchor.Height));
+        }
         internal static void StyleMenu(ContextMenuStrip menu)
         { StyleMenu(menu, Dark); }
         internal static void StyleMenu(ContextMenuStrip menu, bool darkMode)

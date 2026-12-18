@@ -158,7 +158,7 @@ namespace QuotaDesk
             read=WorkspaceFileUi.Button("LocalRead",Loc.T("閱讀詳情"),true,()=>Guard(Read));
             open=WorkspaceFileUi.Button("LocalOpen",Loc.T("開啟文件"),false,()=>Guard(()=>WorkspaceDocuments.Open(PathForSelection())));
             reveal=WorkspaceFileUi.Button("LocalReveal",Loc.T("顯示位置"),false,()=>Guard(()=>WorkspaceDocuments.Reveal(PathForSelection())));
-            more=WorkspaceFileUi.Button("LocalMore",Loc.T("更多"),false,()=>menu.Show(more,new Point(0,more.Height)));
+            more=WorkspaceFileUi.Button("LocalMore",Loc.T("更多"),false,()=>Ui.ShowMenu(more,menu));
             copyPath=WorkspaceFileUi.Button("LocalCopyPath",Loc.T("複製路徑"),false,()=>Guard(()=>{
                 if(Selected==null)return;
                 Clipboard.SetText(Selected.Path);feedback.Text=Loc.T("已複製這份文件的完整路徑");

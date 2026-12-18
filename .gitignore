@@ -3,3 +3,9 @@
 /.vs/
 *.user
 *.suo
+
+# Liquid Glass desktop build
+/glass/node_modules/
+/glass/dist/
+/glass/.webview2/
+/glass/.cache/

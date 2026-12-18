@@ -12,8 +12,14 @@ using System.Windows.Forms;
 [assembly: AssemblyTitle("QuotaDesk")]
 [assembly: AssemblyProduct("QuotaDesk")]
 [assembly: AssemblyDescription("Quota overview and model workspace")]
+#if LIQUID
+[assembly: AssemblyVersion("4.0.0.2")]
+[assembly: AssemblyFileVersion("4.0.0.2")]
+[assembly: AssemblyInformationalVersion("4.0.0-beta.3")]
+#else
 [assembly: AssemblyVersion("3.1.2.0")]
 [assembly: AssemblyFileVersion("3.1.2.0")]
+#endif
 [assembly: TargetFramework(".NETFramework,Version=v4.7.2", FrameworkDisplayName = ".NET Framework 4.7.2")]
 
 namespace QuotaDesk
@@ -21,7 +27,17 @@ namespace QuotaDesk
     internal static class Program
     {
         internal static readonly Version Build = typeof(Program).Assembly.GetName().Version;
-        internal static string WindowTitle { get { return (Loc.English?"QuotaDesk ":"額度總覽 ") + Build.ToString(3); } }
+        internal static string WindowTitle
+        {
+            get
+            {
+                var title=(Loc.English?"QuotaDesk ":"額度總覽 ")+Build.ToString(3);
+#if LIQUID
+                title+=" Beta 3";
+#endif
+                return title;
+            }
+        }
 
 
         [STAThread]
@@ -72,6 +88,9 @@ namespace QuotaDesk
             Action reset=null;
             using (var form = new Dashboard(store, new CredentialVault(), new BalanceApi(), icon, initial:initial))
             {
+#if LIQUID
+                if (Array.IndexOf(Environment.GetCommandLineArgs(), "--classic") < 0) form.InstallGlass();
+#endif
                 RegisteredWaitHandle current = null, legacy = null;
                 form.Shown += (s, e) => { current = Listen(show, form); legacy = Listen(legacyShow, form); };
                 try { Application.Run(form); }

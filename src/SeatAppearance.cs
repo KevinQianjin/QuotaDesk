@@ -10,7 +10,7 @@ namespace QuotaDesk
     internal sealed class CastCard : Button
     {
         private static readonly int[] Tints={0xc1adce,0xadc0ca,0xadc6ac,0xd4b598,0x98b7ad,0xd1bb8c};
-        private readonly Bitmap portrait;
+        internal readonly Bitmap portrait;
         private readonly Color top,bottom;
         internal bool Chosen;
         internal CastCard(int index)
@@ -62,7 +62,7 @@ namespace QuotaDesk
         protected override void Dispose(bool disposing){if(disposing && portrait!=null)portrait.Dispose();base.Dispose(disposing);}
     }
 
-    internal sealed class SeatAppearance : Form
+    internal sealed partial class SeatAppearance : Form
     {
         private readonly ComboBox seats=new SettingsChoice{Name="AppearanceSeat",DropDownStyle=ComboBoxStyle.DropDownList,Dock=DockStyle.Fill};
         private readonly CastCard[] cards=new CastCard[StudioCast.Ids.Length];

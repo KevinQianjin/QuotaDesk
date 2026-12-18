@@ -256,7 +256,7 @@ namespace QuotaDesk
             });
             option(Loc.T("忘記這一條…"),()=>{if(Confirm(Loc.T("移除這條記憶？保留原始對話、文件與帳目，已送出的內容無法撤回。")))ChangeItem(m,null,true);});
             menu.Closed+=(s,e)=>{if(IsHandleCreated)BeginInvoke((Action)menu.Dispose);};
-            menu.Show(more,new Point(0,more.Height));
+            Ui.ShowMenu(more,menu,true);
         }
         private void Manage()
         {

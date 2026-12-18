@@ -40,7 +40,7 @@ namespace QuotaDesk
             var center=new Panel{Dock=DockStyle.Fill,Margin=Padding.Empty};center.Controls.Add(sources);center.Controls.Add(choices);middle.Controls.Add(center,0,3);
             sourcesMenu.Items.Add(Loc.T("選 Codex 對話"),null,(s,e)=>Link(true));
             sourcesMenu.Items.Add(Loc.T("選 Antigravity 專案"),null,(s,e)=>Safe(PickAntigravity));Ui.StyleMenu(sourcesMenu);
-            otherSource=Button(Loc.T("切換來源 ▾"),()=>sourcesMenu.Show(otherSource,new Point(0,otherSource.Height)));
+            otherSource=Button(Loc.T("切換來源 ▾"),()=>Ui.ShowMenu(otherSource,sourcesMenu));
             var shortcuts=new CommandStrip();shortcuts.Add(Button(Loc.T("工作專案"),Projects));shortcuts.Add(otherSource);
             shortcuts.Add(Button(Loc.T("查看程式檔案"),()=>DataFiles(false)));shortcuts.Add(Button(Loc.T("清理程式檔案"),()=>DataFiles(true)));
             grid.Controls.Add(shortcuts,0,0);grid.Controls.Add(middle,0,1);

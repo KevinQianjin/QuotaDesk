@@ -34,6 +34,14 @@ namespace QuotaDesk
                 studio.RecordLocation=store;
                 studio.DisplayPage=page=>ConfigureDisplay(false,null,page);
                 studio.ConnectionPage=ConnectionSettings;
+#if LIQUID
+                if(GlassReady){
+                    AttachStudio();
+                    if(handoff){AdvancedWorkspace();studio.ShowHandoff();}
+                    else GlassPage("work");
+                    Reveal();return;
+                }
+#endif
                 if(!studio.Visible)studio.Show(this);
                 if(studio.WindowState==FormWindowState.Minimized)studio.WindowState=FormWindowState.Normal;
                 if(handoff)studio.ShowHandoff();

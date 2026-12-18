@@ -243,7 +243,11 @@ namespace QuotaDesk
 
         private void UpdateClockTimer()
         {
-            clockTimer.Enabled = Visible || work.Active != null || (floating != null && floating.Visible) || (writable && (previewDisplay ?? CurrentDisplay()).AtClock);
+            clockTimer.Enabled =
+#if LIQUID
+                (widget!=null && widget.Visible) ||
+#endif
+                Visible || work.Active != null || (floating != null && floating.Visible) || (writable && (previewDisplay ?? CurrentDisplay()).AtClock);
         }
 
         private void PresentClockIcons(DisplayOptions options, DateTime now)
@@ -265,6 +269,9 @@ namespace QuotaDesk
             var options = previewDisplay ?? CurrentDisplay();
             bool working = work.Active != null && CurrentDisplay().FocusMode;
             trayFloating.Checked = options.Floating;
+#if LIQUID
+            if (SyncGlassWidget(options, working)) return;
+#endif
             if (writable && options.AtClock)
             {
                 if (!working && floating != null)
@@ -444,24 +451,30 @@ namespace QuotaDesk
             }while(recheckAg);
         }
 
+        private void ApplyCodexFolder(string folder)
+        {
+            var next = data.Copy();
+            if (!string.Equals(next.CodexFolder, folder, StringComparison.OrdinalIgnoreCase))
+            {
+                next.CodexSample = null;
+                next.CodexAccountReport = false;
+            }
+            next.CodexFolder = folder;
+            store.Save(next);
+            data = next; journal = folder == null ? null : new CodexUsage(folder);
+            BindCodexWatch();
+            codexHint = accountHint = null; RenderManual(Services.Codex); UpdateRefreshButton();
+        }
+
         private async void ConfigureCodex()
         {
             if (!writable || closing) return;
             using (var dialog = new CodexSourceForm(data.CodexFolder))
             {
                 if (dialog.ShowDialog(this) != DialogResult.OK) return;
-                var next = data.Copy();
-                if (!string.Equals(next.CodexFolder, dialog.SelectedFolder, StringComparison.OrdinalIgnoreCase))
-                {
-                    next.CodexSample = null; next.CodexAccountReport = false;
-                }
-                next.CodexFolder = dialog.SelectedFolder;
-                try { store.Save(next); }
+                try { ApplyCodexFolder(dialog.SelectedFolder); }
                 catch (IOException) { MessageBox.Show(this, Loc.T("無法儲存同步設定。"), Loc.T("Codex 本機同步")); return; }
                 catch (UnauthorizedAccessException) { MessageBox.Show(this, Loc.T("無法寫入本機設定。"), Loc.T("Codex 本機同步")); return; }
-                data = next; journal = next.CodexFolder == null ? null : new CodexUsage(next.CodexFolder);
-                BindCodexWatch();
-                codexHint = accountHint = null; RenderManual(Services.Codex); UpdateRefreshButton();
             }
             await SyncCodex();
         }
@@ -586,6 +599,16 @@ namespace QuotaDesk
             }
         }
 
+        private void ApplyManual(string name, ManualSnapshot result, bool other)
+        {
+            var next = data.Copy();
+            if (result == null) next.Manual.Remove(name); else next.Manual[name] = result;
+            store.Save(next);data = next;
+            if (name != Services.Codex && name != Services.Antigravity) CheckedSource(name);
+            if (other) CheckedSource(Services.Other);
+            RenderManual(name);
+        }
+
         private void Edit(string name, bool other = false)
         {
             if (!writable) return;
@@ -594,19 +617,7 @@ namespace QuotaDesk
             {
                 while (dialog.ShowDialog(this) == DialogResult.OK)
                 {
-                    var next = data.Copy();
-                    if (dialog.Result == null) next.Manual.Remove(name); else next.Manual[name] = dialog.Result;
-                    try
-                    {
-                        store.Save(next);
-                        data = next;
-                        if (name != Services.Codex && name != Services.Antigravity)
-                            CheckedSource(name);
-                        if (other)
-                            CheckedSource(Services.Other);
-                        RenderManual(name);
-                        break;
-                    }
+                    try { ApplyManual(name, dialog.Result, other); break; }
                     catch (Exception) { MessageBox.Show(this, Loc.T("儲存失敗。請檢查磁碟空間與資料夾權限，再試一次。"), Loc.T("無法儲存")); }
                 }
             }
@@ -735,6 +746,10 @@ namespace QuotaDesk
                 closing = true; lifetime.Cancel(); timer.Dispose(); codexTimer.Dispose(); codexChanges.Dispose(); antigravityTimer.Dispose(); clockTimer.Dispose();
                 relayTimer.Dispose();if(studio!=null)studio.Dispose();if(relay!=null)relay.Dispose();
                 if (codexWatch != null) codexWatch.Dispose();
+#if LIQUID
+                glassClock.Dispose();
+                if(widget!=null)widget.Dispose();
+#endif
                 if (floating != null) floating.Dispose();
                 if (clockIcons != null) clockIcons.Dispose();
                 tray.Visible = false; tray.Dispose(); trayIcon.Dispose(); trayMenu.Dispose(); overviewMenu.Dispose(); deep.Api.Dispose(); kimi.Api.Dispose(); lifetime.Dispose();

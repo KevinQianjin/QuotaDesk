@@ -71,7 +71,7 @@ namespace QuotaDesk
             var top=Ui.Table(3,1);Ui.Col(top,135);Ui.Col(top,-1);Ui.Col(top,140);Ui.Row(top,-1);
             backToHome=Button(Loc.T("返回交接"),()=>ShowAdvanced(false));backToHome.Name="BackToHandoff";
             Button manage=null;
-            manage=Button(Loc.T("管理工作 ▾"),()=>jobMenu.Show(manage,new Point(0,manage.Height)));manage.AccessibleName=Loc.T("管理工作");
+            manage=Button(Loc.T("管理工作 ▾"),()=>{jobMenu.Items[1].Enabled=Current!=null;Ui.ShowMenu(manage,jobMenu);});manage.AccessibleName=Loc.T("管理工作");
             jobMenu.Items.Add(Loc.T("新增專案"),null,(s,e)=>Safe(NewProject));
             var nextJob=jobMenu.Items.Add(Loc.T("下一項工作"),null,(s,e)=>Safe(NextJob));
             jobMenu.Opening+=(s,e)=>nextJob.Enabled=Current!=null;Ui.StyleMenu(jobMenu);
