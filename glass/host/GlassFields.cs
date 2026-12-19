@@ -46,7 +46,7 @@ namespace QuotaDesk
 
         private IEnumerable<Control> Children(Control c)
         {
-            var list=c.Controls.Cast<Control>().Where(v=>!(v is GlassBrowser) && !mounted.ContainsValue(v));
+            var list=c.Controls.Cast<Control>().Where(v=>!(v is GlassBrowser) && !(v is GlassPanel.Loading) && !mounted.ContainsValue(v));
             var grid=c as TableLayoutPanel;
             if(grid!=null)return list.OrderBy(v=>grid.GetRow(v)).ThenBy(v=>grid.GetColumn(v));
             return list.OrderBy(v=>v.Top).ThenBy(v=>v.Left);
@@ -159,6 +159,10 @@ namespace QuotaDesk
             c.Bounds=box;
             var old=c.Region;c.Region=new Region(clip);if(old!=null)old.Dispose();
             c.Show();c.BringToFront();
+        }
+        internal void RaiseNative()
+        {
+            foreach(var c in mounted.Values)if(!c.IsDisposed && c.Visible)c.BringToFront();
         }
         internal void Restore()
         {

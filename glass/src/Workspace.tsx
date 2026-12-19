@@ -26,7 +26,7 @@ function Sidebar({w,close}:{w:Desk,close:()=>void}){
   </aside>
 }
 function Menu({w,close}:{w:Desk,close:()=>void}){
-  const actions:Choice[]=[['WorkRename',t('Rename project','重新命名專案'),<PencilLine/>],['WorkFolder',t('Choose work folder','選擇工作資料夾'),<FolderOpen/>],['WorkDetails',t('Project details','專案詳情'),<FileText/>],['CrewConfigure',t('Team and roles','團隊分工'),<Users/>],['SuggestTeam',t('Recommend a team','推薦團隊'),<Boxes/>],['WorkEdit',t('Edit a local document','編輯本機文件'),<PencilLine/>],['FileLocations',t('Local storage','本機儲存空間'),<FolderSearch/>],['WorkLedger',t('Review usage','核對用量'),<BookOpen/>],['WorkDelete',t('Delete project','刪除專案'),<Trash2/>]]
+  const actions:Choice[]=[['WorkRename',t('Rename project','重新命名專案'),<PencilLine/>],['WorkFolder',t('Choose work folder','選擇工作資料夾'),<FolderOpen/>],['WorkDetails',t('Project details','專案詳情'),<FileText/>],['CrewConfigure',t('Team and roles','團隊分工'),<Users/>],['SuggestTeam',t('Recommend a team','推薦團隊'),<Boxes/>],['WorkEdit',t('Edit a local document','編輯本機文件'),<PencilLine/>],['FileLocations',t('Local storage','本機儲存空間'),<FolderSearch/>],['WorkLedger',t('Review usage','核對用量'),<BookOpen/>],['WorkBudget',t('Budget & output limit','預算與輸出上限'),<Settings2/>],['WorkDelete',t('Delete project','刪除專案'),<Trash2/>]]
   return <Modal title={w.name||t('New project','新增專案')} close={close}>
     {actions.filter(([v])=>w.project||!['WorkRename','WorkDelete','WorkDetails'].includes(v)).map(([key,name,icon])=>
       <button key={key} className="menu-item" onClick={()=>{close();send('command',key)}}>{name}{icon}</button>)}
@@ -46,7 +46,7 @@ function Chat({w}:{w:Desk}){
       el.scrollTop=w.live||!last?el.scrollHeight:Math.min(el.scrollHeight-el.clientHeight,Math.max(0,last.offsetTop-20))
     }
   },[w.turns.length,w.turns.at(-1)?.reply,w.live,w.busy])
-  return <div ref={history} className="scroll messages" onScroll={e=>{const el=e.currentTarget;bottom.current=el.scrollHeight-el.scrollTop-el.clientHeight<85;show(!bottom.current)}}>
+  return <><div ref={history} className="scroll messages" onScroll={e=>{const el=e.currentTarget;bottom.current=el.scrollHeight-el.scrollTop-el.clientHeight<85;show(!bottom.current)}}>
     <div className="column">
       {!w.turns.length&&!w.live&&<div className="welcome"><div className="team">
         {(w.service==='Team'?['Antigravity','Codex','DeepSeek']:[w.service]).map(s=><Logo id={s} key={s}/>)}
@@ -68,10 +68,14 @@ function Chat({w}:{w:Desk}){
         </div>
       </article>)}
       {w.live?<PlainMarkdown text={w.live}/>:w.busy&&<div className="line"><i className="dot pulse"/>{t('Working…','處理中…')}</div>}
-    </div>{behind&&<button className="jump icon" onClick={()=>{history.current!.scrollTop=history.current!.scrollHeight}} aria-label={t('Latest','最新訊息')}><ArrowDown/></button>}
+    </div>
   </div>
+  <Compose w={w} behind={behind} latest={()=>{
+    const el=history.current!
+    bottom.current=true;el.scrollTop=el.scrollHeight;show(false)
+  }}/></>
 }
-function Compose({w}:{w:Desk}){
+function Compose({w,behind,latest}:{w:Desk,behind:boolean,latest:()=>void}){
   const [draft,edit]=useState(w.draft)
   const pending=useRef<string|null>(null)
   const sending=useRef(false)
@@ -97,6 +101,7 @@ function Compose({w}:{w:Desk}){
         <Select label={t('Model','模型')} value={w.service} items={providers} select={v=>send('provider',v)}/>
         <button className="line subtle" title={t('Model and reasoning','型號與推理')} onClick={()=>send('configure')}><Settings2/><span>{w.service==='Team'?t('Roles','分工'):[w.model,w.effort].filter(Boolean).join(' · ')||t('Model','型號')}</span></button>
         <div className="spacer"/>
+        {behind&&<button className="jump icon" onClick={latest} aria-label={t('Latest','最新訊息')} title={t('Latest','最新訊息')}><ArrowDown/></button>}
         {w.canPause&&<button className="icon" onClick={()=>send('pause')} aria-label={w.paused?t('Continue','繼續'):t('Pause','暫停')}>{w.paused?<Play/>:<Pause/>}</button>}
         <Btn primary cls="submit" disabled={!w.canSend} click={submit} label={w.send+' · Ctrl+Enter'}><span>{w.send||t('Send','送出')}</span><ArrowUp/></Btn>
       </div>
@@ -154,7 +159,7 @@ export function Workspace({desk:w,page}:{desk?:Desk,page:Page}){
         <div className="line"><button className="icon" title={t('New project','新增專案')} aria-label={t('New project','新增專案')} onClick={()=>send('new')}><Plus/></button>
           <button className="icon" aria-label={t('Project actions','專案操作')} onClick={()=>show(true)}><MoreHorizontal/></button></div>
       </header>
-      {page==='files'?<Files w={w}/>:<><Chat key={'history'+w.project} w={w}/><Compose w={w} key={'input'+w.project}/></>}
+      {page==='files'?<Files w={w}/>:<Chat key={'history'+w.project} w={w}/>}
     </div>
     {menu&&<Menu w={w} close={()=>show(false)}/>}
     {preview&&<Modal title={t('Review shared content','核對交接內容')} close={()=>send('cancel',preview.key)} actions={<>

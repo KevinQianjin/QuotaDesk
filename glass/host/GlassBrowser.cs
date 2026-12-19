@@ -105,6 +105,28 @@ namespace QuotaDesk
                 browser.Navigate(page);
             }catch(Exception ex){Fail(ex);}
         }
+        private bool sleeping,changing;
+        internal async void SetIdle(bool idle)
+        {
+            if(!Loaded || IsDisposed || broken || compact || sleeping==idle)return;
+            sleeping=idle;
+            try{
+                if(!idle){browser.Resume();return;}
+                if(changing)return;
+                changing=true;
+                try{
+                    bool suspended=await browser.TrySuspendAsync();
+                    if(IsDisposed || broken)return;
+                    if(!sleeping && suspended)browser.Resume();
+                    if(!suspended)sleeping=false;
+                }finally{changing=false;}
+            }
+            catch(InvalidOperationException){sleeping=false;}
+            catch(NotImplementedException){sleeping=false;}
+            catch(NotSupportedException){sleeping=false;}
+            catch(System.OperationCanceledException){sleeping=false;}
+            catch(System.Runtime.InteropServices.COMException){sleeping=false;}
+        }
         internal void Notice(string message){Post(new{message=message});}
         internal void Post(object state)
         {

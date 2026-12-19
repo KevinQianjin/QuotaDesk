@@ -9,6 +9,7 @@ namespace QuotaDesk
 {
     internal sealed partial class CrewSetup : IGlassPanel
     {
+        internal bool GlassPlanning {get{return planning;}}
         private TeamTemplate[] saved;
         private TeamTemplate[] PersonalTeams()
         {
@@ -99,6 +100,7 @@ namespace QuotaDesk
 
     internal sealed partial class CardModelDialog : IGlassPanel
     {
+        internal bool GlassLoading {get{return loading;}}
         object IGlassPanel.ReadPanel()
         {
             return new{

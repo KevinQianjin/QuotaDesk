@@ -2,7 +2,7 @@ import { createRoot } from 'react-dom/client'
 import { LayoutGrid,MessagesSquare,Boxes,Folder,Settings,Sun,Moon,Monitor } from 'lucide-react'
 import { Overview,Settings as Preferences } from './Overview'
 import { Workspace } from './Workspace'
-import { start,useStateData,usePage,useNotice,t,go,set,floating,send,type Page } from './bridge'
+import { start,useStateData,usePage,useNotice,t,go,set,floating,send,leaveSettings,type Page } from './bridge'
 import { Tabs,Btn,type Choice } from './common'
 import { Widget } from './Widget'
 import {Panel} from './Panels'
@@ -47,7 +47,7 @@ function App(){
       <Tabs cls="main-tabs" label={t('Navigation','導覽')} items={state.writable?tabs:tabs.slice(0,1)} value={page} select={p=>go(p as Page)}/>
       <div className="line right">
         <Btn cls="square theme" click={()=>set('theme',theme==='light'?'dark':theme==='dark'?'':'light')} label={t('Change theme','切換主題')}>{theme==='dark'?<Moon/>:theme==='light'?<Sun/>:<Monitor/>}</Btn>
-        <Btn cls="square" click={()=>go(page==='settings'?'home':'settings')} label={t('Settings','設定')}><Settings/></Btn>
+        <button className="btn square settings-key" aria-current={page==='settings'?'page':undefined} onClick={()=>page==='settings'?leaveSettings():go('settings')} aria-label={t('Settings','設定')} title={t('Settings','設定')}><Settings/></button>
       </div>
     </nav>
     {page==='home'?<Overview/>:page==='settings'?<Preferences/>:<Workspace desk={state.work} page={page}/>}
@@ -55,7 +55,8 @@ function App(){
   </main>
 }
 window.addEventListener('keydown',e=>{
-  if(floating||document.querySelector('.panel-screen')||document.querySelector('dialog[open]'))return
+  if(e.isComposing||e.defaultPrevented||floating||document.querySelector('.panel-screen')||document.querySelector('dialog[open]'))return
+  if(e.key==='Escape'&&document.querySelector('.settings')){e.preventDefault();leaveSettings();return}
   if(e.ctrlKey&&e.key.toLowerCase()==='k'){e.preventDefault();send('commands')}
   if(e.ctrlKey&&e.key===','){e.preventDefault();go('settings')}
 })

@@ -197,6 +197,9 @@ namespace QuotaDesk
 
         private void RenderManual(string name)
         {
+#if LIQUID
+            glassDirty=true;
+#endif
             ManualSnapshot record; data.Manual.TryGetValue(name, out record);
             if (name == Services.Codex)
             {
@@ -637,6 +640,9 @@ namespace QuotaDesk
 
         private void UpdateRefreshButton()
         {
+#if LIQUID
+            glassDirty=true;
+#endif
             bool updating = deep.Busy || kimi.Busy || (foregroundRead != null && foregroundRead == journal);
             refresh.Enabled = trayRefresh.Enabled = !updating && !deep.Editing && !kimi.Editing && writable;
             refresh.Text = updating && (manualRefresh || foregroundRead!=null) ? Loc.T("正在更新…") : Loc.T("重新整理");

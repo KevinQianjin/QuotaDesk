@@ -37,8 +37,8 @@ namespace QuotaDesk
 #if LIQUID
                 if(GlassReady){
                     AttachStudio();
-                    if(handoff){AdvancedWorkspace();studio.ShowHandoff();}
-                    else GlassPage("work");
+                    GlassPage("work");
+                    if(handoff)studio.RunSetting("WorkImport");
                     Reveal();return;
                 }
 #endif

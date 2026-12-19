@@ -49,6 +49,14 @@ namespace QuotaDesk
                 if (DwmSetWindowAttribute(form.Handle, 20, ref dark, 4) != 0)
                     DwmSetWindowAttribute(form.Handle, 19, ref dark, 4);
 #if LIQUID
+                // Windows 11 may keep a light caption when the app overrides the OS theme.
+                if(GlassMaterial.ModernShell && !SystemInformation.HighContrast && form.TopLevel){
+                    int caption=ColorTranslator.ToWin32(Dark?Color.FromArgb(19,39,69):Color.FromArgb(232,243,255));
+                    int ink=ColorTranslator.ToWin32(Ink);
+                    DwmSetWindowAttribute(form.Handle,35,ref caption,4);
+                    DwmSetWindowAttribute(form.Handle,36,ref ink,4);
+                    DwmSetWindowAttribute(form.Handle,34,ref caption,4);
+                }
                 if(GlassMaterial.IsSecondary(form)){
                     int rounded=2;
                     DwmSetWindowAttribute(form.Handle,33,ref rounded,4);
@@ -154,6 +162,7 @@ namespace QuotaDesk
         public static void ConfigureForm(Form form, string title, Size size, bool fitOverview = false, bool manualScale = false)
         {
             ResizeGuard.Attach(form);
+            form.HandleCreated+=(s,e)=>{if(form.TopLevel)StyleTitleBar(form);};
             form.Text = Loc.T(title);
             form.Font = Body;
             if (fitOverview || manualScale) form.AutoScaleMode = AutoScaleMode.None;
@@ -181,7 +190,11 @@ namespace QuotaDesk
                     int inset=Math.Min(22,Math.Max(8,work.Height/65));
                     work.Inflate(-inset,-inset);
                 }
-                if (fitOverview)
+                if (fitOverview
+#if LIQUID
+                    && !(GlassMaterial.ModernShell && form is RelayWorkbench && GlassPanel.Root!=null)
+#endif
+                )
                 {
                     Size border = form.Size - form.ClientSize;
                     float dpi;

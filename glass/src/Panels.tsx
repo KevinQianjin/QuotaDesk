@@ -2,6 +2,7 @@ import {useLayoutEffect,useState,useRef,type ReactNode} from 'react'
 import {Search,Users,ArrowUp,ArrowDown,Plus,Trash2,Check,LockKeyhole,RefreshCw,UserRound,Layers3,Sparkles,ArrowRight,SlidersHorizontal,Lightbulb,ChevronRight,Save,ShieldCheck,PenLine,Boxes} from 'lucide-react'
 import {Btn,Logo,Select,Surface,Tabs,Toggle,type Choice} from './common'
 import {send,t} from './bridge'
+import {WorkTool,type WorkToolData} from './WorkTool'
 import {FormFields,type FieldPanel} from './FormFields'
 
 type Role={role:string,task:string,writes:boolean,review:boolean}
@@ -14,8 +15,8 @@ type ModelData={kind:'models',service:string,manual:boolean,typed:string,loading
   models:{id:string,label:string}[],choice:number,levels:string[],effort:number,source:string,
   recommendation:string,reason:string,price:string,suggested:boolean}
 type CastData={kind:'cast',seat:number,canChange:boolean,people:string[],selected:number,portraits:{label:string,image:string}[]}
-type ActionData={kind:'actions',entries:{index:number,label:string,section:string,hint:string,tick:boolean,disabled:boolean}[]}
-export type PanelState={title:string,revision:number,error:string,data:TeamData|ModelData|CastData|ActionData|FieldPanel}
+type ActionData={kind:'actions',entries:{index:number,command?:string,label:string,section:string,hint:string,tick:boolean,disabled:boolean}[]}
+export type PanelState={title:string,revision:number,error:string,data:TeamData|ModelData|CastData|ActionData|FieldPanel|WorkToolData}
 export const call=(op:string,body:object={})=>send('panel',op,JSON.stringify(body))
 const cancel=()=>call('cancel')
 export const items=(rows:string[]):Choice[]=>rows.map((v,i)=>[String(i),v])
@@ -197,15 +198,25 @@ function Actions({data,title}:{data:ActionData,title:string}){
   const [query,set]=useState('')
   const list=useRef<HTMLDivElement>(null)
   const words=query.toLocaleLowerCase().trim().split(/\s+/)
-  const entries=data.entries.filter(e=>words.every(term=>(e.label+' '+e.section+' '+e.hint).toLocaleLowerCase().includes(term)))
+  const aliases:Record<string,string>={
+    WorkImport:'交接 接手 移交 匯入 handoff transfer import',
+    WorkBudget:'預算 上限 budget output limit tokens',
+    WorkLedger:'核對 用量 帳目 ledger usage charges'
+  }
+  const entries=data.entries.filter(e=>{
+    const alias=aliases[e.command||'']||(/接手|交接|handoff/i.test(e.label)?aliases.WorkImport:'')
+    const search=[e.label,e.section,e.hint,alias].join(' ').toLocaleLowerCase()
+    return words.every(term=>search.includes(term))
+  })
   return <>
     <header className="action-head"><h2>{title}</h2>
       {data.entries.length>8&&<label className="search"><Search/><input type="search" value={query} autoFocus
         placeholder={t('Find an action','搜尋功能')} onChange={e=>{set(e.target.value);list.current?.scrollTo(0,0)}}
         onKeyDown={e=>{
-          const first=list.current?.querySelector<HTMLButtonElement>('button:enabled')
-          if(e.key==='Enter'&&!e.nativeEvent.isComposing)first?.click()
-          if(e.key==='ArrowDown'){e.preventDefault();first?.focus()}
+          if(e.nativeEvent.isComposing||e.keyCode===229)return
+          const rows=list.current?.querySelectorAll<HTMLButtonElement>('button:enabled')
+          if(e.key==='Enter'){e.preventDefault();rows?.[0]?.click()}
+          if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();if(rows?.length)rows[e.key==='ArrowDown'?0:rows.length-1].focus()}
         }}/></label>}
     </header>
     <div ref={list} className="panel-body scroll" onKeyDown={e=>{
@@ -228,12 +239,21 @@ function Actions({data,title}:{data:ActionData,title:string}){
 
 export function Panel({panel:p}:{panel:PanelState}){
   const d=p.data
+  const route=d.kind==='workTool'?d.route:d.kind
   useLayoutEffect(()=>{
-    const escape=(e:KeyboardEvent)=>{if(e.key==='Escape'&&!document.querySelector('dialog[open]'))cancel()}
-    window.addEventListener('keydown',escape);return ()=>window.removeEventListener('keydown',escape)
-  },[])
+    let frame=requestAnimationFrame(()=>{frame=requestAnimationFrame(()=>{
+      // Only acknowledge a work screen that mounted both its content and its actions.
+      // Pass a route and control count, never labels, input values or receipt data.
+      const page=document.querySelector('.workTool-page')
+      const controls=page?.querySelector('.panel-bar button')?
+        page.querySelectorAll('.panel-body .panel-card :is(button,input)').length:0
+      send('painted',route,String(controls))
+    })})
+    const escape=(e:KeyboardEvent)=>{if(e.key==='Escape'&&!e.isComposing&&!e.defaultPrevented&&!document.querySelector('dialog[open]')){e.preventDefault();cancel()}}
+    window.addEventListener('keydown',escape);return ()=>{cancelAnimationFrame(frame);window.removeEventListener('keydown',escape)}
+  },[route])
   return <div className={'panel-page '+d.kind+'-page'}>
     {p.error&&<div role="alert" className="panel-error">{p.error}</div>}
-    {d.kind==='actions'?<Actions data={d} title={p.title}/>:d.kind==='team'?<Team data={d} revision={p.revision}/>:d.kind==='models'?<Models data={d}/>:d.kind==='cast'?<Cast data={d}/>:<FormFields data={d} title={p.title}/>}
+    {d.kind==='workTool'?<WorkTool key={d.job} data={d} title={p.title}/>:d.kind==='actions'?<Actions data={d} title={p.title}/>:d.kind==='team'?<Team data={d} revision={p.revision}/>:d.kind==='models'?<Models data={d}/>:d.kind==='cast'?<Cast data={d}/>:<FormFields data={d} title={p.title}/>}
   </div>
 }

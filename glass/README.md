@@ -1,9 +1,24 @@
-# QuotaDesk 4.0.0 Beta 3
+# QuotaDesk 4.0.0 Beta 4
 
 The Windows x64 application hosts a local React interface in Microsoft Edge WebView2.
 The host and the classic interface share one dashboard, one workspace controller
 and the existing project store. See [Quick start](Quick-start.txt) for setup, data
 locations, accessibility controls and rollback.
+
+## Beta 4
+
+The workspace routes WorkImport, WorkBudget and WorkLedger each have a dedicated
+dialog projection. The only data a budget save can change is the current job's
+reminder amount and output limit. The currency stays fixed. Review usage uses
+the same receipt validation as the project removal flow. The native loading
+panel waits for a rendered frame and offers recovery after five seconds.
+
+A monetary balance has a neutral outline until the user specifies a display
+reference for the currency in Alerts & tools. The reference is independent of
+limits and alert thresholds. The quota cycle key is stored per service in
+WebView2 local storage under the app profile. The main window suppresses idle
+state serialization and tries to suspend a hidden view with no active edits
+or model work. Lite still requires WebView2. Classic avoids starting it.
 
 ## Building
 
@@ -14,6 +29,10 @@ the lockfile, creates notices, embeds the local bundle and builds into
 `bin\glass-x64`. Ship the EXE alongside the three DLLs and notices. The test
 executable is for development only. Running the root `build.cmd` still builds
 the classic release.
+
+Use the version in `glass/package.json`. After changing it with npm version, run
+`node glass/version.mjs --write` from the repository root. The build checks
+the lockfile, manifest, assembly versions and quick-start heading.
 
 The new C# code is compiled under `LIQUID`. GlassBrowser serves a fixed allowlist
 of embedded resources under an isolated origin, blocks external navigation and
@@ -30,6 +49,10 @@ In this folder, run `npm ci --ignore-scripts`, `npm run build` and `npm run chec
 Set `CHROMIUM` to the browser executable. Setting `RENDER=1` also checks the upstream
 WebGL renderer on both the dashboard and the floating widget. The checks use
 isolated local fixtures. Their contents are excluded from the desktop bundle.
+Set `REGRESSION_ONLY=1` to run the 200% fixture suite, including 3–6 cards,
+English and Traditional Chinese, compact windows, keyboard and work commands.
+Use `RENDER=1` with it for the complete glass material. See
+[Windows verification](Windows-verification.md) before distribution.
 The desktop test switch `--glass` checks the native state projection, boundaries,
 settings, workspace and scene attachment. On Windows it also loads the packaged
 dashboard and widget in the installed runtime.

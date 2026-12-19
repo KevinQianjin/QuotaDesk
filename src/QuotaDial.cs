@@ -296,6 +296,7 @@ namespace QuotaDesk
         internal string Unit { get { return unit; } }
         internal decimal? Amount { get { return remaining; } }
         internal string ValueText { get { return number.Text; } }
+        internal decimal? Gift { get; private set; }
         internal decimal? Paid { get; private set; }
 
         private Action<QuotaTarget> replay;
@@ -503,16 +504,13 @@ namespace QuotaDesk
             decimal total = decimal.Parse(money.Total, CultureInfo.InvariantCulture);
             decimal paid = decimal.Parse(money.ToppedUp, CultureInfo.InvariantCulture);
             decimal gift = decimal.Parse(money.Granted, CultureInfo.InvariantCulture);
-            decimal? share = null;
-            if (total > 0 && paid >= 0 && paid <= total && gift >= 0 && gift == total - paid)
-                share = (paid / total) * 100;
             string detail = (service == Services.Kimi ? Loc.T("現金 ") : Loc.T("儲值 ")) + DisplayAmount(paid) +
                 (service == Services.Kimi ? Loc.T("  ·  代金券 ") : Loc.T("  ·  贈送 ")) + DisplayAmount(gift);
-            return new QuotaDial(service, DisplayAmount(total), money.Currency + Loc.T(" 可用餘額"), detail, share, share.HasValue, false, tips)
+            return new QuotaDial(service, DisplayAmount(total), money.Currency + Loc.T(" 可用餘額"), detail, null, false, false, tips)
                 {
                 remaining = total,
                 unit = money.Currency,
-                Paid = paid
+                Paid = paid, Gift = gift
             };
         }
     }

@@ -108,6 +108,15 @@ namespace QuotaDesk
             advanced.Visible=home.Visible=false;CancelButton=board.Back;board.Back.DialogResult=DialogResult.None;
             board.Open(p.Id);
         }
+        internal void OpenSection(string command)
+        {
+            if(command=="WorkImport"){ShowAdvanced(false);return;}
+            Control content=command=="WorkLedger"?(Control)ledger:rates;
+            while(content!=null && !(content is TabPage))content=content.Parent;
+            if(content==null)return;
+            lastLedgerRefresh=DateTime.MinValue;
+            ShowAdvanced(true);tabs.SelectedTab=(TabPage)content;RefreshStatus();
+        }
         internal void ShowSettings(int tab){ShowAdvanced(true);tabs.SelectedIndex=tab;}
         private void ShowAdvanced(bool value)
         {

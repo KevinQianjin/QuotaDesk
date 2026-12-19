@@ -68,7 +68,7 @@ namespace QuotaDesk
             add(work,"OpenStudio",Loc.T("進入工作台"),OpenStudio);
             add(work,"NewProject",Loc.T("新增工作"),()=>DeskSetting("NewProject"));
             add(work,"FindWorkingFile",Loc.T("搜尋專案與文件…"),()=>DeskSetting("FindWorkingFile"));
-            add(work,"WorkImport",Loc.T("匯入對話與交接…"),OpenRelay);
+            add(work,"WorkImport",Loc.T("匯入對話與交接…"),()=>DeskSetting("WorkImport"));
             add(work,"WorkLedger",Loc.T("查看待核對用量…"),()=>DeskSetting("WorkLedger"));
             add(work,"WorkBudget",Loc.T("預算與輸出上限…"),()=>DeskSetting("WorkBudget"));
             add(work,"WorkFolder",Loc.T("選擇工作資料夾…"),()=>DeskSetting("WorkFolder"));

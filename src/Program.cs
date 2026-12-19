@@ -13,9 +13,11 @@ using System.Windows.Forms;
 [assembly: AssemblyProduct("QuotaDesk")]
 [assembly: AssemblyDescription("Quota overview and model workspace")]
 #if LIQUID
-[assembly: AssemblyVersion("4.0.0.2")]
-[assembly: AssemblyFileVersion("4.0.0.2")]
-[assembly: AssemblyInformationalVersion("4.0.0-beta.3")]
+[assembly: AssemblyCompany("CHEN Qianjin")]
+[assembly: AssemblyCopyright("Copyright © 2026 CHEN Qianjin")]
+[assembly: AssemblyVersion("4.0.0.4")]
+[assembly: AssemblyFileVersion("4.0.0.4")]
+[assembly: AssemblyInformationalVersion("4.0.0-beta.4")]
 #else
 [assembly: AssemblyVersion("3.1.2.0")]
 [assembly: AssemblyFileVersion("3.1.2.0")]
@@ -33,7 +35,7 @@ namespace QuotaDesk
             {
                 var title=(Loc.English?"QuotaDesk ":"額度總覽 ")+Build.ToString(3);
 #if LIQUID
-                title+=" Beta 3";
+                title+=" Beta "+Build.Revision;
 #endif
                 return title;
             }

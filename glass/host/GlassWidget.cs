@@ -16,6 +16,9 @@ namespace QuotaDesk
             if(awaitingGlass && !options.AtClock)return true;
             if(!GlassReady || widgetFailed)return false;
             if(floating!=null)floating.Hide();
+            if(widget!=null && !focus && (!options.Floating || options.AtClock || options.Transparency>=100)){
+                widget.Dispose();widget=null;
+            }
             if(options.AtClock){
                 if(widget!=null)widget.Hide();
                 if(!focus)return false; // Windows owns the notification area.

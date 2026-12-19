@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react'
 
 export type Page = 'home' | 'work' | 'studio' | 'files' | 'settings'
-export type Dial = {paid?:number|null, label:string, unit:string, amount:number|null, pct:number|null, low:boolean, reset?:number, actor?:string}
+export type Dial = {key?:string,gift?:number|null,reference?:number,paid?:number|null, label:string, unit:string, amount:number|null, pct:number|null, low:boolean, reset?:number, actor?:string}
 export type Card = {connected?:boolean, id:string, title:string, visible:boolean, detail:string, frequency:string, condition:string, dials:Dial[], pct:number|null, value:string, state:string}
 type Turn = {id:string, at:number, author:string, model:string, effort:string, message:string, reply:string, note:string, revision:string, sealedReply:boolean, error:boolean}
 type Project = {id:string, name:string}
@@ -12,7 +12,7 @@ export type Desk = {
   preview?:{key:string,title:string,text:string,inspect:boolean}
 }
 export type Pref = {
-  theme:string, glass:string, motion:boolean, lang:string, font:string, usd:boolean, low:number, actors:boolean,
+  referenceCny?:number,referenceUsd?:number,theme:string, glass:string, motion:boolean, lang:string, font:string, usd:boolean, low:number, actors:boolean,
   floating:boolean, placement:string, floatTheme:string, actor:string, opacity:number, size:number, blur:boolean, vertical:boolean,
   hover:boolean, hide:boolean, through:boolean
 }
@@ -27,6 +27,9 @@ export const floating = location.hash==='#float'
 const port=window.chrome?.webview
 let current:State|undefined
 let page:Page='home'
+let previous:Page='home'
+let settingsFocus:HTMLElement|null=null
+export function leaveSettings(){if(page==='settings')go(previous)}
 let notice=''
 let timer=0
 const subs=new Set<()=>void>()
@@ -83,7 +86,19 @@ export function start(){
   port.addEventListener('message',({data})=>{
     if(data.sheet){waiting.get(data.sheet.token)?.(data.sheet);return}
     if(data.category)sessionStorage.setItem('category',data.category)
-    if(data.page)page=data.page
+    if(data.page&&data.page!==page){
+      const leaving=page==='settings'
+      if(data.page==='settings'){
+        previous=page
+        settingsFocus=document.activeElement as HTMLElement|null
+      }
+      page=data.page
+      if(leaving||page==='settings')requestAnimationFrame(()=>{
+        const gear=document.querySelector<HTMLElement>('.settings-key button, button.settings-key')
+        const target=leaving&&settingsFocus?.isConnected&&settingsFocus!==document.body?settingsFocus:gear
+        target?.focus({preventScroll:true})
+      })
+    }
     if(data.state){
       current=data.state
       const pref=current.pref, root=document.documentElement

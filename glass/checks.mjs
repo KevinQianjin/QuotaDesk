@@ -1,3 +1,4 @@
+import {workflowChecks} from './workflow-checks.mjs'
 // Browser-side contract tests only. Fixture data never ships inside QuotaDesk.exe.
 import {chromium} from 'playwright-core'
 import {readFile,mkdir,writeFile} from 'node:fs/promises'
@@ -9,7 +10,7 @@ await mkdir(root,{recursive:true})
 const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM||'/usr/bin/chromium',args:['--no-sandbox','--enable-unsafe-swiftshader','--ignore-gpu-blocklist']})
 const csp=(await readFile('host/GlassBrowser.cs','utf8')).match(/Content-Security-Policy: ([^\\]+)/)[1]
 const errors=[]
-const ctx=await browser.newContext()
+const ctx=await browser.newContext({deviceScaleFactor:process.env.REGRESSION_ONLY?2:1})
 const origin='https://quotadesk.invalid/'
 await ctx.route('**/*',async route=>{
   const path=route.request().url().slice(origin.length)
@@ -86,7 +87,7 @@ try{
   await size(1260,784)
   await p.goto(origin+'index.html')
   await p.waitForSelector('.quota',{timeout:25000})
-  if(process.env.PANEL_ONLY){await panelChecks(p,size,shot)}else{
+  if(process.env.REGRESSION_ONLY){await workflowChecks(p,size,shot)}else if(process.env.PANEL_ONLY){await panelChecks(p,size,shot)}else{
   await shot(process.env.RENDER?'Liquid':'Overview')
   if(process.env.RENDER) {
     assert.ok(await p.locator('[data-glass-ready]').count()>0)
@@ -173,7 +174,7 @@ try{
   if(!process.env.RENDER)await panelChecks(p,size,shot)
   }
   }
-  if(!process.env.PANEL_ONLY){
+  if(!process.env.PANEL_ONLY&&!process.env.REGRESSION_ONLY){
   await size(166,40)
   await p.goto(origin+'index.html#float')
   await p.reload()

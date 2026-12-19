@@ -1,4 +1,9 @@
-# QuotaDesk 4.0.0 Beta 3 · Liquid Glass
+# QuotaDesk 4.0.0 Beta 4 · Liquid Glass
+
+Press **Ctrl+K** to open Work handoff, Review usage, or Budget & output limit.
+Use **Esc** to close a picker or return from Settings. Balance rings use an
+optional reference under Settings → Alerts & tools. A neutral ring shows a
+cash balance with no reference. Quota cards remember the selected period.
 
 See the [Windows x64 quick start](glass/Quick-start.txt) and [build instructions](glass/README.md) for this test branch. Use `glass/build.ps1` to build the WebView2 interface with the floating widget. The previous release and its original build script remain available below.
 

@@ -9,7 +9,29 @@ namespace QuotaDesk
 {
     internal sealed partial class GroupWorkspace
     {
-        internal bool GlassActive;
+        private string waitForPicker;
+        private int pickerGeneration;
+        internal bool ShowDeferredPicker()
+        {
+            if(openingHistory || waitForPicker==null)return false;
+            var name=waitForPicker;waitForPicker=null;
+            if(!GlassActive || pickerGeneration!=projectLoad || loadFailure!=null || ReviewPending)return false;
+            RunSetting(name);return true;
+        }
+        internal void ClearDeferredPicker(){waitForPicker=null;}
+        private Control nativeWorkspace;
+        private bool projected;
+        internal bool GlassActive {
+            get{return projected;}
+            set{
+                projected=value;
+                // Keep the controller and its clock alive. Hide only the WinForms
+                // presentation tree. The 3D scene is hosted separately while live.
+                if(nativeWorkspace!=null)nativeWorkspace.Visible=!value;
+            }
+        }
+        internal bool GlassHasInput {get{return input.TextLength>0 || ReviewPending;}}
+        internal string GlassRevision {get{return String.Join("|",projectId,job,lastView,status.Text,send.Text,send.Enabled,loadedVersion,openingHistory,ReviewPending);}}
         private sealed class GlassApproval
         {
             public string key,title,text;
@@ -21,7 +43,7 @@ namespace QuotaDesk
         internal bool GlassBusy {get{return preparing || openingHistory || (projectId!=null && hub.Busy(projectId));}}
         internal void StoreGlassDraft(){if(!hub.Store.ResetPending)Guard(SaveInput);}
         private static readonly string[] Commands={
-            "WorkRename","WorkDelete","WorkFolder","WorkDetails","WorkLedger","WorkImport","WorkspaceMemory",
+            "WorkRename","WorkDelete","WorkFolder","WorkDetails","WorkLedger","WorkBudget","WorkImport","WorkspaceMemory",
             "WorkOpenFolder","WorkAttachments","CrewConfigure","SuggestTeam","SceneView","FileLocations",
             "CrewAppearance","WorkEdit","OpenEditions","GroupPreview","StopWorkspace"
         };
@@ -64,7 +86,7 @@ namespace QuotaDesk
                 }).ToArray(),
                 older=offset>0,draft=input.Text,service=single?selected.Service:"Team",
                 model=single?selected.Model:"",effort=single?selected.Effort:"",
-                status=status.Text,resolve=resolve!=null && resolve.Visible && resolveAction!=null?resolve.Text:null,busy=GlassBusy,paused=run!=null && run.Paused,
+                status=status.Text,resolve=resolve!=null && resolveAction!=null?resolve.Text:null,busy=GlassBusy,paused=run!=null && run.Paused,
                 canPause=run!=null && (run.CanGuide || run.Paused),canSend=send.Enabled,send=send.Text,
                 live=live!=null && live.Job==job?live.Text:null,
                 attachmentCount=p==null || p.Files==null?0:p.Files.Length,shared=share,folder=outputPath??"",
@@ -155,7 +177,7 @@ namespace QuotaDesk
                     UpdateButtons();
                     if(action=="send" && send.Enabled)Start();
                     break;
-                case "resolve":if(resolve!=null && resolve.Visible && resolveAction!=null)resolveAction();break;
+                case "resolve":if(resolve!=null && resolveAction!=null)resolveAction();break;
                 case "pause":
                     var run=hub.ActiveWorkspace(projectId);
                     if(run!=null && (run.Paused || run.CanGuide)){run.TogglePause();RefreshWork(true);}

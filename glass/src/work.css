@@ -39,7 +39,7 @@
 .prose blockquote{border-left:3px solid var(--blue);padding-left:14px}
 .actions{font-size:13px;margin-top:7px}
 .older{margin:8px auto}
-.jump{position:sticky;bottom:8px;left:50%;background:var(--active);box-shadow:var(--shadow)}
+.tools .jump{background:var(--tint);color:var(--blue);flex:none}
 .compose-area{padding:0 0 16px;flex:none}
 .status{color:var(--sub);font-size:12px;cursor:pointer;margin:5px 12px;max-height:15vh;overflow:auto}
 .status summary{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

@@ -28,6 +28,15 @@ namespace QuotaDesk
             BuildSettings();anchor.ContextMenuStrip=projectMenu;
             projectMenu.Show(anchor,new Point(0,anchor.Height));
         }
+        private void OpenWorkCommand(string command)
+        {
+#if LIQUID
+            if(GlassActive){OpenGlassCommand(command);return;}
+#endif
+            if(command!="WorkImport")EnsureProject();
+            ShowHandoff();
+            if(handoffPage!=null)handoffPage.OpenSection(command);
+        }
         private void Search()
         {
             if(openingHistory || preparing || loadFailure!=null)return;
@@ -44,6 +53,12 @@ namespace QuotaDesk
         internal void RunSetting(string name)
         {
             if(loadFailure!=null)return;
+#if LIQUID
+            // Wait for this specific project before opening a picker. Never queue a mutating command.
+            if(GlassActive && openingHistory && (name=="SearchCommands" || name=="WorkImport" || name=="WorkBudget" || name=="WorkLedger")){
+                waitForPicker=name;pickerGeneration=projectLoad;return;
+            }
+#endif
             if(openingHistory || preparing){status.Text=Loc.T("工作載入中，請稍後從設定開啟。");return;}
             BuildSettings();
             var command=CommandCenter.Commands(projectMenu.Items).FirstOrDefault(i=>i.Name==name);
@@ -97,8 +112,8 @@ namespace QuotaDesk
             var advanced=new ToolStripMenuItem(Loc.T("進階與自動化"));var automate=advanced.DropDownItems;
             Setting(automate,"AutoReviewWork",Loc.T("自動審核操作"),()=>{var work=EnsureProject();hub.SetAutoReview(work,!work.AutoReview);RefreshWork(true);},idle).Checked=p!=null && p.AutoReview;
             Setting(automate,"ExtendDeepSeek",Loc.T("一般對話截斷時付費續寫（DeepSeek 最多再 2 次）"),()=>{EnsureProject();settings.ContinueLong=!settings.ContinueLong;SaveInput();RefreshWork(true);},idle).Checked=settings.ContinueLong;
-            Setting(automate,"WorkBudget",Loc.T("預算與輸出上限…"),()=>{EnsureProject();ShowHandoff();handoffPage.ShowSettings(2);},idle);
-            Setting(project,"WorkLedger",Loc.T("查看待核對用量…"),()=>{EnsureProject();ShowHandoff();handoffPage.ShowSettings(3);});
+            Setting(automate,"WorkBudget",Loc.T("預算與輸出上限…"),()=>OpenWorkCommand("WorkBudget"),idle);
+            Setting(project,"WorkLedger",Loc.T("查看待核對用量…"),()=>OpenWorkCommand("WorkLedger"));
 
             if(activeView==WorkspaceView.Studio){
                 Setting(general,"StudioFull",presenting?(Loc.English?"Exit full screen    Esc":"離開全螢幕    Esc"):(Loc.English?"Full screen    F11":"全螢幕    F11"),ToggleScreen);
@@ -130,7 +145,7 @@ namespace QuotaDesk
             Setting(project,"WorkAttachments",Loc.T("附加檔案…"),ChooseFiles,idle);
             Setting(project,"QuoteHistory",Loc.T("引用先前回覆…"),PickQuote,idle && HasQuote());
             Setting(project,"OpenEditions",Loc.T("版本與比較…"),Editions,p!=null && idle);
-            Setting(project,"WorkImport",Loc.T("從對話或其他專案接手…"),ShowHandoff,idle);
+            Setting(project,"WorkImport",Loc.T("從對話或其他專案接手…"),()=>OpenWorkCommand("WorkImport"),idle);
             Setting(project,"WorkFolder","選擇本機工作資料夾…",ChooseDocumentFolder,idle);
             Setting(project,"WorkOpenFolder",Loc.T("開啟本機工作資料夾"),()=>WorkspaceDocuments.OpenFolder(hub.Documents.WorkFolder(EnsureProject(),true)));
             Setting(project,"WorkEdit",Loc.T("編輯既有本機文件…"),()=>{using(var pick=new OpenFileDialog{Filter=Loc.T("工作文件 (*.docx;*.md;*.txt)|*.docx;*.md;*.txt"),InitialDirectory=WorkspaceFileUi.Folder(Current)})if(pick.ShowDialog(this)==DialogResult.OK)EditLocalFile(pick.FileName);},idle);

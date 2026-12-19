@@ -20,7 +20,8 @@ function Readings({card}:{card:Card}){
     {card.dials.map((d,i)=><div className="row" key={i}>
       <div>{d.label||unitName(d.unit)||t('Remaining','可用額度')}
         {!!d.reset&&<small>{t('Reset · ','重設時間 · ')}{when(d.reset)}</small>}
-        {d.paid!=null&&['USD','CNY'].includes(d.unit)&&<small>{t('Paid · ','儲值 · ')}{d.paid.toFixed(2)}</small>}
+        {d.paid!=null&&['USD','CNY'].includes(d.unit)&&<small>{card.id==='Kimi'?t('Cash ','現金 '):t('Paid ','儲值 ')}{d.paid.toFixed(2)}{d.gift!=null&&<> · {card.id==='Kimi'?t('Vouchers ','代金券 '):t('Bonus ','贈送 ')}{d.gift.toFixed(2)}</>}</small>}
+        {!!d.reference&&<small>{t('Reference ','參考金額 ')}{d.reference.toFixed(2)} {d.unit}</small>}
       </div>
       <strong>{d.amount==null?'—':d.amount.toFixed(2)+(d.unit==='%'?'%':' '+unitName(d.unit))}</strong>
     </div>)}

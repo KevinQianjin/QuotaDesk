@@ -13,6 +13,7 @@ namespace QuotaDesk
         private readonly List<ToolStripMenuItem> items=new List<ToolStripMenuItem>();
         private readonly List<string> sections=new List<string>();
         private ToolStripMenuItem selected;
+        internal Size PreferredExtent {get{return items.Count>8?new Size(560,560):new Size(420,Math.Min(560,Math.Max(235,138+items.Count*56)));}}
         private void Collect(ToolStripItemCollection list,string section)
         {
             foreach(var item in list.OfType<ToolStripMenuItem>()){
@@ -26,7 +27,8 @@ namespace QuotaDesk
         {
             Collect(menu.Items,"");
             int length=items.Count;
-            Ui.ConfigureForm(this,title,new Size(length>8?534:398,Math.Min(570,Math.Max(220,132+length*56))));
+            Ui.ConfigureForm(this,title,PreferredExtent);
+            MinimizeBox=MaximizeBox=false;
             StartPosition=FormStartPosition.CenterParent;ShowInTaskbar=false;
             // Keep the menu usable if the local web runtime cannot initialize.
             var list=new ListBox{Dock=DockStyle.Fill,HorizontalScrollbar=true};
@@ -51,7 +53,7 @@ namespace QuotaDesk
         object IGlassPanel.ReadPanel()
         {
             return new{kind="actions",entries=items.Select((item,i)=>new{
-                index=i,label=item.Text,section=sections[i],hint=item.ToolTipText??"",
+                index=i,command=item.Name,label=item.Text,section=sections[i],hint=item.ToolTipText??"",
                 disabled=item.IsDisposed || !item.Enabled || !item.Available,tick=item.Checked
             }).ToArray()};
         }

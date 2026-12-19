@@ -75,6 +75,9 @@ namespace QuotaDesk
             DoubleBuffered=true;hub=controller;connect=manage;sceneMotion=allowMotion;
             if(handoff==null)handoff=TakeResult;if(crewStep==null)crewStep=OpenSeat;
             var grid=QuotaToolUi.Layout(this,Loc.T("工作台"),new Size(1190,794),62,50,0,-1,112);
+#if LIQUID
+            nativeWorkspace=grid;
+#endif
             grid.SuspendLayout();grid.Padding=new Padding(25,15,25,19);
             MinimumSize=new Size(470,428);FormBorderStyle=FormBorderStyle.Sizable;
             var head=new Panel{Name="WorkHeader",BackColor=Color.Transparent,Margin=Padding.Empty,Dock=DockStyle.Fill};
@@ -177,7 +180,7 @@ namespace QuotaDesk
                 viewHost.Visible=v==WorkspaceView.Studio || choosing;
                 if(crewPage!=null && v!=WorkspaceView.Studio)crewPage.Hide();
                 if(handoffPage!=null && !choosing)handoffPage.Hide();
-                if(viewHost.Visible){viewHost.BringToFront();Guard(()=>OpenView(v));if(v==WorkspaceView.Studio)RefreshWork(true);}
+                if(v==WorkspaceView.Studio || choosing){viewHost.BringToFront();Guard(()=>OpenView(v));if(v==WorkspaceView.Studio)RefreshWork(true);}
                 else if(v==WorkspaceView.Files){documents.BringToFront();documents.RefreshFiles(null);}
                 else if(v==WorkspaceView.Drafts){results.BringToFront();BindVersions();ShowVersion();}
                 else {chat.BringToFront();RefreshWork(true);}

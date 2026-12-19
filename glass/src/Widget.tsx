@@ -63,7 +63,7 @@ export function Widget(){
         <button className="icon" aria-label={settings} title={settings} onClick={()=>send('open','settings')}><Settings2/></button>
       </header>}
       {visible.map((c,i)=><button className="mini" key={c.id+i} onClick={()=>send('open','home')} aria-label={c.title} title={expanded?c.title+' · '+c.value:undefined}>
-        <Ring id={c.id} pct={c.pct} low={['Low','Empty'].includes(c.state)}/>
+        <Ring id={c.id} pct={c.pct} balance={['DeepSeek','Kimi'].includes(c.id)&&c.state!=='Waiting'} low={['Low','Empty'].includes(c.state)}/>
         {expanded&&<><span className="mini-name">{c.id==='Antigravity'?'Antigravity':c.id==='Kimi'?'Kimi':c.title}</span><b>{c.value||'—'}</b></>}
       </button>)}
     </Surface>

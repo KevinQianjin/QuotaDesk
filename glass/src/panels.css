@@ -120,3 +120,8 @@
  .team-page .permission-row button{padding-block:6px}
  .team-page .member-sheet .pick{padding-block:8px}
 }
+.workTool-page .panel-body>header{padding:6px 5px}
+.workTool-page .panel-bar>.link{margin-right:auto}
+.workTool-page .panel-card input[type=number]{max-width:156px;font-variant-numeric:tabular-nums}
+.usage-entry{padding:14px 0 0;border-top:1px solid var(--line);display:grid;gap:9px}
+.usage-entry strong{font-variant-numeric:tabular-nums}

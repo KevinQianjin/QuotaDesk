@@ -12,7 +12,34 @@ namespace QuotaDesk
         private GlassWidget widget;
         private bool widgetFailed,classicWork,awaitingGlass,glassOverlay;
         private Button backToGlass;
-        private string page="home";
+        private string page="home",lastGlassRevision;
+        private bool glassDirty=true,lastActive,lastWorking,wasHidden;
+        private DateTime glassCheck;
+        private void GlassVisibility(object sender,EventArgs e)
+        {
+            if(closing || !GlassReady || classicWork)return;
+            bool hidden=!Visible || WindowState==FormWindowState.Minimized;
+            if(hidden==wasHidden)return;
+            wasHidden=hidden;
+            if(hidden){
+                if(!glassOverlay && !GlassPanel.HasDialog && page!="settings" &&
+                    (studio==null || studio.IsDisposed || (!studio.GlassHasInput && !studio.GlassBusy))){
+                    glass.Hide();glass.SetIdle(true);
+                }
+            }else{
+                glass.SetIdle(false);glass.Show();
+                glassDirty=true;
+                RefreshGlass(page);
+            }
+        }
+        private void UpdateGlassTitle()
+        {
+            bool zh=CurrentDisplay().Language=="zh-TW";
+            string title=page=="settings"?(zh?"設定":"Settings"):page=="work"?(zh?"工作台":"Workspace"):
+                page=="files"?(zh?"文件":"Files"):page=="studio"?(zh?"會議室":"Studio"):(zh?"額度總覽":"Overview");
+            string caption=title+" · QuotaDesk "+Program.Build.ToString(3)+" Beta "+Program.Build.Revision;
+            if(Text!=caption)Text=caption;
+        }
         private readonly Timer glassClock=new Timer{Interval=750};
         private bool GlassReady {get{return glass!=null && glass.Loaded && !glass.IsDisposed;}}
         internal void InstallGlass()
@@ -29,6 +56,9 @@ namespace QuotaDesk
             GlassPanel.ModalChange+=hideWhileEditing;
             Disposed+=(s,e)=>{GlassPanel.ModalChange-=hideWhileEditing;GlassPanel.Preferences=null;GlassPanel.Root=null;};
             awaitingGlass=true;
+            overview.StatusChanged+=now=>glassDirty=true;
+            VisibleChanged+=GlassVisibility;Resize+=GlassVisibility;
+            Activated+=(s,e)=>glassDirty=true;
             Shown+=(s,e)=>{
                 try{
                     glass=new GlassBrowser(false,GlassCommand,GlassFailure);
@@ -37,6 +67,7 @@ namespace QuotaDesk
                         if(!GlassReady || closing || !Enabled)return;
                         try{
                             if(studio!=null && !studio.IsDisposed && !classicWork && studio.GlassActive && (page=="studio" || page=="work" || page=="files")){
+                                if(studio.ShowDeferredPicker()){glassDirty=true;return;}
                                 string next=studio.GlassNavigation(page);
                                 if(next=="native"){AdvancedWorkspace();return;}
                                 if(next=="tool"){
@@ -46,7 +77,7 @@ namespace QuotaDesk
                                 }
                                 if(next!=null){GlassPage(next);return;}
                             }
-                            RefreshGlass(null);
+                            RefreshGlass(null,true);
                         }catch(Exception ex){glass.Notice(Loc.Notice(RelayFiles.Scrub(ex.Message)));}
                     };
                     glass.Start(store.DirectoryPath);
@@ -72,6 +103,7 @@ namespace QuotaDesk
                 studio.FormBorderStyle=FormBorderStyle.Sizable;
             }
             if(backToGlass!=null)backToGlass.Hide();
+            Text=Program.WindowTitle;
             classicWork=false;overview.Show();overview.SetCovered(false);overview.BringToFront();SyncFloating();
             tray.ShowBalloonTip(4500,"QuotaDesk",Loc.English?"Classic view is active. Check Microsoft Edge WebView2 Runtime.":"目前使用經典介面。請檢查 Microsoft Edge WebView2 執行階段。",ToolTipIcon.Warning);
         }
@@ -118,15 +150,28 @@ namespace QuotaDesk
             if(next=="studio" && page==next && !classicWork)return;
             if(next=="files" || next=="work" || next=="studio")EnsureWorkspace();
             if(studio!=null && !studio.IsDisposed){
+                if(page!=next)studio.ClearDeferredPicker();
                 studio.GlassActive=true;studio.ReleaseGlassScene();
                 studio.Navigate(next=="studio"?WorkspaceView.Studio:WorkspaceView.Conversation);
             }
             if(backToGlass!=null)backToGlass.Hide();
-            classicWork=false;page=next;glass.Show();glass.BringToFront();glass.Focus();
+            classicWork=false;page=next;glass.SetIdle(false);glass.Show();glass.BringToFront();glass.Focus();
             overview.SetCovered(true);RefreshGlass(next);
         }
         private GlanceReading[] FocusReadings(){
             return work.Active==null?null:FloatingReadings(DateTime.UtcNow).ToArray();
+        }
+        internal static decimal BalanceReference(DisplayOptions d,QuotaDial dial)
+        {
+            if(!dial.Paid.HasValue)return 0;
+            return dial.Unit=="CNY"?d.ReferenceCny:dial.Unit=="USD"?d.ReferenceUsd:0;
+        }
+        internal static decimal? GlassPercent(DisplayOptions d,QuotaDial dial)
+        {
+            decimal basis=BalanceReference(d,dial);
+            if(dial.Unit=="%")return dial.Amount;
+            if(basis<=0 || !dial.Amount.HasValue)return null;
+            return Math.Min(basis,Math.Max(0m,dial.Amount.Value))*100m/basis;
         }
         private object GlassState(bool mini)
         {
@@ -136,7 +181,7 @@ namespace QuotaDesk
             bool detail=!mini && (page=="work" || page=="files" || page=="studio") && studio!=null && !studio.IsDisposed;
             return new {
                 pref=new{theme=d.Theme??"",lang=d.Language??"en",font=d.Typeface??"",motion=d.MotionEnabled,
-                    glass=d.GlassFinish??(d.GlassEnabled?"balanced":"lite"),actors=d.Theatre!=TheatreMode.Off,usd=d.ShowDeepSeekUsd,low=d.PercentThreshold,
+                    glass=d.GlassFinish??(d.GlassEnabled?"balanced":"lite"),actors=d.Theatre!=TheatreMode.Off,usd=d.ShowDeepSeekUsd,low=d.PercentThreshold,referenceCny=d.ReferenceCny,referenceUsd=d.ReferenceUsd,
                     floating=d.Floating,placement=d.FloatPlacement??"",floatTheme=d.FloatTheme??"",
                     actor=d.FloatingMode==TheatreMode.Off?"":d.FloatCharacter.ToString(),opacity=100-d.Transparency,
                     size=d.WidgetSize??1,blur=!d.WidgetNoBlur,vertical=d.WidgetVertical,hover=!d.WidgetNoHover,hide=d.WidgetFade,through=d.WidgetThrough},
@@ -147,32 +192,44 @@ namespace QuotaDesk
                     d.Order.Where(id=>cards.ContainsKey(id) && (!mini || !d.Hidden.Contains(id))).Select(id=>{
                     var card=cards[id];var read=card.Glance(now);
                     return new{id=id,title=Services.Caption(id),visible=!d.Hidden.Contains(id),state=read.State.ToString(),
-                        value=read.Value,pct=read.Percent??card.Dials.Select(x=>x.Ring.Percentage).FirstOrDefault(),
+                        value=read.Value,pct=read.Percent??card.Dials.Where(x=>!x.Disabled && x.Paid.HasValue).Select(x=>GlassPercent(d,x)).FirstOrDefault(),
                         detail=read.Detail,connected=IsConnected(id),frequency=Services.Frequency(id),condition=mini?"":Services.RefreshCondition(id),
                         dials=card.Dials.Where(x=>!x.Disabled).Select(x=>new{label=x.Caption,unit=x.Unit,
-                            amount=x.Amount,paid=x.Paid,pct=x.Ring.Percentage,low=x.IsLow,
+                            key=x.Unit+"|"+(x.Paid.HasValue?"":x.WindowName)+"|"+(x.Ring.Target==null?0:x.Ring.Target.Occurrence),
+                            amount=x.Amount,paid=x.Paid,gift=x.Gift,reference=BalanceReference(d,x),pct=GlassPercent(d,x),low=x.IsLow,
                             reset=x.ResetUtc.HasValue?(long?)new DateTimeOffset(x.ResetUtc.Value).ToUnixTimeMilliseconds():null,
                             actor=d.Theatre==TheatreMode.Off?null:(x.Ring.Target==null?d.CharacterFor(id):d.CharacterForQuota(x.Ring.Target)).ToString()}).ToArray()};
                 }).ToArray(),
                 work=detail?studio.GlassSnapshot(page):null
             };
         }
-        private void RefreshGlass(string next)
+        private void RefreshGlass(string next,bool tick=false)
         {
             if(!GlassReady || closing || resourcesDisposed)return;
             bool live=!classicWork && Visible && WindowState!=FormWindowState.Minimized;
-            if(live || next!=null)glass.UpdateState(GlassState(false),next);
-            if(widget!=null && widget.Visible)widget.Present(GlassState(true));
-            var active=live && (page=="work" || page=="studio") && studio!=null && !studio.IsDisposed && studio.GlassBusy;
-            int interval=active?260:live || widget!=null && widget.Visible?1050:3500;
+            bool workspace=live && (page=="work" || page=="studio" || page=="files") && studio!=null && !studio.IsDisposed;
+            bool active=workspace && studio.GlassBusy;
+            bool working=work.Active!=null || (relay!=null && relay.InUse);
+            string revision=workspace?studio.GlassRevision:null;
+            // Skip snapshot creation, file enumeration and serialization on idle ticks.
+            // A slow backstop covers external file changes and system appearance.
+            bool due=!tick || glassDirty || lastWorking!=working || DateTime.UtcNow>=glassCheck;
+            if((live || next!=null && !wasHidden) && (due || active || lastActive || lastGlassRevision!=revision)){
+                UpdateGlassTitle();
+                glass.UpdateState(GlassState(false),next);
+            }
+            if(due && widget!=null && widget.Visible)widget.Present(GlassState(true));
+            if(due)glassCheck=DateTime.UtcNow.AddSeconds(page=="files"?5:30);
+            lastGlassRevision=revision;lastWorking=working;lastActive=active;glassDirty=false;
+            int interval=active?260:workspace?550:live || widget!=null && widget.Visible?750:3500;
             if(glassClock.Interval!=interval)glassClock.Interval=interval;
         }
         private void GlassCommand(string action,string value,string extra,string project)
         {
             if(closing || !Enabled || resourcesDisposed)return;
             if(action=="ready"){
-                glassOverlay=false;awaitingGlass=false;glassClock.Start();overview.SetCovered(true);SyncFloating();
-                RefreshGlass(page);return;
+                glassOverlay=false;awaitingGlass=false;glassClock.Start();overview.SetCovered(true);overview.Hide();Ui.StyleTitleBar(this);SyncFloating();
+                RefreshGlass(page);GlassVisibility(null,EventArgs.Empty);return;
             }
             if(!GlassReady || classicWork || !writable)return;
             // Defer native modal loops until after WebView2's message callback has unwound.
@@ -210,6 +267,7 @@ namespace QuotaDesk
                             }
                             studio.RouteGlass(action,value,extra,project);
                             if(action=="draft"){
+                                glassDirty=true;
                                 if(glassClock.Interval>145)glassClock.Interval=145;
                                 return;
                             }
@@ -243,6 +301,12 @@ namespace QuotaDesk
                         d.GlassFinish=value=="liquid"?"liquid":value=="lite"?"lite":"balanced";d.Glass=value!="lite";break;
                     case "actors":d.Theatre=on?TheatreMode.Animated:TheatreMode.Off;break;
                     case "usd":d.ShowDeepSeekUsd=on;break;
+                    case "referenceCny":case "referenceUsd":
+                        decimal amount;
+                        if(!decimal.TryParse(value,System.Globalization.NumberStyles.AllowDecimalPoint,System.Globalization.CultureInfo.InvariantCulture,out amount)
+                            || amount<0 || amount>DisplayOptions.MaxMoneyThreshold || decimal.Round(amount,2)!=amount)return;
+                        if(key=="referenceCny")d.ReferenceCny=amount;else d.ReferenceUsd=amount;
+                        break;
                     case "floating":d.Floating=on;break;
                     case "placement":d.FloatPlacement=value=="dock" || value=="clock"?value:null;break;
                     case "floatTheme":d.FloatTheme=ThemeValue(value);break;

@@ -99,6 +99,8 @@ namespace QuotaDesk
         [DataMember(EmitDefaultValue=false)] public bool WidgetVertical, WidgetFade, WidgetThrough, WidgetNoHover, WidgetNoBlur;
 #endif
         [DataMember(EmitDefaultValue = false)] public int? LowPercent;
+        [DataMember(EmitDefaultValue = false)] public decimal ReferenceCny;
+        [DataMember(EmitDefaultValue = false)] public decimal ReferenceUsd;
         [DataMember(EmitDefaultValue = false)] public decimal LowCny;
         [DataMember(EmitDefaultValue = false)] public decimal LowUsd;
         [DataMember(EmitDefaultValue = false)] public string Theme;
@@ -216,6 +218,7 @@ namespace QuotaDesk
         public DisplayOptions Copy()
         {
             return new DisplayOptions { Order = new List<string>(Order), Hidden = new List<string>(Hidden), ShowDeepSeekUsd = ShowDeepSeekUsd,
+                ReferenceCny = ReferenceCny, ReferenceUsd = ReferenceUsd,
                 LowPercent = LowPercent, LowCny = LowCny, LowUsd = LowUsd, Theme = Theme, Typeface = Typeface, Language = Language,
                 HighPercent = HighPercent, HighCny = HighCny, HighUsd = HighUsd, Theatre = Theatre, Character = Character,
                 Ask = Ask,
@@ -262,6 +265,8 @@ namespace QuotaDesk
             Order = (Order ?? new List<string>()).Where(known.Contains).Concat(known).Distinct().ToList();
             Hidden = (Hidden ?? new List<string> { Services.Gemini, Services.Other }).Where(known.Contains).Distinct().ToList();
             if (LowPercent < 0 || LowPercent > 100) LowPercent = null;
+            if (ReferenceCny < 0 || ReferenceCny > MaxMoneyThreshold) ReferenceCny = 0;
+            if (ReferenceUsd < 0 || ReferenceUsd > MaxMoneyThreshold) ReferenceUsd = 0;
             if (LowCny < 0 || LowCny > MaxMoneyThreshold) LowCny = 0;
             if (LowUsd < 0 || LowUsd > MaxMoneyThreshold) LowUsd = 0;
             if (HighPercent < 0 || HighPercent > 100 || (HighPercent > 0 && HighPercent <= PercentThreshold)) HighPercent = null;

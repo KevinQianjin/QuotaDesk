@@ -35,6 +35,26 @@ namespace QuotaDesk
                 Check(count=="3",compact?"WebView2 widget":"WebView2 dashboard");
             }
         }
+        private static void CheckWorkWindow(RelayWorkbench dialog,string command)
+        {
+            IGlassPanel pane=dialog;
+            var json=new JavaScriptSerializer();
+            string payload=json.Serialize(pane.ReadPanel());
+            Check(payload.Contains("\"route\":\""+command+"\"") && payload.Contains("\"kind\":\"workTool\""),"dedicated "+command);
+            if(Environment.OSVersion.Platform!=PlatformID.Win32NT)return;
+            var web=dialog.Controls.OfType<GlassBrowser>().Single();
+            var cover=dialog.Controls.OfType<GlassPanel.Loading>().Single();
+            var stop=DateTime.UtcNow.AddSeconds(25);
+            while(!web.IsDisposed && (cover.Visible || !web.Loaded) && DateTime.UtcNow<stop){
+                Application.DoEvents();System.Threading.Thread.Sleep(20);
+            }
+            Check(!web.IsDisposed && web.Loaded && !cover.Visible,"work page first paint "+command);
+            Check(cover.Diagnostic!=null && cover.Diagnostic.StartsWith(command+" · ") && cover.Diagnostic.EndsWith(" ms"),"work panel paint measurement");
+            var inspect=web.CoreWebView2.ExecuteScriptAsync(
+                "!!document.querySelector('.workTool-page .panel-card') && !!document.querySelector('.workTool-page .panel-bar button') && document.querySelector('.workTool-page h2').innerText==="+json.Serialize(dialog.Text));
+            while(!inspect.IsCompleted && DateTime.UtcNow<stop){Application.DoEvents();System.Threading.Thread.Sleep(20);}
+            Check(inspect.IsCompleted && inspect.Result=="true","real controls and title "+command);
+        }
         private static void GlassContract(string dir)
         {
             const string origin="https://quotadesk.invalid/";
@@ -45,6 +65,13 @@ namespace QuotaDesk
             foreach(string path in new[]{origin+"../secret",origin+"app.js?q=1","file:///C:/readme.txt","https://quotadesk.invalid.example/app.js","https://example.com/"})
                 Check(GlassBrowser.Resource(path)==null,"reject untrusted resource");
             var json=new JavaScriptSerializer();
+            using(var tip=new ToolTip())
+            using(var dial=QuotaDial.Balance(Services.DeepSeek,new Money{Currency="CNY",Total="4.85",ToppedUp="4.85",Granted="0"},tip)){
+                var d=DisplayOptions.Defaults(false);
+                Check(!dial.Ring.Percentage.HasValue && !Dashboard.GlassPercent(d,dial).HasValue,"cash is not a percentage");
+                d.ReferenceCny=10;
+                Check(Dashboard.GlassPercent(d.Copy(),dial)==48.5m && dial.Gift==0,"explicit currency reference");
+            }
             var large=new System.Drawing.Size(3000,1800);
             Check(GlassWidget.WidgetExtent(null,3,false,false,false,2,large)==new System.Drawing.Size(260,80),"3 compact services at 200%");
             Check(GlassWidget.WidgetExtent(null,3,false,false,true,2,large)==new System.Drawing.Size(584,380),"3 expanded services at 200%");
@@ -169,6 +196,38 @@ namespace QuotaDesk
                 desk.StoreGlassDraft();
                 var p=hub.Store.Listed().Single();
                 Check(work().Contains(p.Id),"draft stored under a real project");
+                Check(!Descendants(desk).Single(c=>c.Name=="WorkHeader").Visible,"native controls outside projection hidden");
+                var previousRoot=GlassPanel.Root;var previousPrefs=GlassPanel.Preferences;
+                var modern=GlassMaterial.ModernShell;
+                try{
+                    if(Environment.OSVersion.Platform==PlatformID.Win32NT){
+                        GlassPanel.Root=dir;GlassPanel.Preferences=()=>DisplayOptions.Defaults(false);GlassMaterial.ModernShell=true;
+                    }
+                    foreach(var command in new[]{"WorkLedger","WorkImport","WorkBudget"}){
+                        InDialog<RelayWorkbench>(()=>desk.RunSetting(command),dialog=>{
+                            CheckWorkWindow(dialog,command);
+                            var presenter=(IGlassPanel)dialog;
+                            if(command=="WorkBudget"){
+                                bool refused=false;
+                                try{presenter.HandlePanel("limits",new PanelInput{name=p.Job,text="10.00",index=0});}
+                                catch(RelayRefused){refused=true;}
+                                Check(refused,"invalid token limit");
+                                refused=false;
+                                try{presenter.HandlePanel("limits",new PanelInput{name="stale",text="10.00",index=8192});}
+                                catch(RelayRefused){refused=true;}
+                                Check(refused,"wrong job cannot change limits");
+                                presenter.HandlePanel("limits",new PanelInput{name=p.Job,text="10.25",index=8192});
+                                return;
+                            }
+                            dialog.DialogResult=DialogResult.Cancel;
+                        });
+                        Check(desk.GlassNavigation("work")==null && work().Contains("玻璃"),"preserve draft and page "+command);
+                    }
+                    p=hub.Store.Get(p.Id);
+                    Check(p.Budget==10.25m && p.MaxOutput==8192 && !p.Paid && !p.Auto && !p.AllowGateway,"limits save does not grant access");
+                }finally{
+                    GlassPanel.Root=previousRoot;GlassPanel.Preferences=previousPrefs;GlassMaterial.ModernShell=modern;
+                }
                 using(var team=new CrewSetup(hub,p,CrewState.Defaults(false))){
                     IGlassPanel presentation=team;
                     var before=json.Serialize(presentation.ReadPanel());

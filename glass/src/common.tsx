@@ -33,7 +33,7 @@ export function Btn({children,click,label,primary=false,disabled=false,cls=''}:{
 }
 export type Choice=[string,string,ReactNode?]
 export function Tabs({value,items,select,label,cls=''}:{value:string,items:Choice[],select:(key:string)=>void,label:string,cls?:string}){
-  if(minimal())return <div className={'tabs fallback '+cls} aria-label={label}>{items.map(([key,text,icon])=>
+  if(minimal()||!items.some(([key])=>key===value))return <div className={'tabs fallback '+cls} aria-label={label}>{items.map(([key,text,icon])=>
     <button key={key} aria-label={text} aria-pressed={key===value} onClick={()=>select(key)}>{icon}<span>{text}</span></button>)}</div>
   return <GlassTabs size="lg" className={'tabs '+cls} highlightClassName="active-tab" aria-label={label} options={items.map(([value,text,icon])=>({value,label:<span>{text}</span>,icon,'aria-label':text}))} value={value} onValueChange={select}/>
 }
@@ -115,12 +115,13 @@ export function Modal({title,close,children,actions,icon,back}:{title:string,clo
     </Surface>
   </dialog>
 }
-export function Ring({id,pct,low,actor}:{id:string,pct:number|null,low:boolean,actor?:string}){
+export function Ring({id,pct,low,actor,balance=false}:{id:string,pct:number|null,low:boolean,actor?:string,balance?:boolean}){
   const degrees=Math.max(0,Math.min(100,pct??0))
   return <div className="quota-meter" style={{'--tone':low?'#e65857':brands[id]} as CSSProperties}>
-    <svg viewBox="0 0 120 120" aria-hidden="true"><circle className="track" cx="60" cy="60" r="54" pathLength="100" strokeDasharray={pct==null?'0.3 4.7':undefined}/>
+    <svg viewBox="0 0 120 120" aria-hidden="true"><circle className="track" cx="60" cy="60" r="54" pathLength="100" strokeDasharray={pct==null&&!balance?'0.3 4.7':undefined}/>
       {pct!=null&&degrees>0&&<circle className="fill" cx="60" cy="60" r="54" pathLength="100" strokeDasharray={degrees+' 100'}/>}
     </svg>
     <span className="centre">{actor?<Actor name={actor}/>:<Logo id={id}/>}</span>
+    {low&&balance&&<b aria-hidden="true" className="balance-warning">!</b>}
   </div>
 }
