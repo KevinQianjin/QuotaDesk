@@ -1,0 +1,3 @@
+80f2b0d451fd707a60d7543e22a2d12a8f11593394b51e4303fd1324ae2a6c00  QuotaDesk-4.0.0-beta.4-Quick-start.txt
+65d1d7f64bf718390f986c740b240058b4391b64ef09aa1eb4752b2bbbea9ac8  QuotaDesk-4.0.0-beta.4-Source.zip
+2825540c284c76aa0046084f0402de28d0390a89c755bc6d7b3b6fd406bce9a2  QuotaDesk-4.0.0-beta.4-Windows-x64.zip
