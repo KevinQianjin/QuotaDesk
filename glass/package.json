@@ -1,6 +1,6 @@
 {
   "name":"quotadesk-glass",
-  "version":"4.0.0-beta.4",
+  "version":"4.0.0",
   "private":true,
   "type":"module",
   "scripts":{"build":"node version.mjs && tsc --noEmit && vite build","check":"node checks.mjs","dev":"vite"},

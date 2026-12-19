@@ -57,6 +57,11 @@ namespace QuotaDesk
         }
         private static void GlassContract(string dir)
         {
+            var metadata=System.Diagnostics.FileVersionInfo.GetVersionInfo(typeof(Program).Assembly.Location);
+            Check(metadata.ProductVersion==Program.DisplayVersion && metadata.FileVersion==Program.Build.ToString(),
+                "product version and Windows file version match the assembly");
+            Check(Program.WindowTitle==(Loc.English?"QuotaDesk ":"額度總覽 ")+Program.DisplayVersion,
+                "the native window and tray show the product version");
             const string origin="https://quotadesk.invalid/";
             foreach(string path in new[]{"index.html","app.css","app.js","Codex.png","DeepSeek.png","Kimi.png","Antigravity.png","Actor.Turing.png"}){
                 var res=GlassBrowser.Resource(origin+path);

@@ -1,11 +1,11 @@
-# QuotaDesk 4.0.0 Beta 4
+# QuotaDesk 4.0.0
 
 The Windows x64 application hosts a local React interface in Microsoft Edge WebView2.
 The host and the classic interface share one dashboard, one workspace controller
 and the existing project store. See [Quick start](Quick-start.txt) for setup, data
 locations, accessibility controls and rollback.
 
-## Beta 4
+## Workspace and quota controls
 
 The workspace routes WorkImport, WorkBudget and WorkLedger each have a dedicated
 dialog projection. The only data a budget save can change is the current job's
@@ -28,11 +28,13 @@ checks the WebView2 SDK download against its pinned SHA-256, installs packages f
 the lockfile, creates notices, embeds the local bundle and builds into
 `bin\glass-x64`. Ship the EXE alongside the three DLLs and notices. The test
 executable is for development only. Running the root `build.cmd` still builds
-the classic release.
+the classic interface with the same product version.
 
 Use the version in `glass/package.json`. After changing it with npm version, run
 `node glass/version.mjs --write` from the repository root. The build checks
-the lockfile, manifest, assembly versions and quick-start heading.
+the lockfile, both application manifests, assembly versions and quick-start heading.
+For a stable release the product and interface use the three-part package
+version. Windows assembly and file versions add a fourth component of zero.
 
 The new C# code is compiled under `LIQUID`. GlassBrowser serves a fixed allowlist
 of embedded resources under an isolated origin, blocks external navigation and

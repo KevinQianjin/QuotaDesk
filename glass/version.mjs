@@ -3,11 +3,11 @@ import {readFileSync,writeFileSync} from 'node:fs'
 const path=name=>new URL(name,import.meta.url)
 const read=name=>readFileSync(path(name),'utf8')
 const {version}=JSON.parse(read('package.json'))
-if(!/^\d+\.\d+\.\d+-beta\.\d+$/.test(version))throw Error('Expected a Windows beta version')
+const parts=/^(\d+\.\d+\.\d+)(?:-beta\.(\d+))?$/.exec(version)
+if(!parts)throw Error('Expected a three-part Windows version, optionally followed by -beta.N')
 const lock=JSON.parse(read('package-lock.json'))
 if(lock.version!==version||lock.packages[''].version!==version)throw Error('Update package-lock.json')
-const pe=version.replace('-beta.','.')
-const heading=version.replace('-beta.',' Beta ')
+const pe=parts[1]+'.'+(parts[2]??'0')
 function sync(name,rules){
   const source=read(name)
   let result=source
@@ -24,5 +24,5 @@ sync('../src/Program.cs',[
   [/\[assembly: AssemblyFileVersion\("[\d.]+"\)\]/,'[assembly: AssemblyFileVersion("'+pe+'")]'],
   [/\[assembly: AssemblyInformationalVersion\(".*?"\)\]/,'[assembly: AssemblyInformationalVersion("'+version+'")]']
 ])
-sync('app.manifest',[[/<assemblyIdentity version="[\d.]+"/,'<assemblyIdentity version="'+pe+'"']])
-for(const file of ['../README.md','README.md','Quick-start.txt'])sync(file,[[/QuotaDesk [\d.]+ Beta \d+/,'QuotaDesk '+heading]])
+for(const file of ['app.manifest','../assets/app.manifest'])sync(file,[[/<assemblyIdentity version="[\d.]+"/,'<assemblyIdentity version="'+pe+'"']])
+for(const file of ['../README.md','README.md','Quick-start.txt'])sync(file,[[/QuotaDesk \d+\.\d+\.\d+(?:-beta\.\d+| Beta \d+)?/,'QuotaDesk '+version]])

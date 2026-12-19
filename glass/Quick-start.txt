@@ -1,8 +1,8 @@
-QuotaDesk 4.0.0 Beta 4   |   Liquid Glass   |   Windows x64
+QuotaDesk 4.0.0   |   Liquid Glass   |   Windows x64
 
 1. Save your work. In the system tray, quit any older copy of QuotaDesk.
    Back up %LOCALAPPDATA%\QuotaDesk and any project folders kept elsewhere.
-   This beta uses your existing records and workspaces.
+   This release uses your existing records and workspaces.
 2. Extract the entire ZIP into a new folder. Keep QuotaDesk.exe with its three DLLs.
 3. Open QuotaDesk.exe on Windows 10 or 11 x64 with .NET Framework 4.7.2 or later.
    Microsoft Edge WebView2 Runtime is required for the glass interface.
@@ -23,9 +23,9 @@ QuotaDesk 4.0.0 Beta 4   |   Liquid Glass   |   Windows x64
    Model requests may transmit your selected content or incur charges.
    This build adds no remote UI server. Provider access keeps the previous settings.
 7. For the classic interface, quit QuotaDesk from the tray and open Classic.cmd.
-   To go back to 3.1.2, quit this beta and run your previous copy. Keep your backups.
+   Keep your backups until you have checked your projects and settings.
 
-Beta 4 shortcuts
+Workspace and quota shortcuts
 Press Ctrl+K for Work handoff, Review usage or Budget & output limit.
 If a work page is still loading after 5 seconds, Retry reloads its view only.
 Classic view opens the native controls. Esc closes the current dialog first.
@@ -38,12 +38,12 @@ members, workflow and templates. Select a person to set their model or role.
 Use All controls to search workspace commands. The widget steps out of the way
 while a dialog is open. Windows pickers, credentials, confirmation prompts,
 some specialist controls and the 3D engine stay native. WebView2 data lives in
-%LOCALAPPDATA%\QuotaDesk\WebView2. This is an unsigned test build.
+%LOCALAPPDATA%\QuotaDesk\WebView2. This release is unsigned.
 
 繁體中文
 
 1. 先儲存工作，從 Windows 系統匣結束舊版。備份 %LOCALAPPDATA%\QuotaDesk
-   及另外儲存的專案資料夾。測試版會沿用原來的記錄和專案。
+   及另外儲存的專案資料夾。新版會沿用原來的記錄和專案。
 2. 將整個 ZIP 解壓至新資料夾，保留三個 DLL，再開啟 QuotaDesk.exe。
    需要 Windows 10 或 11 x64、.NET Framework 4.7.2 或更新版本與 WebView2。
 3. 點右上角齒輪，在 Appearance → Language 選「繁體中文」。
@@ -56,10 +56,10 @@ some specialist controls and the 3D engine stay native. WebView2 data lives in
    工作列通知區使用系統圖示。工作台送出模型請求可能會傳送所選內容及產生費用。
 5. 在「工作台」或「會議室」開啟團隊分工，選取成員即可設定角色、型號和人物。
    執行與驗收、團隊模板分成獨立分頁。「完整工作台控制項」可搜尋功能。開啟對話框時浮窗會暫時隱藏。
-6. 若要使用經典介面，先從系統匣結束程式，再開 Classic.cmd。也可結束後重開原版 3.1.2。
+6. 若要使用經典介面，先從系統匣結束程式，再開 Classic.cmd。
 7. 按 Ctrl+K 搜尋「交接」、「核對用量」或「預算」。工作頁超過 5 秒未顯示內容時，
    可按「重試」只重載畫面，或選「相容介面」。按 Esc 先關閉最上層選單或視窗。
 8. 「設定 → 提醒與工具」可選填餘額圓環的參考金額。填 0 恢復中性外圈。這項設定不影響計費。
    點額度卡片的左右箭頭切換週期，程式會在本機記住上次選擇。
 
-   這是未簽章的測試版。3D 引擎、檔案選取、金鑰和部分進階操作沿用原生視窗。
+   本版未經數位簽署。3D 引擎、檔案選取、金鑰和部分進階操作沿用原生視窗。

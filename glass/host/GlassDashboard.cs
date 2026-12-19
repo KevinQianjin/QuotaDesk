@@ -37,7 +37,7 @@ namespace QuotaDesk
             bool zh=CurrentDisplay().Language=="zh-TW";
             string title=page=="settings"?(zh?"設定":"Settings"):page=="work"?(zh?"工作台":"Workspace"):
                 page=="files"?(zh?"文件":"Files"):page=="studio"?(zh?"會議室":"Studio"):(zh?"額度總覽":"Overview");
-            string caption=title+" · QuotaDesk "+Program.Build.ToString(3)+" Beta "+Program.Build.Revision;
+            string caption=title+" · QuotaDesk "+Program.DisplayVersion;
             if(Text!=caption)Text=caption;
         }
         private readonly Timer glassClock=new Timer{Interval=750};

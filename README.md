@@ -1,31 +1,33 @@
-# QuotaDesk 4.0.0 Beta 4 · Liquid Glass
+# QuotaDesk 4.0.0 · Liquid Glass
+
+[Download for Windows x64](https://github.com/KevinQianjin/QuotaDesk/releases/latest) · [Quick start](glass/Quick-start.txt) · [Build instructions](glass/README.md)
+
+QuotaDesk brings your Codex, DeepSeek, Antigravity Gemini and Kimi balances into one Windows dashboard. Use the workspace to talk to one model, direct a team and open the files they produce.
 
 Press **Ctrl+K** to open Work handoff, Review usage, or Budget & output limit.
 Use **Esc** to close a picker or return from Settings. Balance rings use an
 optional reference under Settings → Alerts & tools. A neutral ring shows a
 cash balance with no reference. Quota cards remember the selected period.
 
-See the [Windows x64 quick start](glass/Quick-start.txt) and [build instructions](glass/README.md) for this test branch. Use `glass/build.ps1` to build the WebView2 interface with the floating widget. The previous release and its original build script remain available below.
+The title bar and **Settings → Advanced** show the installed version. To use the classic interface, exit QuotaDesk from the tray and open `Classic.cmd`.
 
-此分支提供 Windows x64 玻璃介面測試版。安裝、懸浮窗與返回經典介面的步驟請見[使用說明](glass/Quick-start.txt)。下方保留 3.1.2 的原版文件。
+[下載 Windows x64 正式版](https://github.com/KevinQianjin/QuotaDesk/releases/latest) · [安裝及使用說明](glass/Quick-start.txt)
 
-# QuotaDesk 3.1.2 · Windows preview
-
-QuotaDesk brings your Codex, DeepSeek, Antigravity Gemini and Kimi balances into one Windows dashboard. Use the workspace to talk to one model, direct a team and open the files they produce.
+可在標題列或「設定 → 進階設定」核對版本。若要使用經典介面，請先從系統匣結束程式，再開啟 `Classic.cmd`。
 
 ## Quick start
 
 1. Save any open work and quit the previous version from the Windows system tray. Back up the entire `%LOCALAPPDATA%\QuotaDesk` folder and any documents saved outside it. Older versions may be unable to read upgraded data.
-2. Run `QuotaDesk-3.1.2.exe` on Windows 10 or 11 with .NET Framework 4.7.2 or later. If you downloaded a ZIP, extract it to a new folder first. The EXE runs on its own.
-3. **English** is the default when no language preference is saved. To switch, open **Settings → General → Language**, choose **繁體中文** or **English**, then select **Done**. The dashboard reopens. If the workspace is open or a task is running, finish your work, quit from the tray and reopen the app. Changing the interface language preserves your conversations and file names.
-4. Select a quota ring for details or use the **…** menu on a card to configure its data source. Open **Settings → General → Local storage locations** to find your data. Credentials for supported balance APIs use Windows Credential Manager.
+2. Download the Windows x64 ZIP for Windows 10 or 11. Extract the entire archive into a new folder, keep all three DLLs beside `QuotaDesk.exe` and start it. This release requires .NET Framework 4.7.2 or later. The glass interface also needs [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/).
+3. **English** is the default when no language preference is saved. Use **Settings → Appearance → Language** to switch between **繁體中文** and **English**. Changing the interface language preserves your conversations and file names.
+4. Select a quota ring for details or use the **…** menu on a card to configure its data source. Open **Settings → Advanced → Local data** to find your data. Credentials for supported balance APIs use Windows Credential Manager.
 5. Open **Workspace** to choose a project. Use **Chat** to give instructions, **Team** to assign roles, **Studio** to watch progress and **Files** to inspect results. The **+** menu includes local documents. Check your project, files and provider before sending. Provider usage may incur charges.
 6. Press **Ctrl + K** to find a command. In Studio, **F6 → View → Follow speaker** tracks the active seat. **F11** toggles full screen and **Esc** exits it.
 
 ### Reopen a project after an interrupted save
 
 1. Quit the old version from the Windows tray. Back up the **whole** `%LOCALAPPDATA%\QuotaDesk` folder before opening the new EXE. Keep any `-journal`, `-wal` and `-shm` files beside their databases. Keep copies of work files saved elsewhere.
-2. Sign in to the same Windows account, launch 3.1.2 and choose the existing project. When SQLite reports that an interrupted transaction needs recovery, QuotaDesk lets SQLite roll it back to the last commit. Unsaved changes can be lost. A temporary lock gets a short retry.
+2. Sign in to the same Windows account, launch QuotaDesk and choose the existing project. When SQLite reports that an interrupted transaction needs recovery, QuotaDesk lets SQLite roll it back to the last commit. Unsaved changes can be lost. A temporary lock gets a short retry.
 3. If the project remains unavailable, autosave for that project pauses. **Retry** opens it again without sending a model request. **Database folder** opens its location. **Documents folder** appears if a local output folder is available. Choose another project or **New project** to continue separately.
 4. For support, send only the diagnostic code shown above the path. Keep the database, path, account and keys private. Damaged or incomplete files may require a known good backup. Do not clear program data to troubleshoot a read error.
 
@@ -39,14 +41,14 @@ The interface supports English and Traditional Chinese, including team roles, di
 
 ## 繁體中文快速上手
 
-下載單一執行檔可直接開啟 `QuotaDesk-3.1.2.exe`。使用 ZIP 時請先解壓縮到新資料夾。適用於具備 .NET Framework 4.7.2 或更新版本的 Windows 10、11。
+適用於 Windows 10 或 11 x64，需安裝 .NET Framework 4.7.2 或更新版本。玻璃介面另需 Microsoft Edge WebView2。將整個 Windows ZIP 解壓到新資料夾，保留三個 DLL，再開啟 `QuotaDesk.exe`。
 
-未選過語言時預設為英文。首頁按 **Settings → General → Language → 繁體中文 → Done** 即可切換。如果工作台仍開啟或有任務執行中，請先儲存工作，從系統匣結束程式，再重新開啟。
+初次啟動預設使用英文。點齒輪後，選擇 **Appearance → Language → 繁體中文** 即可切換。
 
 **舊版顯示「無法讀取記憶庫結構」時**
 
 1. 先從系統匣結束舊版，複製整個 `%LOCALAPPDATA%\QuotaDesk` 資料夾作備份，包含可能存在的 `-journal`、`-wal`、`-shm` 檔案。請勿刪除或單獨移動這些檔案。另存的工作文件也請備份。
-2. 用原來的 Windows 帳戶開啟 3.1.2，在工作台選回原專案。若 SQLite 判定上次寫入中斷，會嘗試自動回復到最後一次成功儲存的狀態。尚未儲存的內容可能無法找回。
+2. 用原來的 Windows 帳戶開啟 QuotaDesk，在工作台選回原專案。若 SQLite 判定上次寫入中斷，會嘗試自動回復到最後一次成功儲存的狀態。尚未儲存的內容可能無法找回。
 3. 若仍無法讀取，工作台會暫停該專案的自動儲存。選「重試開啟」只會重讀資料，不會重送任務。按「記憶庫位置」可找到資料庫，有可用的成果資料夾時可按「文件資料夾」。也可切換其他專案或新增工作。
 4. 若需要協助，只需提供路徑上方的診斷代碼。請勿傳送帳戶、檔案路徑、金鑰或資料庫。如果資料庫已損壞或紀錄不完整，請保留原檔並查找可用的備份，避免清除程式資料。
 
@@ -181,7 +183,7 @@ Codex 有回傳公開答覆片段時，模型工作區和任務卡會先顯示�
 
 ## 開啟面板
 
-標題列與系統匣圖示會顯示「QuotaDesk 3.1.2」或「額度總覽 3.1.2」。如已在執行另一版本，啟動視窗會等候切換。先儲存舊版正在編輯的記錄，再到 Windows 系統匣對舊版圖示按右鍵，選「結束程式」，新版就會自動開啟。兩版共用本機記錄及 Windows 認證管理員中的 DeepSeek 與 Kimi 連線。
+標題列與系統匣提示會顯示目前版本。如已在執行另一版本，啟動視窗會等候切換。先儲存舊版正在編輯的記錄，再到 Windows 系統匣對舊版圖示按右鍵，選「結束程式」，新版就會自動開啟。兩版共用本機記錄及 Windows 認證管理員中的 DeepSeek 與 Kimi 連線。
 
 在 **設定 → 個人化 → 主題、字體與動畫 → 外觀** 可開關 **霧面玻璃外觀**。主頁頂欄、工作區模式切換和輸入區會透出柔和底色。淺色和深色主題各有配色，Windows 高對比或關閉透明效果時會使用實色。
 
@@ -475,7 +477,7 @@ DeepSeek 查詢使用官方 `GET https://api.deepseek.com/user/balance`。金鑰
 
 ## 編譯與測試
 
-下載包的 `source` 資料夾包含 C# 原始碼及圖示。在 Windows 上執行該資料夾中的 `build.cmd` 會產生 `bin\QuotaDesk.exe`。接收程式內嵌在主程式中。`build.cmd test` 會在暫存資料夾內啟動接收程式，並使用官方格式的範例資料、合成的工作階段記錄、模擬 API 和記憶體憑證庫測試介面與同步流程。
+請下載 Source ZIP 並解壓縮，在 QuotaDesk 資料夾按[編譯說明](glass/README.md)執行 `glass\build.ps1` 產生玻璃介面版。若要單獨編譯經典介面，執行 `build.cmd` 即可產生 `bin\QuotaDesk.exe`。接收程式內嵌在主程式中。`build.cmd test` 會在暫存資料夾內啟動接收程式，並使用官方格式的範例資料、合成的工作階段記錄、模擬 API 和記憶體憑證庫測試介面與同步流程。
 
 建立測試程式後，可用 `bin\QuotaDesk.Tests.exe --automation` 測試分工、預覽、交付驗核、存檔衝突、版本及付費續寫。使用 `--crew`、`--workbench` 及 `--recovery` 可單獨驗證協作、工作台與復原介面。另可用 `bin\QuotaDesk.Tests.exe --workbench-perf` 測量含 75 輪對話的工作台與六個模型席位的 3D 場景。執行 `bin\QuotaDesk.Tests.exe --alpine preview` 會將會議室示範圖輸出至 preview 資料夾。這兩項測試使用本機範例資料。
 

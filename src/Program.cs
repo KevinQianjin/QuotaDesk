@@ -12,16 +12,11 @@ using System.Windows.Forms;
 [assembly: AssemblyTitle("QuotaDesk")]
 [assembly: AssemblyProduct("QuotaDesk")]
 [assembly: AssemblyDescription("Quota overview and model workspace")]
-#if LIQUID
 [assembly: AssemblyCompany("CHEN Qianjin")]
 [assembly: AssemblyCopyright("Copyright © 2026 CHEN Qianjin")]
-[assembly: AssemblyVersion("4.0.0.4")]
-[assembly: AssemblyFileVersion("4.0.0.4")]
-[assembly: AssemblyInformationalVersion("4.0.0-beta.4")]
-#else
-[assembly: AssemblyVersion("3.1.2.0")]
-[assembly: AssemblyFileVersion("3.1.2.0")]
-#endif
+[assembly: AssemblyVersion("4.0.0.0")]
+[assembly: AssemblyFileVersion("4.0.0.0")]
+[assembly: AssemblyInformationalVersion("4.0.0")]
 [assembly: TargetFramework(".NETFramework,Version=v4.7.2", FrameworkDisplayName = ".NET Framework 4.7.2")]
 
 namespace QuotaDesk
@@ -29,16 +24,11 @@ namespace QuotaDesk
     internal static class Program
     {
         internal static readonly Version Build = typeof(Program).Assembly.GetName().Version;
+        internal static readonly string DisplayVersion = typeof(Program).Assembly
+            .GetCustomAttribute<AssemblyInformationalVersionAttribute>().InformationalVersion;
         internal static string WindowTitle
         {
-            get
-            {
-                var title=(Loc.English?"QuotaDesk ":"額度總覽 ")+Build.ToString(3);
-#if LIQUID
-                title+=" Beta "+Build.Revision;
-#endif
-                return title;
-            }
+            get { return (Loc.English ? "QuotaDesk " : "額度總覽 ") + DisplayVersion; }
         }
 
 

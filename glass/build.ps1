@@ -50,8 +50,9 @@ try {
     & $csc @flags /target:winexe /win32icon:assets\quota.ico /win32manifest:glass\app.manifest "/out:$out\QuotaDesk.exe" 'src\*.cs' 'glass\host\*.cs'
     if ($LASTEXITCODE) {throw 'Desktop compilation failed'}
     $appVersion = (Get-Content -Raw 'glass\package.json' | ConvertFrom-Json).version
+    $fileVersion = ([xml](Get-Content -Raw 'glass\app.manifest')).assembly.assemblyIdentity.version
     $metadata = (Get-Item "$out\QuotaDesk.exe").VersionInfo
-    if ($metadata.ProductVersion -ne $appVersion -or $metadata.FileVersion -ne $appVersion.Replace('-beta.','.') -or
+    if ($metadata.ProductVersion -ne $appVersion -or $metadata.FileVersion -ne $fileVersion -or
         !$metadata.CompanyName -or !$metadata.LegalCopyright) {throw 'Desktop version metadata mismatch'}
     Copy-Item 'LICENSE','glass\.cache\THIRD-PARTY.txt','glass\Quick-start.txt','glass\Classic.cmd' $out -Force
     if ($Test) {

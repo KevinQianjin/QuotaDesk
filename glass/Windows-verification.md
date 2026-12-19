@@ -46,7 +46,7 @@ network calls disabled, and leave live credentials and projects untouched.
 
 ## Performance
 
-Compare against Beta 3 on the same hardware, OS, WebView2 runtime, profile
+Compare against the previous release on the same hardware, OS, WebView2 runtime, profile
 and DPI. Run each mode three times, cold and warm. Measure time to first
 usable controls, private working set across the process tree, CPU and GPU.
 Record after 60 seconds idle, five minutes in tray and 20 repeated dialog
@@ -60,4 +60,6 @@ Shared working-set pages can appear in multiple processes.
 Check the ZIP file list against the quick start and third-party licenses.
 Verify application file and product versions, company, copyright, DLL
 signatures and SHA-256 checksums against the release manifest. Launch the
-extracted executable, plus Classic.cmd after exiting from the tray.
+extracted executable, plus Classic.cmd after exiting from the tray. Compare
+the native and glass window titles, tray text and Settings → Advanced with
+the package version. A stable release displays only the three-part version.

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import {readFile} from 'node:fs/promises'
 
 // Use the release bundle, a local WebView port and no account or project data.
 export async function workflowChecks(p,size,shot){
@@ -48,7 +49,7 @@ export async function workflowChecks(p,size,shot){
         })
         assert.deepEqual(issues,[],[lang,width,height,n,issues].join(' '))
         assert.equal(await p.locator('.quota').count(),n,[lang,width,height,n].join(' '))
-        if(lang==='zh-TW'&&n===6&&width===788)await shot('Beta4-Compact')
+        if(lang==='zh-TW'&&n===6&&width===788)await shot('Overview-Compact')
       }
     }
   }
@@ -65,6 +66,9 @@ export async function workflowChecks(p,size,shot){
   await btn('設定').click()
   await p.locator('.settings').waitFor()
   assert.equal(await p.locator('.settings-key').getAttribute('aria-current'),'page')
+  await btn('進階設定').click()
+  const {version}=JSON.parse(await readFile(new URL('./package.json',import.meta.url),'utf8'))
+  assert.equal(await p.locator('.sheet p').last().textContent(),'QuotaDesk '+version)
   await btn('額度卡片').click()
   await p.locator('.sheet .row button').first().focus()
   await p.keyboard.press('ArrowDown')
@@ -110,7 +114,7 @@ export async function workflowChecks(p,size,shot){
   const tool={kind:'workTool',project:'測試專案',job:'job',busy:false,info:'',draft:false,limit:4096,budget:5,currency:'CNY'}
   await panel('工作交接',{...tool,route:'WorkImport'})
   assert.ok(await btn('選擇 Codex 對話').isVisible())
-  await shot('Beta4-Handoff')
+  await shot('Workspace-Handoff')
   await panel('核對用量',{...tool,route:'WorkLedger',entries:[]})
   assert.match(await p.locator('.workTool-page').innerText(),/目前沒有待核對用量/)
   await panel('核對用量',{...tool,route:'WorkLedger',entries:[{id:'example',at:100,model:'demo',service:'DeepSeek',cost:.1,reserved:.12,currency:'CNY',pending:true,status:'待核對',reason:'測試'}]})
