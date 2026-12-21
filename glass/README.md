@@ -1,9 +1,35 @@
-# QuotaDesk 4.0.0
+# QuotaDesk 4.3.0
 
 The Windows x64 application hosts a local React interface in Microsoft Edge WebView2.
 The host and the classic interface share one dashboard, one workspace controller
 and the existing project store. See [Quick start](Quick-start.txt) for setup, data
 locations, accessibility controls and rollback.
+
+## Model Monitor
+
+[Monitor](Model-Inspector.md) is a top-level Glass page. It shares a native
+reader and notification queue with the dedicated window. Only the monitor
+page and its separate window receive history. The widget gets a small
+summary. Model requests and workspace snapshots receive no monitor history.
+
+Keep all four executables and all three WebView2 libraries together.
+`ModelMonitor.exe` and `QuotaDesk.exe --monitor` open the combined window.
+`CodexMonitor.exe` selects Codex in that window. `AntigravityCheck.exe`
+runs a standalone offline compatibility check. Source access and hook
+installation require separate decisions. Existing custom configurations
+are preserved. Exiting the app does not uninstall external hooks.
+
+Codex uses approved PreModelRequest and PostModelRequest metadata and local
+sessions. Antigravity supports optional PreInvocation and PostInvocation
+hooks and a bounded transcript reader. A CLI selection is shown separately.
+DeepSeek measures existing RelayApi responses including SSE. Missing or
+ambiguous data cannot produce a match. Start signals last at most five seconds.
+
+After building, use `CENTER_ONLY=1 node checks.mjs` for top-level navigation,
+provider details, responsive layouts and the compact window. Use
+`INSPECTOR_ONLY=1 node checks.mjs` for Codex-specific checks. Add `RENDER=1`
+for WebGL. The native `--glass` suite covers provider fixtures, opt-in,
+partial records, alert timing and file preservation.
 
 ## Workspace and quota controls
 

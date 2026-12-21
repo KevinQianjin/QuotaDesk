@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react'
 
-export type Page = 'home' | 'work' | 'studio' | 'files' | 'settings'
+export type Page = 'home' | 'work' | 'studio' | 'monitor' | 'inspector' | 'files' | 'settings'
 export type Dial = {key?:string,gift?:number|null,reference?:number,paid?:number|null, label:string, unit:string, amount:number|null, pct:number|null, low:boolean, reset?:number, actor?:string}
 export type Card = {connected?:boolean, id:string, title:string, visible:boolean, detail:string, frequency:string, condition:string, dials:Dial[], pct:number|null, value:string, state:string}
 type Turn = {id:string, at:number, author:string, model:string, effort:string, message:string, reply:string, note:string, revision:string, sealedReply:boolean, error:boolean}
@@ -16,7 +16,7 @@ export type Pref = {
   floating:boolean, placement:string, floatTheme:string, actor:string, opacity:number, size:number, blur:boolean, vertical:boolean,
   hover:boolean, hide:boolean, through:boolean
 }
-export type State = {panel?:import('./Panels').PanelState,pref:Pref, cards:Card[], dark:boolean, busy:boolean, folder:string, work?:Desk, working:boolean, expanded:boolean, idle:boolean, writable:boolean}
+export type State = {center?:import('./ModelCenter').CenterData,partners?:Record<string,import('./inspectorLogic').Badge>,monitor?:import('./inspectorLogic').Badge,inspector?:import('./inspectorLogic').MonitorState,panel?:import('./Panels').PanelState,pref:Pref, cards:Card[], dark:boolean, busy:boolean, folder:string, work?:Desk, working:boolean, expanded:boolean, idle:boolean, writable:boolean}
 type Event = {sheet?:{token:number,result:unknown,error?:string},category?:string,state?:State, page?:Page, message?:string, accepted?:boolean, focus?:boolean}
 interface Port {
   postMessage(data:Record<string,string>):void

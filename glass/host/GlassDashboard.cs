@@ -35,7 +35,7 @@ namespace QuotaDesk
         private void UpdateGlassTitle()
         {
             bool zh=CurrentDisplay().Language=="zh-TW";
-            string title=page=="settings"?(zh?"設定":"Settings"):page=="work"?(zh?"工作台":"Workspace"):
+            string title=page=="monitor"?(zh?"監測中心":"Model Monitor"):page=="settings"?(zh?"設定":"Settings"):page=="work"?(zh?"工作台":"Workspace"):
                 page=="files"?(zh?"文件":"Files"):page=="studio"?(zh?"會議室":"Studio"):(zh?"額度總覽":"Overview");
             string caption=title+" · QuotaDesk "+Program.DisplayVersion;
             if(Text!=caption)Text=caption;
@@ -105,7 +105,7 @@ namespace QuotaDesk
             if(backToGlass!=null)backToGlass.Hide();
             Text=Program.WindowTitle;
             classicWork=false;overview.Show();overview.SetCovered(false);overview.BringToFront();SyncFloating();
-            tray.ShowBalloonTip(4500,"QuotaDesk",Loc.English?"Classic view is active. Check Microsoft Edge WebView2 Runtime.":"目前使用經典介面。請檢查 Microsoft Edge WebView2 執行階段。",ToolTipIcon.Warning);
+            DashboardTip(4500,"QuotaDesk",Loc.English?"Classic view is active. Check Microsoft Edge WebView2 Runtime.":"目前使用經典介面。請檢查 Microsoft Edge WebView2 執行階段。",ToolTipIcon.Warning);
         }
         private void AttachStudio()
         {
@@ -140,7 +140,8 @@ namespace QuotaDesk
         }
         private void GlassPage(string next)
         {
-            if(!new[]{"home","work","files","settings","studio"}.Contains(next))return;
+            if(next=="inspector"){ShowCenter("Codex");return;}
+            if(!new[]{"home","work","files","settings","studio","monitor"}.Contains(next))return;
             if(studio!=null && !studio.IsDisposed && studio.ReviewPending){
                 if(!classicWork && next=="work"){
                     studio.ReleaseGlassScene();page="work";glass.BringToFront();RefreshGlass(page);
@@ -155,7 +156,8 @@ namespace QuotaDesk
                 studio.Navigate(next=="studio"?WorkspaceView.Studio:WorkspaceView.Conversation);
             }
             if(backToGlass!=null)backToGlass.Hide();
-            classicWork=false;page=next;glass.SetIdle(false);glass.Show();glass.BringToFront();glass.Focus();
+            classicWork=false;page=next;
+            glass.SetIdle(false);glass.Show();glass.BringToFront();glass.Focus();
             overview.SetCovered(true);RefreshGlass(next);
         }
         private GlanceReading[] FocusReadings(){
@@ -200,6 +202,9 @@ namespace QuotaDesk
                             reset=x.ResetUtc.HasValue?(long?)new DateTimeOffset(x.ResetUtc.Value).ToUnixTimeMilliseconds():null,
                             actor=d.Theatre==TheatreMode.Off?null:(x.Ring.Target==null?d.CharacterFor(id):d.CharacterForQuota(x.Ring.Target)).ToString()}).ToArray()};
                 }).ToArray(),
+                monitor=mini?MonitorBadge():null,
+                partners=mini?PartnerBadges():null,
+                center=!mini && page=="monitor"?CenterSnapshot(true):null,
                 work=detail?studio.GlassSnapshot(page):null
             };
         }
@@ -219,6 +224,8 @@ namespace QuotaDesk
                 glass.UpdateState(GlassState(false),next);
             }
             if(due && widget!=null && widget.Visible)widget.Present(GlassState(true));
+            if(due && monitorEntry!=null && monitorEntry.Text!=MonitorTitle)monitorEntry.Text=MonitorTitle;
+            if(due && monitorView!=null)PresentMonitor();
             if(due)glassCheck=DateTime.UtcNow.AddSeconds(page=="files"?5:30);
             lastGlassRevision=revision;lastWorking=working;lastActive=active;glassDirty=false;
             int interval=active?260:workspace?550:live || widget!=null && widget.Visible?750:3500;
@@ -228,7 +235,7 @@ namespace QuotaDesk
         {
             if(closing || !Enabled || resourcesDisposed)return;
             if(action=="ready"){
-                glassOverlay=false;awaitingGlass=false;glassClock.Start();overview.SetCovered(true);overview.Hide();Ui.StyleTitleBar(this);SyncFloating();
+                glassOverlay=false;awaitingGlass=false;StartMonitor();glassClock.Start();overview.SetCovered(true);overview.Hide();Ui.StyleTitleBar(this);SyncFloating();
                 RefreshGlass(page);GlassVisibility(null,EventArgs.Empty);return;
             }
             if(!GlassReady || classicWork || !writable)return;
@@ -242,6 +249,10 @@ namespace QuotaDesk
                     if(studio!=null && !studio.IsDisposed && studio.ReviewPending && action!="confirm" && action!="cancel")return;
                     switch(action){
                         case "page":GlassPage(value);return;
+                        case "popMonitor":if(value=="Antigravity" || value=="DeepSeek")ShowCenter(value);return;
+                        case "inspect":
+                            if(page=="monitor"){CenterCommand(value,extra,true);PresentMonitor();}
+                            break;
                         case "refresh":if(!manualRefresh)RequestRefresh();break;
                         case "account":if(value==Services.Codex)QueryCodexAccount();break;
                         case "sheet":if(cards.ContainsKey(value))SheetCommand(value,extra);return;

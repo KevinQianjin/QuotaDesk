@@ -129,7 +129,11 @@ namespace QuotaDesk
             Ui.StyleMenu(trayMenu);
             trayIcon = new Icon(icon, SystemInformation.SmallIconSize);
             tray = new NotifyIcon { Icon = trayIcon, Text = Program.WindowTitle, ContextMenuStrip = trayMenu, Visible = true };
-            tray.BalloonTipClicked += (s,e) => { if (relayBalloon) { relayBalloon=false; OpenRelay(); } else if (lastWorkTarget != null && work.Active != null) { Reveal(); OpenWork(lastWorkTarget.Service,lastWorkTarget); } };
+            tray.BalloonTipClicked += (s,e) => {
+#if LIQUID
+                if (monitorBalloon) { monitorBalloon=false; ShowCenter(balloonTarget,balloonRow); return; }
+#endif
+                if (relayBalloon) { relayBalloon=false; OpenRelay(); } else if (lastWorkTarget != null && work.Active != null) { Reveal(); OpenWork(lastWorkTarget.Service,lastWorkTarget); } };
             tray.MouseClick += (s, e) => { if (e.Button == MouseButtons.Left) Reveal(); };
             FormClosing += (s, e) =>
             {
@@ -145,7 +149,7 @@ namespace QuotaDesk
                     relayBalloon=false; lastWorkTarget=due.Target;
                     string msg=due.Target+Loc.T(" 剩餘 ")+QuotaPoint.Value(due.Latest.Value,due.Target.Unit);
                     if(due.DeferredRule!=null && due.DeferredRule.Channel!=AlertChannel.Windows && floating!=null && floating.Visible) floating.Alert(msg);
-                    else tray.ShowBalloonTip(3300,Loc.T("延後的工作提醒"),msg,ToolTipIcon.Info);
+                    else DashboardTip(3300,Loc.T("延後的工作提醒"),msg,ToolTipIcon.Info);
                 }
                 if (work.Expire(now))
                     SyncFloating();
@@ -548,6 +552,13 @@ namespace QuotaDesk
         }
 
         private DateTime lastAutomaticQuota;
+        private void DashboardTip(int timeout,string title,string message,ToolTipIcon icon)
+        {
+#if LIQUID
+            monitorBalloon=false;
+#endif
+            tray.ShowBalloonTip(timeout,title,message,icon);
+        }
         private void QueryCodexAccount(){QueryCodexAccount(false);}
         private async void QueryCodexAccount(bool automatic)
         {
@@ -753,7 +764,7 @@ namespace QuotaDesk
                 relayTimer.Dispose();if(studio!=null)studio.Dispose();if(relay!=null)relay.Dispose();
                 if (codexWatch != null) codexWatch.Dispose();
 #if LIQUID
-                glassClock.Dispose();
+                StopMonitor();glassClock.Dispose();
                 if(widget!=null)widget.Dispose();
 #endif
                 if (floating != null) floating.Dispose();

@@ -33,13 +33,13 @@ namespace QuotaDesk
                 Check(req.RequestUri.Host==(model=="kimi-fixture"?"api.moonshot.cn":"api.deepseek.com") && req.Method==HttpMethod.Post,
                     "relay uses the selected official endpoint");
                 if(Status!=null) return new HttpResponseMessage((HttpStatusCode)int.Parse(Status));
-                object payload=new {id="test-response",usage=new {prompt_tokens=40,completion_tokens=20,prompt_tokens_details=new {cached_tokens=10,cache_write_tokens=2}},
+                object payload=new {id="test-response",model=model,usage=new {prompt_tokens=40,completion_tokens=20,prompt_tokens_details=new {cached_tokens=10,cache_write_tokens=2}},
                     choices=new[]{new {finish_reason=FinishReason,message=new { role="assistant",content=Text??"ok" }}}};
                 string json=RelayJson.Encode(payload);
                 bool streamed=object.Equals(RelayJson.Get(body,"stream"),true);
                 if(streamed)
                 {
-                    var chunk=new {id="test-response",choices=new[]{new {delta=new {content=Text??"ok"},finish_reason=FinishReason??"stop"}},usage=RelayJson.Get(RelayJson.Decode<object>(json),"usage")};
+                    var chunk=new {id="test-response",model=model,choices=new[]{new {delta=new {content=Text??"ok"},finish_reason=FinishReason??"stop"}},usage=RelayJson.Get(RelayJson.Decode<object>(json),"usage")};
                     json="data: "+RelayJson.Encode(chunk)+"\n\ndata: [DONE]\n\n";
                 }
                 return new HttpResponseMessage(HttpStatusCode.OK){ Content=new StringContent(json,Encoding.UTF8,streamed?"text/event-stream":"application/json") };

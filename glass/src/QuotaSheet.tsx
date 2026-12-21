@@ -1,6 +1,6 @@
 import {useEffect,useState} from 'react'
 import {Check,ExternalLink,FolderOpen,Plus,Trash2} from 'lucide-react'
-import {send,sheet,t,type Card} from './bridge'
+import {go as navigate,send,sheet,t,type Card} from './bridge'
 import {Btn,Logo,Modal,Select} from './common'
 
 export const manual=(id:string)=>['Gemini','AntigravityOther'].includes(id)
@@ -135,6 +135,7 @@ export function QuotaSheet({card,initial,close}:{card:Card,initial:View,close:()
   return <Modal title={view==='summary'?title:title+' · '+captions[view]} icon={<Logo id={id}/>} close={close}
     back={view==='summary'?undefined:back} actions={actions}>
     {(view==='summary'||view==='details')&&<Readings card={card}/>}
+    {view==='summary'&&codex&&<Btn click={()=>{close();navigate('inspector')}}>{t('Codex Monitor','Codex 監測')}</Btn>}
     {view==='summary'&&<div className="refresh-rule"><h3>{t('When it refreshes','更新條件')}</h3><p>{condition||card.frequency}</p></div>}
     {view==='details'&&info&&<>
       {info.replay&&<History card={card}/>}

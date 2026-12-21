@@ -1,9 +1,30 @@
 {
-  "name":"quotadesk-glass",
-  "version":"4.0.0",
-  "private":true,
-  "type":"module",
-  "scripts":{"build":"node version.mjs && tsc --noEmit && vite build","check":"node checks.mjs","dev":"vite"},
-  "dependencies":{"@ui-sdk/core":"0.1.0-beta.13","@ui-sdk/react":"0.1.0-beta.13","lucide-react":"0.562.0","react":"19.2.8","react-dom":"19.2.8","react-markdown":"10.1.0","remark-gfm":"4.0.1"},
-  "devDependencies":{"typescript":"5.9.3","@types/react":"19.2.18","@types/react-dom":"19.2.4","@types/node":"24.10.1","playwright-core":"1.58.2","tailwindcss":"4.3.3","@tailwindcss/vite":"4.3.3","vite":"8.2.1"}
+  "name": "quotadesk-glass",
+  "version": "4.3.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node version.mjs && tsc --noEmit && vite build",
+    "check": "node checks.mjs",
+    "dev": "vite"
+  },
+  "dependencies": {
+    "@ui-sdk/core": "0.1.0-beta.13",
+    "@ui-sdk/react": "0.1.0-beta.13",
+    "lucide-react": "0.562.0",
+    "react": "19.2.8",
+    "react-dom": "19.2.8",
+    "react-markdown": "10.1.0",
+    "remark-gfm": "4.0.1"
+  },
+  "devDependencies": {
+    "typescript": "5.9.3",
+    "@types/react": "19.2.18",
+    "@types/react-dom": "19.2.4",
+    "@types/node": "24.10.1",
+    "playwright-core": "1.58.2",
+    "tailwindcss": "4.3.3",
+    "@tailwindcss/vite": "4.3.3",
+    "vite": "8.2.1"
+  }
 }

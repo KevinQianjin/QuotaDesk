@@ -83,7 +83,7 @@ namespace QuotaDesk
             relay.Store.Balance(Services.Kimi,data.Kimi); relay.Store.Balance(Services.DeepSeek,data.DeepSeek);
             relay.Notice+=message=>{
                 if(closing || IsDisposed || !IsHandleCreated)return;
-                BeginInvoke((Action)(()=>{ if(!closing) { relayBalloon=true;tray.ShowBalloonTip(4200,Loc.T("目前工作"),message,ToolTipIcon.Info); } }));
+                BeginInvoke((Action)(()=>{ if(!closing) { relayBalloon=true;DashboardTip(4200,Loc.T("目前工作"),message,ToolTipIcon.Info); } }));
             };
             relayTimer.Tick+=(s,e)=>{ if(!closing && relay!=null)relay.Tick(); };
             relayTimer.Start();

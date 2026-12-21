@@ -14,13 +14,21 @@ using System.Windows.Forms;
 [assembly: AssemblyDescription("Quota overview and model workspace")]
 [assembly: AssemblyCompany("CHEN Qianjin")]
 [assembly: AssemblyCopyright("Copyright © 2026 CHEN Qianjin")]
-[assembly: AssemblyVersion("4.0.0.0")]
-[assembly: AssemblyFileVersion("4.0.0.0")]
-[assembly: AssemblyInformationalVersion("4.0.0")]
+[assembly: AssemblyVersion("4.3.0.0")]
+[assembly: AssemblyFileVersion("4.3.0.0")]
+[assembly: AssemblyInformationalVersion("4.3.0")]
 [assembly: TargetFramework(".NETFramework,Version=v4.7.2", FrameworkDisplayName = ".NET Framework 4.7.2")]
 
 namespace QuotaDesk
 {
+#if LIQUID
+    public static class MonitorEntryPoint
+    {
+        public static void Launch(){Program.Run(true,true);}
+        public static void LaunchCenter(){Program.Run(true);}
+    }
+#endif
+
     internal static class Program
     {
         internal static readonly Version Build = typeof(Program).Assembly.GetName().Version;
@@ -35,6 +43,15 @@ namespace QuotaDesk
         [STAThread]
         private static void Main()
         {
+#if LIQUID
+            Run(Array.IndexOf(Environment.GetCommandLineArgs(),"--monitor")>=0);
+#else
+            Run(false);
+#endif
+        }
+
+        internal static void Run(bool monitorOnly,bool codexOnly=false)
+        {
             // DPI awareness is declared before any handles exist in app.manifest.
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
@@ -43,32 +60,35 @@ namespace QuotaDesk
             if (Environment.OSVersion.Platform == PlatformID.Win32NT)
                 using (var identity = WindowsIdentity.GetCurrent()) user = identity.User.Value;
             string showName = @"Local\QuotaDesk.Show.Build." + Build + "." + user;
+            string monitorName=showName+".Monitor";
             using (var instance = new Mutex(false, @"Global\QuotaDesk.Instance.v1." + user))
             using (var stream = typeof(Program).Assembly.GetManifestResourceStream("QuotaDesk.ico"))
             using (var icon = new Icon(stream, SystemInformation.IconSize))
             {
-                if (!SingleInstance.Enter(instance, showName, icon)) return;
+                if (!SingleInstance.Enter(instance, monitorOnly?monitorName+(codexOnly?".Codex":""):showName, icon)) return;
                 try
                 {
                     // Older shortcuts can still reveal the dashboard once this build owns the account lock.
                     using (var show = new EventWaitHandle(false, EventResetMode.AutoReset, showName))
                     using (var legacyShow = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\QuotaDesk.Show.v1." + user))
-                        while (RunDashboard(show, legacyShow, icon)) { }
+                    using (var monitor = new EventWaitHandle(false, EventResetMode.AutoReset, monitorName))
+                        using (var codex = new EventWaitHandle(false, EventResetMode.AutoReset, monitorName+".Codex"))
+                        while (RunDashboard(show, legacyShow, monitor, codex, icon, monitorOnly,codexOnly)) { monitorOnly=false; }
                 }
                 finally { instance.ReleaseMutex(); }
             }
         }
 
-        private static RegisteredWaitHandle Listen(EventWaitHandle signal, Dashboard form)
+        private static RegisteredWaitHandle Listen(EventWaitHandle signal, Dashboard form, Action open)
         {
             return ThreadPool.RegisterWaitForSingleObject(signal, (o, timedOut) =>
             {
-                try { form.BeginInvoke((Action)form.Reveal); }
+                try { form.BeginInvoke(open); }
                 catch (InvalidOperationException) { }
             }, null, Timeout.Infinite, false);
         }
 
-        private static bool RunDashboard(EventWaitHandle show, EventWaitHandle legacyShow, Icon icon)
+        private static bool RunDashboard(EventWaitHandle show, EventWaitHandle legacyShow, EventWaitHandle monitor,EventWaitHandle codex, Icon icon, bool monitorOnly,bool codexOnly)
         {
             string file = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                 "QuotaDesk", "records.json");
@@ -83,11 +103,32 @@ namespace QuotaDesk
 #if LIQUID
                 if (Array.IndexOf(Environment.GetCommandLineArgs(), "--classic") < 0) form.InstallGlass();
 #endif
-                RegisteredWaitHandle current = null, legacy = null;
-                form.Shown += (s, e) => { current = Listen(show, form); legacy = Listen(legacyShow, form); };
-                try { Application.Run(form); }
+                // Use the dashboard as the dispatcher without showing it. Its
+                // Shown handlers (quota polling, workspace and dashboard WebView)
+                // run only when the user actually asks for the dashboard.
+                if(form.Handle==IntPtr.Zero)return false;
+                var current=Listen(show,form,form.Reveal);
+                var legacy=Listen(legacyShow,form,form.Reveal);
+                RegisteredWaitHandle focusMonitor=null,focusCodex=null;
+                try
+                {
+#if LIQUID
+                    focusMonitor=Listen(monitor,form,form.OpenMonitor);
+                    focusCodex=Listen(codex,form,()=>form.ShowCenter("Codex"));
+                    if(monitorOnly && initial!=null){
+                        using(var context=new ApplicationContext()){
+                            form.FormClosed+=(s,e)=>context.ExitThread();
+                            form.BeginInvoke((Action)(()=>form.ShowCenter(codexOnly?"Codex":"all")));
+                            Application.Run(context);
+                        }
+                    }else
+#endif
+                    Application.Run(form);
+                }
                 finally
                 {
+                    if(focusMonitor!=null)focusMonitor.Unregister(null);
+                    if(focusCodex!=null)focusCodex.Unregister(null);
                     reset=form.PendingLocalReset;reload=form.ReloadLanguage;
                     if (current != null) current.Unregister(null);
                     if (legacy != null) legacy.Unregister(null);

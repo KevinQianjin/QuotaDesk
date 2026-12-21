@@ -34,8 +34,16 @@ try {
     }
     if (!(Test-Path $csc)) {throw '.NET Framework x64 compiler not found'}
     $flags = @('/nologo','/optimize+','/codepage:65001',"/lib:$refs",'/r:System.dll,System.Core.dll,System.Runtime.Serialization.dll,System.Xml.dll')
-    & $csc @flags /target:exe "/out:$cache\QuotaDesk.StatusLine.exe" helper\StatusLine.cs src\AntigravityFeed.cs src\QuotaRecord.cs src\LocalFiles.cs
+    & $csc @flags /target:exe "/out:$cache\QuotaDesk.StatusLine.exe" /define:MODELWATCH glass\host\ActivityJournal.cs glass\host\InspectorHook.cs helper\StatusLine.cs src\AntigravityFeed.cs src\QuotaRecord.cs src\LocalFiles.cs
     if ($LASTEXITCODE) {throw 'Helper compilation failed'}
+    & $csc @flags /target:exe "/out:$cache\QuotaDesk.CodexHook.exe" helper\CodexHook.cs glass\host\InspectorHook.cs src\LocalFiles.cs
+    if ($LASTEXITCODE) {throw 'Codex hook compilation failed'}
+    & $csc @flags /target:exe "/out:$cache\QuotaDesk.AntigravityHook.exe" helper\AntigravityHook.cs glass\host\ActivityJournal.cs glass\host\InspectorHook.cs src\LocalFiles.cs
+    if ($LASTEXITCODE) {throw 'Antigravity hook compilation failed'}
+    & $csc @flags /target:winexe /platform:x64 /r:System.Drawing.dll,System.Windows.Forms.dll /win32manifest:glass\app.manifest /win32icon:assets\monitor.ico "/out:$out\AntigravityCheck.exe" helper\AntigravityCheck.cs glass\host\AntigravityReader.cs glass\host\ActivityJournal.cs glass\host\InspectorHook.cs src\LocalFiles.cs
+    if ($LASTEXITCODE) {throw 'Antigravity check compilation failed'}
+    $flags += "/resource:$cache\QuotaDesk.AntigravityHook.exe,QuotaDesk.AntigravityHook.exe"
+    $flags += "/resource:$cache\QuotaDesk.CodexHook.exe,QuotaDesk.CodexHook.exe"
     $flags += @('/platform:x64','/define:LIQUID','/r:System.Security.dll,System.IO.Compression.dll,System.Web.Extensions.dll,Accessibility.dll,System.Drawing.dll,System.Windows.Forms.dll,System.Net.Http.dll',
         "/resource:$cache\QuotaDesk.StatusLine.exe,QuotaDesk.StatusLine.exe",'/resource:assets\quota.ico,QuotaDesk.ico','/resource:assets\studio\Alpine.png,QuotaDesk.Studio.Alpine')
     foreach ($part in 'Core','WinForms') {
@@ -51,10 +59,16 @@ try {
     if ($LASTEXITCODE) {throw 'Desktop compilation failed'}
     $appVersion = (Get-Content -Raw 'glass\package.json' | ConvertFrom-Json).version
     $fileVersion = ([xml](Get-Content -Raw 'glass\app.manifest')).assembly.assemblyIdentity.version
-    $metadata = (Get-Item "$out\QuotaDesk.exe").VersionInfo
-    if ($metadata.ProductVersion -ne $appVersion -or $metadata.FileVersion -ne $fileVersion -or
-        !$metadata.CompanyName -or !$metadata.LegalCopyright) {throw 'Desktop version metadata mismatch'}
-    Copy-Item 'LICENSE','glass\.cache\THIRD-PARTY.txt','glass\Quick-start.txt','glass\Classic.cmd' $out -Force
+    & $csc /nologo /target:winexe /optimize+ /codepage:65001 /platform:x64 /win32manifest:glass\app.manifest /win32icon:assets\monitor.ico /r:System.Windows.Forms.dll "/r:$out\QuotaDesk.exe" "/out:$out\CodexMonitor.exe" helper\MonitorLauncher.cs
+    if ($LASTEXITCODE) {throw 'Codex Monitor entry compilation failed'}
+    & $csc /nologo /define:CENTER /target:winexe /optimize+ /codepage:65001 /platform:x64 /win32manifest:glass\app.manifest /win32icon:assets\monitor.ico /r:System.Windows.Forms.dll "/r:$out\QuotaDesk.exe" "/out:$out\ModelMonitor.exe" helper\MonitorLauncher.cs
+    if ($LASTEXITCODE) {throw 'Monitor entry compilation failed'}
+    foreach ($program in 'QuotaDesk.exe','CodexMonitor.exe','ModelMonitor.exe','AntigravityCheck.exe') {
+        $metadata = (Get-Item (Join-Path $out $program)).VersionInfo
+        if ($metadata.ProductVersion -ne $appVersion -or $metadata.FileVersion -ne $fileVersion -or
+            !$metadata.CompanyName -or !$metadata.LegalCopyright) {throw "Version metadata mismatch for $program"}
+    }
+    Copy-Item 'LICENSE','glass\.cache\THIRD-PARTY.txt','glass\Quick-start.txt','glass\Model-Inspector.md','glass\Classic.cmd' $out -Force
     if ($Test) {
         & $csc @flags /target:exe /main:QuotaDesk.Tests "/out:$out\QuotaDesk.Tests.exe" 'src\*.cs' 'glass\host\*.cs' 'tests\*.cs'
         if ($LASTEXITCODE) {throw 'Test compilation failed'}

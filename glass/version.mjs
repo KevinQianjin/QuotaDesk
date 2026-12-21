@@ -19,10 +19,10 @@ function sync(name,rules){
   if(!process.argv.includes('--write'))throw Error('Run node version.mjs --write to update '+name)
   writeFileSync(path(name),result)
 }
-sync('../src/Program.cs',[
+for(const file of ['../src/Program.cs','../helper/MonitorLauncher.cs','../helper/AntigravityCheck.cs'])sync(file,[
   [/\[assembly: AssemblyVersion\("[\d.]+"\)\]/,'[assembly: AssemblyVersion("'+pe+'")]'],
   [/\[assembly: AssemblyFileVersion\("[\d.]+"\)\]/,'[assembly: AssemblyFileVersion("'+pe+'")]'],
   [/\[assembly: AssemblyInformationalVersion\(".*?"\)\]/,'[assembly: AssemblyInformationalVersion("'+version+'")]']
 ])
 for(const file of ['app.manifest','../assets/app.manifest'])sync(file,[[/<assemblyIdentity version="[\d.]+"/,'<assemblyIdentity version="'+pe+'"']])
-for(const file of ['../README.md','README.md','Quick-start.txt'])sync(file,[[/QuotaDesk \d+\.\d+\.\d+(?:-beta\.\d+| Beta \d+)?/,'QuotaDesk '+version]])
+for(const file of ['../README.md','README.md','Quick-start.txt','Model-Inspector.md'])sync(file,[[/QuotaDesk \d+\.\d+\.\d+(?:-beta\.\d+| Beta \d+)?/,'QuotaDesk '+version]])

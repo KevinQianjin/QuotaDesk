@@ -1,5 +1,5 @@
 import { createRoot } from 'react-dom/client'
-import { LayoutGrid,MessagesSquare,Boxes,Folder,Settings,Sun,Moon,Monitor } from 'lucide-react'
+import { Activity,LayoutGrid,MessagesSquare,Boxes,Folder,Settings,Sun,Moon,Monitor } from 'lucide-react'
 import { Overview,Settings as Preferences } from './Overview'
 import { Workspace } from './Workspace'
 import { start,useStateData,usePage,useNotice,t,go,set,floating,send,leaveSettings,type Page } from './bridge'
@@ -7,6 +7,8 @@ import { Tabs,Btn,type Choice } from './common'
 import { Widget } from './Widget'
 import {Panel} from './Panels'
 import './style.css'
+import {Inspector} from './Inspector'
+import {ModelCenter} from './ModelCenter'
 
 function Background(){
   const dark=document.documentElement.classList.contains('dark')
@@ -33,8 +35,10 @@ function App(){
   const state=useStateData(),page=usePage(),notice=useNotice()
   if(!state)return <div className="centre-screen">{notice}</div>
   if(floating)return <Widget/>
+  if(state.center&&!state.center.embedded)return <main className="cm-screen"><Background/><ModelCenter data={state.center}/></main>
+  if(state.inspector)return <main className="cm-screen"><Background/><Inspector data={state.inspector}/></main>
   if(state.panel)return <main className="panel-screen"><Background/><Panel panel={state.panel}/></main>
-  const tabs:Choice[]=[['home',t('Overview','總覽'),<LayoutGrid/>],['work',t('Workspace','工作台'),<MessagesSquare/>],['studio',t('Studio','會議室'),<Boxes/>],['files',t('Files','文件'),<Folder/>]]
+  const tabs:Choice[]=[['home',t('Overview','總覽'),<LayoutGrid/>],['work',t('Workspace','工作台'),<MessagesSquare/>],['studio',t('Studio','會議室'),<Boxes/>],['files',t('Files','文件'),<Folder/>],['monitor',t('Monitor','監測中心'),<Activity/>]]
   const theme=state.pref.theme
   return <main>
     <Background/>
@@ -50,12 +54,12 @@ function App(){
         <button className="btn square settings-key" aria-current={page==='settings'?'page':undefined} onClick={()=>page==='settings'?leaveSettings():go('settings')} aria-label={t('Settings','設定')} title={t('Settings','設定')}><Settings/></button>
       </div>
     </nav>
-    {page==='home'?<Overview/>:page==='settings'?<Preferences/>:<Workspace desk={state.work} page={page}/>}
+    {page==='monitor'?(state.center?<ModelCenter data={state.center}/>:<div className="centre-screen">{t('Opening monitor…','正在開啟監測中心…')}</div>):page==='home'?<Overview/>:page==='settings'?<Preferences/>:<Workspace desk={state.work} page={page}/>}
     {!!notice&&<button role="status" className="notice" onClick={()=>send('options','all')}>{notice}</button>}
   </main>
 }
 window.addEventListener('keydown',e=>{
-  if(e.isComposing||e.defaultPrevented||floating||document.querySelector('.panel-screen')||document.querySelector('dialog[open]'))return
+  if(e.isComposing||e.defaultPrevented||floating||document.querySelector('.panel-screen,main.cm-screen')||document.querySelector('dialog[open]'))return
   if(e.key==='Escape'&&document.querySelector('.settings')){e.preventDefault();leaveSettings();return}
   if(e.ctrlKey&&e.key.toLowerCase()==='k'){e.preventDefault();send('commands')}
   if(e.ctrlKey&&e.key===','){e.preventDefault();go('settings')}

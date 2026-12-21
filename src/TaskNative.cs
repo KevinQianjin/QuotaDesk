@@ -132,6 +132,10 @@ namespace QuotaDesk
                 var error=new StringBuilder();
                 proc.ErrorDataReceived+=(s,e)=>{if(e.Data!=null)lock(error){if(error.Length<3000)error.AppendLine(RelayJson.Short(e.Data,500));}};
                 proc.Start();
+#if LIQUID
+                var monitor=MonitorCall.Begin(false,preview.Project.Id,preview.RoleKey,preview.Request.Model,preview.Request.Effort);
+                bool monitorComplete=false;
+#endif
                 try
                 {
                     proc.BeginErrorReadLine();timer.CancelAfter(TimeSpan.FromMinutes(5));
@@ -174,6 +178,9 @@ namespace QuotaDesk
                                 }
                                 string actual=RelayCodex.ThreadId(RelayJson.Str(result,"conversation_id"));
                                 if(session!=actual || reply!=null)throw new IOException("Antigravity 回覆對話不一致。");
+#if LIQUID
+                                if(monitor!=null)monitor.Cli(actual,result);
+#endif
                                 reply=new CardNativeAnswer{Session=actual,Text=RelayJson.Str(result,"response")};
                             }
                         }
@@ -183,10 +190,17 @@ namespace QuotaDesk
                             string detail;lock(error)detail=RelayJson.Short(RelayFiles.Scrub(error.ToString()),360);
                             throw new IOException("Antigravity CLI 已結束，本輪未收到完整回覆。\n"+detail);
                         }
+#if LIQUID
+                        monitorComplete=true;
+#endif
                         return reply;
                     }
                 }
-                finally{try{if(!proc.HasExited){proc.Kill();proc.WaitForExit(1000);}}catch(InvalidOperationException){}catch(Win32Exception){}}
+                finally{
+#if LIQUID
+                    if(monitor!=null)monitor.Finish(monitorComplete?"done":cancel.IsCancellationRequested?"cancelled":"failed");
+#endif
+                    try{if(!proc.HasExited){proc.Kill();proc.WaitForExit(1000);}}catch(InvalidOperationException){}catch(Win32Exception){}}
             }
         }
     }

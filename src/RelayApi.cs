@@ -102,6 +102,10 @@ namespace QuotaDesk
                 request.Headers.Authorization=new AuthenticationHeaderValue("Bearer",key.Key);
                 request.Content=new StringContent(json,Encoding.UTF8,"application/json");
                 var r=store.Reserve(p,rate,source,step,size,max,key.Id,scriptHash,confirmedCardRate);
+#if LIQUID
+                var monitor=kimi?null:MonitorCall.Begin(true,p.Id,step,rate.Model,effort);
+                bool monitorComplete=false;
+#endif
                 string status="待核對", error="回覆未確認";bool terminalUsage=false;
                 try
                 {
@@ -124,6 +128,9 @@ namespace QuotaDesk
                         {
                             using (var data=await response.Content.ReadAsStreamAsync().ConfigureAwait(false))
                                 result=RelayJson.Decode<object>(Encoding.UTF8.GetString(LocalFiles.Read(data)));
+#if LIQUID
+                            if(monitor!=null)monitor.Chunk(result);
+#endif
                             r.RemoteId=RelayJson.Str(result,"id");
                             if (!Usage(result,r,rate)) throw new RelayRefused("平台未回傳完整用量，費用待核對。",502);
                             status="完成"; error=null;
@@ -149,14 +156,19 @@ namespace QuotaDesk
                                     if (value=="[DONE]") { done=true; break; }
                                     var chunk=RelayJson.Decode<object>(value);
                                     if (RelayJson.Get(chunk,"error")!=null) throw new IOException("平台中斷回覆。");
+#if LIQUID
+                                    if(monitor!=null)monitor.Chunk(chunk);
+#endif
                                     string remoteId=RelayJson.Str(chunk,"id");if(remoteId.Length>0)r.RemoteId=remoteId;
                                     timeout.CancelAfter(TimeSpan.FromMinutes(3));
                                     bool hasUsage=Usage(chunk,r,rate);metered|=hasUsage;
                                     var choices=RelayJson.List(chunk,"choices");
                                     if(hasUsage && (choices.Length==0 || choices.Any(c=>RelayJson.Str(c,"finish_reason").Length>0)))terminalUsage=true;
+                                    var choice=choices.FirstOrDefault();
+                                    if(RelayJson.Str(RelayJson.Get(choice,"delta"),"refusal").Length>0)refused=true;
+                                    string why=RelayJson.Str(choice,"finish_reason");if(why.Length>0)finish=why;
                                     if(liveOutput)
                                     {
-                                        var choice=RelayJson.List(chunk,"choices").FirstOrDefault();
                                         string delta=RelayJson.Str(RelayJson.Get(choice,"delta"),"content");
                                         output.Append(delta);store.Flows.Count(flow,output.Length);
                                         if(!summaryChecked && delta.IndexOfAny(SummaryEnds)>=0)
@@ -165,8 +177,6 @@ namespace QuotaDesk
                                             if(summary!=null){store.Flows.ReplySummary(flow,summary);summaryChecked=true;}
                                         }
                                         if(output.Length>=SummaryPrefixLimit)summaryChecked=true;
-                                        if(RelayJson.Str(RelayJson.Get(choice,"delta"),"refusal").Length>0)refused=true;
-                                        string why=RelayJson.Str(choice,"finish_reason");if(why.Length>0)finish=why;
                                     }
                                     if(stream!=null)await stream(line+"\n\n").ConfigureAwait(false);
                                 }
@@ -177,6 +187,9 @@ namespace QuotaDesk
                             if(stream!=null)await stream("data: [DONE]\n\n").ConfigureAwait(false);
                         }
                         if(liveOutput && (refused || finish!="stop"))r.Detail=RelayRefused.Incomplete(refused?"content_filter":finish).Message;
+#if LIQUID
+                        monitorComplete=!refused && finish=="stop";
+#endif
                         return new RelayAnswer { Content=content, FinishReason=refused?"content_filter":finish, Payload=result, Receipt=r };
                     }
                 }
@@ -189,7 +202,12 @@ namespace QuotaDesk
                     }
                     throw;
                 }
-                finally { store.Finish(r,status,error); }
+                finally {
+#if LIQUID
+                    if(monitor!=null)monitor.Finish(monitorComplete?"done":cancel.IsCancellationRequested?"cancelled":status=="失敗"?"failed":"incomplete");
+#endif
+                    store.Finish(r,status,error);
+                }
             }
         }
         public void Dispose() { http.Dispose(); }

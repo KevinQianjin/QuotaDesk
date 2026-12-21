@@ -1,8 +1,10 @@
-# QuotaDesk 4.0.0 · Liquid Glass
+# QuotaDesk 4.3.0 · Liquid Glass
 
 [Download for Windows x64](https://github.com/KevinQianjin/QuotaDesk/releases/latest) · [Quick start](glass/Quick-start.txt) · [Build instructions](glass/README.md)
 
 QuotaDesk brings your Codex, DeepSeek, Antigravity Gemini and Kimi balances into one Windows dashboard. Use the workspace to talk to one model, direct a team and open the files they produce.
+
+Open [Monitor](glass/Model-Inspector.md) in the main navigation alongside Overview, Workspace, Studio and Files. Compare Codex request labels, review Antigravity local steps and check returned model labels for new DeepSeek API calls made by QuotaDesk. Each platform has its own permissions and alerts. Use **Open window** or **ModelMonitor.exe** for a separate window.
 
 Press **Ctrl+K** to open Work handoff, Review usage, or Budget & output limit.
 Use **Esc** to close a picker or return from Settings. Balance rings use an
@@ -12,6 +14,8 @@ cash balance with no reference. Quota cards remember the selected period.
 The title bar and **Settings → Advanced** show the installed version. To use the classic interface, exit QuotaDesk from the tray and open `Classic.cmd`.
 
 [下載 Windows x64 正式版](https://github.com/KevinQianjin/QuotaDesk/releases/latest) · [安裝及使用說明](glass/Quick-start.txt)
+
+[監測中心](glass/Model-Inspector.md) 與「總覽、工作台、會議室、文件」並列。可核對 Codex 請求標籤、查看 Antigravity 本機步驟，或比較經 QuotaDesk 發出的 DeepSeek API 請求與回傳型號。各平台可分別授權及設定提醒。按「獨立開啟」或執行 **ModelMonitor.exe** 即可另開視窗。
 
 可在標題列或「設定 → 進階設定」核對版本。若要使用經典介面，請先從系統匣結束程式，再開啟 `Classic.cmd`。
 

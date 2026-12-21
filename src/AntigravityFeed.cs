@@ -197,6 +197,13 @@ namespace QuotaDesk
                 byte[] bytes = LocalFiles.Read(input);
                 var ack = Probe(folder, id, bytes);
                 if (ack != null) return ack;
+#if MODELWATCH
+                // The existing quota connection and separate monitor consent must both be active.
+                try{
+                    if(Connection(folder).Id==id && ActivityAccess.Read(ActivityJournal.Folder).Accept("ag-status"))
+                        ActivityJournal.Append(ActivityJournal.Folder,ActivityJournal.Selection(bytes,new DateTimeOffset(received).ToUnixTimeMilliseconds()));
+                }catch(Exception){}
+#endif
                 sample = Parse(bytes, received, out code);
             }
             catch (XmlException) { code = "AG-05"; }

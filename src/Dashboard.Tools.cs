@@ -89,7 +89,7 @@ namespace QuotaDesk
                     relayBalloon=false; lastWorkTarget = s.Target;
                     if (rule != null && rule.Channel == AlertChannel.Character && dial.Ring.Actor != null) dial.Ring.Greet();
                     if (rule != null && rule.Channel != AlertChannel.Windows && floating != null && floating.Visible) floating.Alert(message);
-                    else tray.ShowBalloonTip(3500, Loc.T("工作額度提醒"), message, ToolTipIcon.Info);
+                    else DashboardTip(3500, Loc.T("工作額度提醒"), message, ToolTipIcon.Info);
                 }
             }
         }
@@ -247,7 +247,7 @@ namespace QuotaDesk
                     var selected = dialog.Chosen.Select(s => Live(s.Target)).Where(s => s != null && dialog.Chosen.Any(old => old.FileKey == s.FileKey)).ToList();
                     if (selected.Count != dialog.Chosen.Count || !work.Start(selected, dialog.Minutes, options, DateTime.UtcNow, dialog.Preset))
                         MessageBox.Show(this, work.Problem ?? Loc.T("所選額度已更新，請重新選擇。"), Loc.T("開工模式"));
-                    else if (work.InitialSummary != null) tray.ShowBalloonTip(3500, Loc.T("開工時已達提醒門檻"), work.InitialSummary, ToolTipIcon.Info);
+                    else if (work.InitialSummary != null) DashboardTip(3500, Loc.T("開工時已達提醒門檻"), work.InitialSummary, ToolTipIcon.Info);
                 }
             }
 

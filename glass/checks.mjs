@@ -1,3 +1,5 @@
+import {centerChecks} from "./center-checks.mjs"
+import {inspectorChecks} from "./inspector-checks.mjs"
 import {workflowChecks} from './workflow-checks.mjs'
 // Browser-side contract tests only. Fixture data never ships inside QuotaDesk.exe.
 import {chromium} from 'playwright-core'
@@ -87,7 +89,7 @@ try{
   await size(1260,784)
   await p.goto(origin+'index.html')
   await p.waitForSelector('.quota',{timeout:25000})
-  if(process.env.REGRESSION_ONLY){await workflowChecks(p,size,shot)}else if(process.env.PANEL_ONLY){await panelChecks(p,size,shot)}else{
+  if(process.env.CENTER_ONLY){await centerChecks(p,size,shot,layout)}else if(process.env.INSPECTOR_ONLY){await inspectorChecks(p,size,shot)}else if(process.env.REGRESSION_ONLY){await workflowChecks(p,size,shot)}else if(process.env.PANEL_ONLY){await panelChecks(p,size,shot)}else{
   await shot(process.env.RENDER?'Liquid':'Overview')
   if(process.env.RENDER) {
     assert.ok(await p.locator('[data-glass-ready]').count()>0)
@@ -174,11 +176,12 @@ try{
   if(!process.env.RENDER)await panelChecks(p,size,shot)
   }
   }
-  if(!process.env.PANEL_ONLY&&!process.env.REGRESSION_ONLY){
+  if(!process.env.CENTER_ONLY&&!process.env.PANEL_ONLY&&!process.env.REGRESSION_ONLY){
   await size(166,40)
   await p.goto(origin+'index.html#float')
   await p.reload()
   await p.locator('.mini').first().waitFor()
+  if(process.env.RENDER)await p.locator('.pill[data-glass-ready]').waitFor({timeout:12000})
   await shot('Widget')
   assert.ok(await p.evaluate(()=>!document.querySelector('.wall,.widget-glow') &&
     ['html','body','#root','.widget-frame','.pill'].every(selector=>{
@@ -193,6 +196,26 @@ try{
   await p.evaluate(()=>{window.model.expanded=true;window.emit()})
   await size(292,236)
   await shot('Expanded')
+  await p.evaluate(()=>{window.model.monitor={model:'gpt-6.3-astra',effort:'max',state:'match',at:Date.now()-9000,level:2};window.emit()})
+  await p.locator('.mini-monitor').waitFor()
+  await shot('Monitor-Widget')
+  await p.evaluate(()=>{
+    const at=Date.now()
+    window.model.monitor.signal={model:'gpt-recent',effort:'low',at,until:at+1600}
+    window.emit()
+  })
+  await p.locator('.mini-badge[data-kind=recent]').waitFor({timeout:6000})
+  await p.locator('.mini-badge[data-kind=match]').waitFor({timeout:6000})
+  assert.ok((await p.locator('.mini-monitor').innerText()).includes('gpt-6.3-astra'))
+  await p.locator('.mini-home').click()
+  await p.locator('.mini-monitor').click()
+  assert.deepEqual(await p.evaluate(()=>events.filter(e=>e.action==='open').slice(-2).map(e=>e.value)),['home','inspector'])
+  await p.evaluate(()=>{window.model.expanded=false;window.emit()})
+  await size(166,40)
+  await shot('Monitor-Compact')
+  assert.equal(await p.locator('.mini-badge').count(),1)
+  await p.evaluate(()=>{window.model.expanded=true;window.emit()})
+  await size(292,236)
   await layout('expanded widget')
   await p.evaluate(()=>{window.model.pref.vertical=true;window.model.expanded=false;window.emit()})
   await size(40,166);await layout('vertical widget')

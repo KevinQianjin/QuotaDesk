@@ -32,6 +32,7 @@ namespace QuotaDesk
                     widget=new GlassWidget(Icon,store.DirectoryPath,compose,()=>{
                         if(!closing && widget!=null)widget.Present(GlassState(true));
                     },next=>{
+                        if(!closing && (next=="inspector" || next=="Antigravity" || next=="DeepSeek")){ShowCenter(next=="inspector"?"Codex":next);return;}
                         if(!closing){Reveal();if(next=="settings")glass.Post(new{category="widget"});GlassPage(next);}
                     },point=>{
                         if(editingDisplay){previewPosition=point;return;}
@@ -107,7 +108,7 @@ namespace QuotaDesk
                 return;
             }
             if(through)return;
-            if(command=="open" && (value=="home" || value=="settings")){
+            if(command=="open" && (value=="home" || value=="settings" || value=="inspector" || value=="Antigravity" || value=="DeepSeek")){
                 BeginInvoke((Action)(()=>open(value)));return;
             }
             if(command=="drag" && !docked && !dragging && MouseButtons==MouseButtons.Left){

@@ -63,7 +63,8 @@ namespace QuotaDesk
                 state.Turns.Add(new CardTurn{Id=Guid.NewGuid().ToString("N"),Target=Services.Codex,Message="為什麼無法建立",Reply="目前的工作環境是唯讀的。",State="已完成",Time=DateTime.UtcNow.Ticks});
                 hub.Cards.Save(state);group.Show();Application.DoEvents();
                 var input=(TextBox)group.Controls.Find("GroupInput",true).Single();var send=(Button)group.Controls.Find("GroupStart",true).Single();
-                input.Text="空白的";Check(send.Enabled && send.Text=="建立空白文件","short follow-up in a legacy read-only conversation bypasses the model and payment confirmation");send.PerformClick();
+                // Large histories are read asynchronously. Wait for the same local action before clicking.
+                input.Text="空白的";Until(()=>send.Enabled && send.Text=="建立空白文件","short follow-up in a legacy read-only conversation bypasses the model and payment confirmation");send.PerformClick();
                 var pages=(SegmentedBar)group.Controls.Find("WorkView",true).Single();Until(()=>pages.SelectedIndex==0 && hub.Documents.List(p).Count==1 && group.Controls.Find("OpenTurnFile",true).Length>0,"the normal follow-up keeps the blank Word accessible from the conversation");
                 var blank=hub.Documents.List(p).Single().Path;
                 Check(blank.EndsWith("空白文件.docx") && RelayFiles.Content(blank,true)=="" && web.Requests.Count==0,"blank Word on disk has no refusal, placeholder or model calls");

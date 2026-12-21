@@ -10,7 +10,7 @@ namespace QuotaDesk
 {
     internal static partial class Tests
     {
-        private static void WindowsGlassSmoke(Form owner,string dir,bool compact,object state)
+        private static void WindowsGlassSmoke(Form owner,string dir,bool compact,object state,bool monitor=false)
         {
             Exception failure=null;
             using(var control=new GlassBrowser(compact,(a,b,c,d)=>{},ex=>failure=ex)){
@@ -25,14 +25,15 @@ namespace QuotaDesk
                 control.UpdateState(state);
                 string count=null;
                 do{
-                    var result=control.CoreWebView2.ExecuteScriptAsync("document.querySelectorAll('"+(compact?".mini":".quota")+"').length");
+                    var selector=monitor?".cm-nav button":compact?".mini":".quota";
+                    var result=control.CoreWebView2.ExecuteScriptAsync("document.querySelectorAll('"+selector+"').length");
                     while(!result.IsCompleted && DateTime.UtcNow<stop){Application.DoEvents();System.Threading.Thread.Sleep(20);}
                     if(!result.IsCompleted)break;
                     count=result.Result;
                     if(count=="3")break;
                     System.Threading.Thread.Sleep(70);
                 }while(DateTime.UtcNow<stop);
-                Check(count=="3",compact?"WebView2 widget":"WebView2 dashboard");
+                Check(count=="3",monitor?"WebView2 monitor":compact?"WebView2 widget":"WebView2 dashboard");
             }
         }
         private static void CheckWorkWindow(RelayWorkbench dialog,string command)
@@ -57,6 +58,7 @@ namespace QuotaDesk
         }
         private static void GlassContract(string dir)
         {
+            InspectorContract(dir);
             var metadata=System.Diagnostics.FileVersionInfo.GetVersionInfo(typeof(Program).Assembly.Location);
             Check(metadata.ProductVersion==Program.DisplayVersion && metadata.FileVersion==Program.Build.ToString(),
                 "product version and Windows file version match the assembly");
@@ -132,11 +134,48 @@ namespace QuotaDesk
             var handler=new TestTransport();
             using(var icon=LoadIcon())
             using(var form=TestDashboard(store,new MemoryVault(),new BalanceApi(handler),icon)){
+                // The monitor entry point owns a dispatcher without opening the
+                // dashboard or starting its Shown handlers and provider traffic.
+                const BindingFlags flags=BindingFlags.NonPublic|BindingFlags.Instance;
+                var startMonitor=typeof(Dashboard).GetMethod("StartMonitor",flags);
+                var entry=typeof(Dashboard).GetField("monitorEntry",flags);
+                Check(form.Handle!=IntPtr.Zero && !form.Visible,"hidden dashboard dispatcher");
+                startMonitor.Invoke(form,null);
+                var initialEntry=entry.GetValue(form);
+                startMonitor.Invoke(form,null);
+                Check(initialEntry!=null && initialEntry==entry.GetValue(form) && handler.Calls==0 && !form.Visible,
+                    "monitor starts once without opening the dashboard or polling balances");
+                if(Environment.OSVersion.Platform==PlatformID.Win32NT){
+                    form.OpenMonitor();
+                    var field=typeof(Dashboard).GetField("monitorWindow",flags);
+                    var win=(Form)field.GetValue(form);
+                    form.OpenMonitor();
+                    Check(win==field.GetValue(form) && win.Visible && win.ShowInTaskbar && win.Owner==null && !form.Visible,
+                        "monitor launcher focuses one independent unowned taskbar window");
+                    var toggle=typeof(Dashboard).GetMethod("SwitchMonitorSize",flags);
+                    int full=win.Height;
+                    toggle.Invoke(form,null);
+                    Check(win.Height<full && !win.MaximizeBox,"compact native monitor");
+                    toggle.Invoke(form,null);
+                    Check(win.Height==full && win.MaximizeBox,"expand restores native monitor size");
+                    win.Close();
+                    Check(field.GetValue(form)==null && !form.Visible,"closing monitor does not reveal dashboard");
+                }
                 form.Show();Application.DoEvents();
                 var method=typeof(Dashboard).GetMethod("GlassState",BindingFlags.NonPublic|BindingFlags.Instance);
                 var change=typeof(Dashboard).GetMethod("ChangeGlass",BindingFlags.NonPublic|BindingFlags.Instance);
                 Func<bool,string> state=mini=>json.Serialize(method.Invoke(form,new object[]{mini}));
                 Check(state(false).Contains("\"cards\":[") && state(false).Contains("Codex"),"native dashboard projection");
+                var route=typeof(Dashboard).GetField("page",flags);
+                Check(state(false).Contains("\"center\":null"),"overview excludes the monitor timeline");
+                route.SetValue(form,"monitor");
+                var embedded=state(false);
+                Check(embedded.Contains("\"embedded\":true") && embedded.Contains("\"Antigravity\":{") &&
+                    embedded.Contains("\"DeepSeek\":{") && embedded.Contains("\"Codex\":{") && state(true).Contains("\"center\":null"),
+                    "inline monitor has all three providers, widget excludes the timeline");
+                typeof(Dashboard).GetMethod("UpdateGlassTitle",flags).Invoke(form,null);
+                Check(form.Text.Contains("Monitor") || form.Text.Contains("監測中心"),"top-level monitor window title");
+                route.SetValue(form,"home");
                 var process=typeof(Dashboard).GetMethod("ProcessSheet",BindingFlags.NonPublic|BindingFlags.Instance);
                 var request=typeof(Dashboard).GetNestedType("SheetRequest",BindingFlags.NonPublic);
                 Func<string,object,string> run=(id,input)=>{
@@ -169,7 +208,14 @@ namespace QuotaDesk
                 Check(!widget.Contains("Kimi") && widget.Contains("\"vertical\":true") && widget.Contains("\"glass\":\"lite\""),"widget projects only visible cards");
                 Check(!widget.Contains(store.DirectoryPath) && !widget.Contains("apiKey"),"widget excludes private data");
                 Check(store.Load().Display.Copy().WidgetVertical && handler.Calls==0,"persists without provider calls");
+                var snapshot=typeof(Dashboard).GetMethod("InspectorSnapshot",BindingFlags.Instance|BindingFlags.NonPublic);
+                var inspector=snapshot.Invoke(form,null);
+                Check(!state(false).Contains("settings.json") && !state(false).Contains("snippet") &&
+                    !widget.Contains("snippet") && !widget.Contains("samples.json"),"monitor settings excluded from other projections");
+                Check(json.Serialize(inspector).Contains("\"level\":2") && json.Serialize(inspector).Contains("\"days\":7"),"monitor defaults reach WebView2");
                 if(Environment.OSVersion.Platform==PlatformID.Win32NT){
+                    WindowsGlassSmoke(form,dir,false,new{inspector=inspector,dark=false,
+                        pref=new{theme="",lang="en",font="",motion=false,glass="lite"}},true);
                     foreach(bool small in new[]{false,true})
                         WindowsGlassSmoke(form,dir,small,method.Invoke(form,new object[]{small}));
                     bool failed=false;

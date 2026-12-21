@@ -4,6 +4,55 @@ Use a clean test profile and isolated projects. Run the unpacked Windows build
 as a standard user. Use test fixtures for balances and local CLI reports, keep
 network calls disabled, and leave live credentials and projects untouched.
 
+## Model Monitor
+
+1. With fresh settings, check the top row contains Overview, Workspace, Studio,
+   Files and Monitor. Verify that Monitor opens in place, keeps the title in
+   sync and leaves the workspace draft intact. Repeat with Traditional Chinese
+   and a separate compact window already open. Test narrow and high-DPI views.
+2. Open ModelMonitor.exe, then CodexMonitor.exe. Confirm a single standalone
+   window changes view and neither launch changes the inline page. Reorder and
+   hide platforms, test opacity, pin, Esc and an alert click while compact.
+3. Use an isolated Windows test profile. Start AntigravityCheck.exe with
+   synthetic app, CLI and IDE transcripts. Check partial writes, missing model,
+   subagents and repeated invocation numbers. No call should be matched by
+   timestamp or step number. Confirm custom hooks are preserved on install and
+   removal, and that pause, clear and disconnect leave transcripts untouched.
+4. Use the mock DeepSeek transport in the Glass tests. Check JSON, SSE,
+   mismatched and absent labels, mixed response IDs, incomplete responses
+   and a non-DeepSeek call. Ensure no additional requests or message text
+   appear in monitor data. Test the per-provider widget and alerts separately.
+
+## Codex Monitor
+
+1. Launch CodexMonitor.exe first. Check for one monitor in the taskbar and no
+   visible dashboard or balance requests. Launch it again while minimized.
+   Check that the same window is restored. Toggle compact mode with an alert
+   visible. Close, reopen and check that the layout persists. Press Esc to
+   expand. Launch QuotaDesk.exe and verify it shows the dashboard. Open the
+   monitor from the Codex waveform and the tray. Confirm that it is a
+   single independent window, keeps its bounds and pin state, and restores to
+   the visible screen after removing a monitor. Close it with a workspace draft
+   open. The draft and main window must be unchanged.
+2. Check consent cancellation, an existing 4.1.1 profile, a fresh profile,
+   a managed or modified hooks file and all three source modes. Use an isolated
+   CODEX_HOME. Inspect the displayed commands. Leave trust approval to Codex.
+3. In the test profile, use synthetic local metadata and feed synthetic hook
+   events directly to the bundled receiver. Confirm a match requires identical
+   IDs, one missing side remains visible and a context-only record cannot
+   assert a request match. No response model or diagnostics should appear.
+   Send a PreModelRequest without a PostModelRequest. At nine seconds check
+   for Idle, the previous stable model and effort, and no extra history row,
+   widget pulse or change alert. Repeat with a duplicate, a retry, a late
+   start after a turn end, cancellation, pause and resume, minimizing the
+   window, and a restart while an unmatched start is less than five seconds old.
+4. Change the request model and effort. Check delay, cooldown, notification
+   routing, test sound, quiet hours, full-screen mute and disabled alerts.
+   Check status while the monitor is closed and QuotaDesk is in the tray.
+   Hover over the widget. The quota and request lines must open different views.
+5. Pause, disconnect and clear the cache. Confirm no new events are cached
+   while disconnected. Original sessions and custom hooks must be unchanged.
+
 ## Work commands
 
 1. Run the Windows build with `-Test` to check the actual WebView2 renderer.

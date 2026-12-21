@@ -1,5 +1,5 @@
 import { useState, useEffect, useLayoutEffect, useRef } from 'react'
-import { ArrowDown,ArrowUp,ArrowUpRight,ChevronLeft,ChevronRight,Clock3,Ellipsis,RefreshCw,SlidersHorizontal,Plug,Settings2,PanelTop,PanelsTopLeft,Bell,Palette,FolderOpen,Eye,EyeOff,Monitor,Sun,Moon,ExternalLink,Plus } from 'lucide-react'
+import { Activity,ArrowDown,ArrowUp,ArrowUpRight,ChevronLeft,ChevronRight,Clock3,Ellipsis,RefreshCw,SlidersHorizontal,Plug,Settings2,PanelTop,PanelsTopLeft,Bell,Palette,FolderOpen,Eye,EyeOff,Monitor,Sun,Moon,ExternalLink,Plus } from 'lucide-react'
 import { useStateData, send, set, go, t, type Pref,type Dial,type Card } from './bridge'
 import { Surface,Btn,Tabs,Toggle,Logo,Actor,Select,Ring,type Choice } from './common'
 
@@ -28,7 +28,7 @@ function Quota({card,details,manage}:{card:Card,details:()=>void,manage:()=>void
   const low=known&&(dial.low||card.state==='Empty'||(!dials[1]&&card.state==='Low'))
   const other=dials.length>1?dials[(index+1)%dials.length]:null
   return <Surface className={'quota '+(low?'low':'')}>
-    <header><h2 title={title}>{id==='Antigravity'?'Antigravity':id==='Kimi'?'Kimi':title}</h2>
+    <header><h2 title={title}>{['Codex','Antigravity','DeepSeek'].includes(id)?<button className="inspect-entry" title={id+t(' Monitor',' 監測')} aria-label={id+t(' Monitor',' 監測')} onClick={()=>id==='Codex'?go('inspector'):send('popMonitor',id)}>{title}<Activity/></button>:id==='Antigravity'?'Antigravity':id==='Kimi'?'Kimi':title}</h2>
       <button className="icon" aria-label={title+' '+t('details','詳情')} onClick={details}><Ellipsis/></button></header>
     <button className="visual" onClick={details} aria-label={title}>
       <Ring id={id} pct={!known||money&&!dial.reference?null:dial.pct} balance={money} low={low}/>
@@ -156,6 +156,7 @@ export function Settings(){
           <Flag id="through" name={t('Click through','滑鼠穿透')} hint={t('Turn this off here to move the widget again.','回到此處關閉穿透即可再次拖曳。')}/>
         </>:<p>{t('Windows manages the icons and their background.','圖示背景由 Windows 系統管理。')}</p>}
         {more(t('Notification icons and character options','系統匣圖示與人物設定'),'2')}</>}
+      {cat==='sync'&&<Row name={t('Model Monitor','監測中心')} hint={t('Request models, effort and alerts','請求型號、思考強度與提醒')}><Btn click={()=>go('monitor')}><Activity/>{t('Open','開啟')}</Btn></Row>}
       {cat==='sync'&&cards.map(c=><Row key={c.id} name={c.title} hint={c.frequency}><Btn click={()=>show({id:c.id,view:manual(c.id)?"edit":"connection"})}>{manual(c.id)?t('Record','記錄'):t('Manage','管理')}</Btn></Row>)}
       {cat==='tools'&&<>
         <Row name={t('Low quota alert','低額度提醒')} hint={t('Percentage remaining','剩餘百分比')}><b>{p.low}%</b></Row>
