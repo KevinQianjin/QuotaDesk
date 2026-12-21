@@ -102,14 +102,34 @@ jobs:
             try {$data.CopyTo($output)} finally {$output.Dispose(); $data.Dispose()}
             $flags+="/resource:$path,$name"
           }
+          # Instrument the test entry point only. Leave the app, assertions and packaged resources untouched.
+          $driver=(Resolve-Path 'tests/Tests.cs').Path
+          $source=[IO.File]::ReadAllText($driver)
+          $source=$source.Replace('if (!ok) throw new Exception(label);','Console.WriteLine("Checking " + label); if (!ok) throw new Exception(label);')
+          $source=$source.Replace('Application.EnableVisualStyles();','Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException); Application.EnableVisualStyles();')
+          [IO.File]::WriteAllText($driver,$source)
           & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" @flags 'src\*.cs' 'glass\host\*.cs' 'tests\*.cs'
           if ($LASTEXITCODE) {throw 'Test compilation failed.'}
-          $report = & .\unpacked\QuotaDesk.Tests.exe --glass 2>&1
-          $code=$LASTEXITCODE
-          $report | ForEach-Object {Write-Host $_}
-          $summary=($report | Select-Object -First 6) -join ' '
-          if ($code -ne 0 -or $summary -notmatch 'PASS [0-9]+ Glass bridge checks') {Write-Output "::error::$summary"; throw 'Glass smoke test failed.'}
-          Write-Output "::notice::$summary"
+          # Use a real file handle. A WebView2 child can keep PowerShell's stdout pipe open.
+          $info=New-Object System.Diagnostics.ProcessStartInfo
+          $info.UseShellExecute=$false
+          $info.FileName=$env:ComSpec
+          $info.WorkingDirectory=$pwd.Path
+          $info.Arguments='/d /c .\unpacked\QuotaDesk.Tests.exe --glass >glass.log 2>&1'
+          $test=[Diagnostics.Process]::Start($info)
+          try {
+            for ($n=0;$n -lt 15 -and !$test.WaitForExit(10000);$n++) {
+              Get-Content glass.log -Tail 1
+            }
+            if (!$test.HasExited) {throw 'Windows checks timed out. See the final completed check.'}
+            $code=$test.ExitCode
+            $pass=Select-String -Path glass.log -Pattern '^PASS [0-9]+ Glass bridge checks' | Select-Object -Last 1
+            if ($code -ne 0 -or !$pass) {throw "Glass checks failed with code $code."}
+            Write-Output "::notice::$($pass.Line)"
+          } finally {
+            if (Test-Path glass.log) {Get-Content glass.log -Tail 24}
+            if (!$test.HasExited) {taskkill.exe /PID $test.Id /T /F}
+          }
 
   upload:
     needs: windows
