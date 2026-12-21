@@ -102,12 +102,19 @@ jobs:
             try {$data.CopyTo($output)} finally {$output.Dispose(); $data.Dispose()}
             $flags+="/resource:$path,$name"
           }
-          # Instrument the test entry point only. Leave the app, assertions and packaged resources untouched.
+          # Instrument the test harness only. Leave the app, assertions and packaged resources untouched.
           $driver=(Resolve-Path 'tests/Tests.cs').Path
           $source=[IO.File]::ReadAllText($driver)
           $source=$source.Replace('if (!ok) throw new Exception(label);','Console.WriteLine("Checking " + label); if (!ok) throw new Exception(label);')
           $source=$source.Replace('Application.EnableVisualStyles();','Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException); Application.EnableVisualStyles();')
           [IO.File]::WriteAllText($driver,$source)
+          # The blocking mock HTTP fixture must run off the WinForms synchronization context.
+          $fixture=(Resolve-Path 'tests/PartnerTests.cs').Path
+          $text=[IO.File]::ReadAllText($fixture)
+          $call='TestObservedApi(root,access);'
+          if (!$text.Contains($call)) {throw 'Missing provider test fixture.'}
+          $text=$text.Replace($call,'System.Threading.Tasks.Task.Run(()=>TestObservedApi(root,access)).GetAwaiter().GetResult();')
+          [IO.File]::WriteAllText($fixture,$text)
           & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" @flags 'src\*.cs' 'glass\host\*.cs' 'tests\*.cs'
           if ($LASTEXITCODE) {throw 'Test compilation failed.'}
           # Use a real file handle. A WebView2 child can keep PowerShell's stdout pipe open.
