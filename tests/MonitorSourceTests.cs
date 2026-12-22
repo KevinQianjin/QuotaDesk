@@ -70,6 +70,17 @@ namespace QuotaDesk
         // Only test fixtures create databases. The production reader is read-only.
         private static class SummaryFixture
         {
+            // SQLite keeps a writer open during these checks. File.ReadAllBytes
+            // denies write sharing on Windows, even for a read-only snapshot.
+            internal static byte[] ReadShared(string path)
+            {
+                using(var input=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete))
+                using(var buffer=new MemoryStream()){
+                    input.CopyTo(buffer);
+                    return buffer.ToArray();
+                }
+            }
+
             [DllImport("winsqlite3.dll",CallingConvention=CallingConvention.Cdecl,ExactSpelling=true)]
             internal static extern int sqlite3_open_v2(byte[] path,out IntPtr db,int flags,IntPtr vfs);
             [DllImport("winsqlite3.dll",CallingConvention=CallingConvention.Cdecl,ExactSpelling=true)]
@@ -94,9 +105,9 @@ namespace QuotaDesk
                     "INSERT INTO conversation_summaries VALUES ('c','A local task','p','[\"file:///C:/Somewhere/Studio\"]','Reviewer',2,'active',1,0,23,'secret body');"+
                     "CREATE TABLE conversation_parents(child_conversation_id,parent_conversation_id);INSERT INTO conversation_parents VALUES('c','parent');";
                 Check(SummaryFixture.sqlite3_exec(db,Encoding.UTF8.GetBytes(sql+"\0"),IntPtr.Zero,IntPtr.Zero,IntPtr.Zero)==0,"create summary tables");
-                var before=Directory.GetFiles(folder).ToDictionary(f=>f,File.ReadAllBytes);
+                var before=Directory.GetFiles(folder).ToDictionary(f=>f,SummaryFixture.ReadShared);
                 string status=AntigravitySummary.Apply(dir,group,token);
-                Check(before.Count==Directory.GetFiles(folder).Length && before.All(x=>x.Value.SequenceEqual(File.ReadAllBytes(x.Key))),"no changes to the summary store, WAL or shared reader marks");
+                Check(before.Count==Directory.GetFiles(folder).Length && before.All(x=>x.Value.SequenceEqual(SummaryFixture.ReadShared(x.Key))),"no changes to the summary store, WAL or shared reader marks");
                 if(status=="ready")Check(row.activity=="busy" && row.lastUserStep==23,"live activity from committed WAL");
                 else Check(Environment.OSVersion.Platform==PlatformID.Win32NT && status=="unavailable","only older Windows SQLite may lack deserialize");
             }finally{SummaryFixture.sqlite3_close(db);}

@@ -99,10 +99,10 @@ namespace QuotaDesk
                     "INSERT INTO threads VALUES('child',NULL,'C:\\private-folder\\Studio','Assistant','private-child');"+
                     "CREATE TABLE thread_spawn_edges(child_thread_id,parent_thread_id);INSERT INTO thread_spawn_edges VALUES('child','private-thread-id');";
                 Check(SummaryFixture.sqlite3_exec(db,Encoding.UTF8.GetBytes(sql+"\0"),IntPtr.Zero,IntPtr.Zero,IntPtr.Zero)==0,"write Codex fixture");
-                var prior=Directory.GetFiles(home).ToDictionary(f=>f,File.ReadAllBytes);
+                var prior=Directory.GetFiles(home).ToDictionary(f=>f,SummaryFixture.ReadShared);
                 var live=refresh();
                 Check(live.Any(r=>r.title=="Test thread") || Environment.OSVersion.Platform==PlatformID.Win32NT,"live snapshot or safe fallback on older Windows");
-                Check(prior.Count==Directory.GetFiles(home).Length && prior.All(x=>x.Value.SequenceEqual(File.ReadAllBytes(x.Key))),"Codex database and WAL are untouched");
+                Check(prior.Count==Directory.GetFiles(home).Length && prior.All(x=>x.Value.SequenceEqual(SummaryFixture.ReadShared(x.Key))),"Codex database and WAL are untouched");
             }finally{SummaryFixture.sqlite3_close(db);}
             File.WriteAllText(child,line("session_meta",new{id="child",source="subagent",thread_source="subagent"})+
                 context+request("rx1").Replace(thread,"child"));
