@@ -1,0 +1,4 @@
+782e86faf72373d2909319c72a3008076fd3cf9db477eb4e50506dadca04486e  QuotaDesk-4.4.0-Model-Inspector.md
+96262f3be42df79e59c82d8f7c9dd2a0ecdd9880494701523f4909195fb620b7  QuotaDesk-4.4.0-Quick-start.txt
+51321f1d8e2842b975ecc38682dad0a3ed2af49fa7aa34fad812c619a29c2dab  QuotaDesk-4.4.0-Source.zip
+1df9769c9e34c956f0df997db0e4dc429cb6de952bad9bbae14eb5249335eb26  QuotaDesk-4.4.0-Windows-x64.zip
