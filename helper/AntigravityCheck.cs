@@ -7,9 +7,9 @@ using System.Threading.Tasks;
 using System.Windows.Forms;
 using System.Drawing;
 using System.Reflection;
-[assembly: AssemblyVersion("4.3.0.0")]
-[assembly: AssemblyFileVersion("4.3.0.0")]
-[assembly: AssemblyInformationalVersion("4.3.0")]
+[assembly: AssemblyVersion("4.4.0.0")]
+[assembly: AssemblyFileVersion("4.4.0.0")]
+[assembly: AssemblyInformationalVersion("4.4.0")]
 [assembly: AssemblyCopyright("Copyright © 2026 CHEN Qianjin")]
 [assembly: AssemblyCompany("CHEN Qianjin")]
 [assembly: AssemblyProduct("QuotaDesk")]
@@ -38,7 +38,7 @@ namespace QuotaDesk
                 b.AppendLine("  "+String.Join(" / ",list.Select(x=>x.model).Distinct().Take(10)));
                 b.AppendLine("  Changes 變更 "+changes+"    Errors 錯誤 "+list.Count(x=>x.state=="failed"));
             }
-            b.AppendLine("\r\nUp to 32 files, 1 MiB per tail, 12 MiB per scan.\r\n最多 32 份近期檔案，每份末尾 1 MiB，每次上限 12 MiB。");
+            b.AppendLine("\r\nScans complete lines in recent files from the last 7 days.\r\n逐行檢查最近七天更新的檔案。");
             return b.ToString();
         }
         [STAThread]

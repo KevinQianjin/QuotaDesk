@@ -28,6 +28,17 @@ namespace QuotaDesk
             if (service != Services.DeepSeek && service != Services.Kimi) throw new ArgumentException("未知餘額服務。");
             target = "QuotaDesk/" + service; kimi = service == Services.Kimi;
         }
+#if LIQUID
+        internal static ICredentialVault Lookup(int slot)
+        {
+            if(slot<1 || slot>DeepSeekKeys.Limit)throw new ArgumentOutOfRangeException("slot");
+            return new CredentialVault(slot);
+        }
+        private CredentialVault(int slot)
+        {
+            target="QuotaDesk/DeepSeek/Lookup/"+slot.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        }
+#endif
         private const uint Generic = 1, CurrentUserLocalMachine = 2;
         private const int NotFound = 1168;
 

@@ -127,7 +127,10 @@ export function QuotaSheet({card,initial,close}:{card:Card,initial:View,close:()
   </>:view==='details'?<>
     <Btn disabled={busy} click={()=>act('official')}><ExternalLink/>{t('Official site','官方網站')}</Btn>
     {codex&&<Btn primary click={()=>{close();send('account',id)}}>{t('Check account now','立即查詢帳戶額度')}</Btn>}
-  </>:api?<Btn primary click={()=>{close();send('connect',id)}}>{t('Manage API key','管理 API 金鑰')}</Btn>:info&&<>
+  </>:api?<>
+    {id==='DeepSeek'&&<Btn click={()=>{close();send('popMonitor',id,'keys')}}>{t('Check other keys','多金鑰查詢')}</Btn>}
+    <Btn primary click={()=>{close();send('connect',id)}}>{t('Manage API key','管理 API 金鑰')}</Btn>
+  </>:info&&<>
     {codex&&<Btn disabled={busy} click={()=>act('codex-browse')}><FolderOpen/>{t('Choose folder','選擇資料夾')}</Btn>}
     <Btn disabled={busy} primary={!info.connected} click={()=>act(codex?info.connected?'codex-stop':'codex-default':info.connected?'ag-stop':'ag-start')}>
       {info.connected?t('Disconnect','停止同步'):t('Enable sync','啟用同步')}</Btn>

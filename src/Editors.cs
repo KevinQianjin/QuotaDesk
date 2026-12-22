@@ -161,18 +161,26 @@ namespace QuotaDesk
         public string NewKey { get { return input.Text.Trim(); } }
         public bool International { get { return region != null && region.SelectedIndex == 1; } }
 
-        public KeyEditor(string service, bool connected, bool international)
+        private readonly TextBox alias;
+        public string LookupName {get{return alias==null?"":alias.Text.Trim();}}
+        public KeyEditor(string service, bool connected, bool international, bool lookup=false)
         {
             bool kimi = service == Services.Kimi;
             string name = kimi ? "Moonshot" : "DeepSeek";
-            Ui.ConfigureForm(this, name + Loc.T(" 連線"), new Size(510, kimi ? 358 : 292));
+            Ui.ConfigureForm(this, name + Loc.T(" 連線"), new Size(510, lookup ? 382 : kimi ? 358 : 292));
             StartPosition = FormStartPosition.CenterParent; FormBorderStyle = FormBorderStyle.FixedDialog;
             MinimizeBox = MaximizeBox = false; ShowInTaskbar = false;
             var body = Ui.Table(1, 9); body.Padding = new Padding(20);
-            foreach (int h in new int[] { 40, 42, kimi ? 23 : 0, kimi ? 35 : 0, 24, 34, -1, 31, 42 }) Ui.Row(body, h);
+            foreach (int h in new int[] { 40, lookup ? 58 : 42, kimi || lookup ? 23 : 0, kimi || lookup ? 35 : 0, 24, 34, -1, 31, 42 }) Ui.Row(body, h);
             Ui.Col(body, -100);
             body.Controls.Add(Ui.Label((connected ? Loc.T("管理") : Loc.T("連接")) + " " + name + (connected ? Loc.T(" 連線") : ""), Ui.Heading, Ui.Ink), 0, 0);
-            body.Controls.Add(Ui.Label(Loc.T("使用你自己的 API 金鑰查詢餘額。驗證成功後，金鑰會存入 Windows 認證管理員。"), Ui.Body, Ui.Muted), 0, 1);
+            body.Controls.Add(Ui.Label(lookup ? (Loc.English?"Check balance and models only. Verified keys stay in Windows Credential Manager.":"只查餘額及可用型號。驗證成功後存入 Windows 認證管理員，不更改工作台金鑰。") : Loc.T("使用你自己的 API 金鑰查詢餘額。驗證成功後，金鑰會存入 Windows 認證管理員。"), Ui.Body, Ui.Muted), 0, 1);
+            if(lookup){
+                var prompt=Loc.English?"Label (optional)":"名稱（選填）";
+                body.Controls.Add(Ui.Label(prompt,Ui.Bold,Ui.Ink),0,2);
+                alias=new TextBox{Dock=DockStyle.Top,MaxLength=24,AccessibleName=prompt};
+                body.Controls.Add(alias,0,3);
+            }
             if (kimi)
             {
                 body.Controls.Add(Ui.Label(Loc.T("建立此金鑰的平台"), Ui.Bold, Ui.Ink), 0, 2);
@@ -190,6 +198,10 @@ namespace QuotaDesk
             var save = Ui.Button(Loc.T("驗證並連接"), true, (s, e) =>
             {
                 string key = NewKey;
+                if(lookup && (LookupName.IndexOf("sk-",StringComparison.OrdinalIgnoreCase)>=0 || LookupName.Any(Char.IsControl) ||
+                   (key.Length>0 && LookupName.Contains(key)))){
+                    feedback.Text=Loc.English?"Use a short label without any key.":"請輸入不含金鑰的簡短名稱。";return;
+                }
                 if (key.Length == 0 || key.Any(c => c <= 32 || c >= 127)) { feedback.Text = Loc.T("請輸入有效的 API 金鑰。"); return; }
                 DialogResult = DialogResult.OK;
             });

@@ -15,7 +15,9 @@ namespace QuotaDesk
     {
         public string type, thread, turn, response, model, effort, work, origin, key;
         public long at;
-        public long? window, input, output, reasoning, duration, firstToken;
+        public long? window, input, output, reasoning, duration, firstToken, cached;
+        internal bool partial,cut;
+        internal CodexSummary.Header header;
     }
 
     internal sealed class InspectorSessions
@@ -25,7 +27,11 @@ namespace QuotaDesk
             public long length, stamp, offset;
             public string current, thread, guard;
             public InspectionEvent[] events;
+            public bool summaries;
         }
+        private readonly bool summaries;
+        internal readonly CodexSummary.Cache Summaries=new CodexSummary.Cache();
+        internal InspectorSessions(bool summaries=false){this.summaries=summaries;}
         private readonly Dictionary<string,Entry> cache=new Dictionary<string,Entry>(StringComparer.OrdinalIgnoreCase);
         private const int MaxLine=262144, Tail=1572864;
         private static readonly Regex Header=new Regex(@"^\s*\{\s*""timestamp""\s*:\s*""[^""]{1,60}""\s*,\s*(?:""ordinal""\s*:\s*[0-9]+\s*,\s*)?""type""\s*:\s*""(session_meta|turn_context|token_usage_record|event_msg)""");
@@ -52,7 +58,7 @@ namespace QuotaDesk
                 (nested==null || (nested["subagent"]==null && nested["sub_agent"]==null && nested["internal"]==null));
         }
 
-        private static IEnumerable<KeyValuePair<long,byte[]>> Lines(Stream input,long start,long end,CancellationToken token)
+        internal static IEnumerable<KeyValuePair<long,byte[]>> Lines(Stream input,long start,long end,CancellationToken token)
         {
             input.Position=start;
             var block=new byte[32768];
@@ -94,6 +100,7 @@ namespace QuotaDesk
         {
             e.input=InspectorHook.Count(data,"input_tokens");e.output=InspectorHook.Count(data,"output_tokens");
             e.reasoning=InspectorHook.Count(data,"reasoning_output_tokens");
+            e.cached=InspectorHook.Count(data,"cached_input_tokens")??InspectorHook.Count(data,"cached_tokens");
         }
         internal static InspectionEvent[] Read(Stream input,long length,CancellationToken cancel)
         {
@@ -119,18 +126,23 @@ namespace QuotaDesk
             if(first.Key!=0 || first.Value==null)return new InspectionEvent[0];
             var header=Decode(first.Value);
             var meta=InspectorHook.Field(header,"payload");
-            if(InspectorHook.Str(header,"type")!="session_meta" || !IsMain(meta))return new InspectionEvent[0];
+            if(InspectorHook.Str(header,"type")!="session_meta")return new InspectionEvent[0];
+            var labels=next.summaries?CodexSummary.FromHeader(meta):null;
+            if(!IsMain(meta) && (labels==null || !labels.child))return new InspectionEvent[0];
             string thread=InspectorHook.Id(meta,"id"),origin=Origin(meta),current=null;
             var items=new List<InspectionEvent>();
             next.thread=thread;
             long offset=Math.Max(0,length-Tail);
+            bool truncated=offset>0;
             if(old!=null && old.thread==thread && length>old.length && old.offset>offset &&
                old.guard!=null && Guard(input,old.offset)==old.guard){
                 offset=old.offset-1;
                 current=old.current;
                 items.AddRange(old.events);
+                truncated=false;
             }
-            next.offset=first.Value.Length+1;
+            next.offset=offset>0?offset+1:first.Value.Length+1;
+            string cutTurn=null;
             foreach(var pair in Lines(input,offset,length,cancel)){
                 next.offset=pair.Key+pair.Value.Length+1;
                 if(pair.Key==0)continue;
@@ -145,12 +157,13 @@ namespace QuotaDesk
                 string turn=InspectorHook.Id(p,"turn_id"),parent=InspectorHook.Id(p,"thread_id");
                 if(parent!=null && parent!=thread)continue;
                 if(type=="event_msg")type=InspectorHook.Str(p,"type");
-                if(type=="task_started" || type=="turn_started")current=turn;
+                if(type=="task_started" || type=="turn_started"){current=turn;truncated=false;}
                 if(type=="turn_aborted"){
                     turn=turn??current;current=null;
                     if(turn==null)continue;
                 }
-                var e=new InspectionEvent{thread=thread,turn=turn,at=time.ToUnixTimeMilliseconds(),origin=origin};
+                if(truncated && turn!=null){cutTurn=turn;truncated=false;}
+                var e=new InspectionEvent{thread=thread,turn=turn,at=time.ToUnixTimeMilliseconds(),origin=origin,header=labels,cut=turn!=null && turn==cutTurn};
                 switch(type){
                     case "task_started":case "turn_started":
                         if(turn==null || !Window(p).HasValue)continue;
@@ -202,7 +215,11 @@ namespace QuotaDesk
             next.current=current;
             next.guard=Guard(input,next.offset);
             // Bound each file, including long-running conversations.
-            return items.Skip(Math.Max(0,items.Count-1800)).ToArray();
+            int skip=Math.Max(0,items.Count-1800);
+            if(skip>0 && items[skip-1].turn==items[skip].turn)items[skip].cut=true;
+            var result=items.Skip(skip).ToArray();
+            foreach(var e in result)e.partial=e.cut || (next.offset<length && e.turn==result[result.Length-1].turn);
+            return result;
         }
 
         private static IEnumerable<FileInfo> Recent(string root,CancellationToken token)
@@ -243,7 +260,7 @@ namespace QuotaDesk
                     if(!cache.TryGetValue(file.FullName,out old) || old.length!=length || old.stamp!=modified){
                         InspectorHook.RequireSafe(file.FullName);
                         using(var src=new FileStream(file.FullName,FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete)){
-                            var next=new Entry{length=length,stamp=modified};
+                            var next=new Entry{length=length,stamp=modified,summaries=summaries};
                             next.events=Read(src,length,cancel,old,next);
                             old=next;
                         }

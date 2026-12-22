@@ -196,9 +196,53 @@ try{
   await p.evaluate(()=>{window.model.expanded=true;window.emit()})
   await size(292,236)
   await shot('Expanded')
-  await p.evaluate(()=>{window.model.monitor={model:'gpt-6.3-astra',effort:'max',state:'match',at:Date.now()-9000,level:2};window.emit()})
+  await p.evaluate(()=>{window.model.monitor={context:{title:'Workspace review',turns:3,calls:2,window:475000},model:'gpt-6.3-astra',effort:'max',state:'match',parameters:'match',at:Date.now()-9000,level:2};window.emit()})
   await p.locator('.mini-monitor').waitFor()
   await shot('Monitor-Widget')
+  await p.evaluate(()=>{
+    const base={level:2,at:Date.now()-6000,parameters:'match',kind:null}
+    window.model.partners={
+      Antigravity:{...base,context:{step:220,invocation:0,activity:'idle'},model:'gemini-4-neon-medium',effort:'medium',state:'provisional',link:'provisional'},
+      DeepSeek:{...base,model:'deepseek-flash',effort:'high',state:'single'}
+    };window.emit()
+  })
+  await p.locator('.mini-badge[data-kind=match]').nth(2).waitFor()
+  assert.ok((await p.locator('.mini-monitor').nth(2).getAttribute('aria-description')).includes('Provisional link'))
+  await shot('Parameters')
+  const hint=p.locator('.mini-context').first()
+  await p.locator('.mini-monitor').first().hover()
+  await hint.waitFor()
+  await shot('WidgetInfo')
+  assert.match(await hint.innerText(),/Workspace review/)
+  assert.match(await hint.innerText(),/3 recent turns.*2 requests this turn/)
+  assert.match(await hint.innerText(),/475,000/)
+  await p.evaluate(()=>{delete model.monitor.context.title;emit()})
+  await p.waitForFunction(()=>!document.querySelector('.widget-frame').innerHTML.includes('Workspace review'))
+  await p.locator('.mini-monitor').nth(2).hover()
+  await p.locator('.mini-context').last().waitFor()
+  assert.match(await p.locator('.mini-context').last().innerText(),/Step 220.*Invocation 0/)
+  await p.mouse.move(2,2)
+  await p.evaluate(()=>{
+    window.model.partners.Antigravity.kind='cache'
+    Object.assign(window.model.partners.DeepSeek,{parameters:'expected',kind:'online'})
+    Object.assign(window.model.monitor,{effort:null,parameters:'unknown',kind:'online'})
+    window.emit()
+  })
+  await p.locator('.mini-badge[data-kind=conflict]').waitFor()
+  assert.equal(await p.locator('.mini-badge[data-kind=match]').count(),1)
+  assert.equal(await p.locator('.mini-badge[data-kind=unknown]').count(),1)
+  await p.evaluate(()=>{
+    const m=window.model.partners.Antigravity,at=Date.now()
+    Object.assign(m,{startParameters:'match',signal:{model:m.model,effort:'medium',at,until:at+5000}})
+    window.emit()
+  })
+  await p.locator('.mini-badge[data-kind=match][data-active=true]').waitFor()
+  assert.doesNotMatch(await p.locator('.mini-monitor').nth(2).getAttribute('aria-description'),/Step 220/)
+  await p.evaluate(()=>{
+    delete window.model.partners
+    Object.assign(window.model.monitor,{effort:'max',parameters:'match',kind:null})
+    window.emit()
+  })
   await p.evaluate(()=>{
     const at=Date.now()
     window.model.monitor.signal={model:'gpt-recent',effort:'low',at,until:at+1600}

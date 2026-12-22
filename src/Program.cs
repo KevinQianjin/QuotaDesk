@@ -14,9 +14,9 @@ using System.Windows.Forms;
 [assembly: AssemblyDescription("Quota overview and model workspace")]
 [assembly: AssemblyCompany("CHEN Qianjin")]
 [assembly: AssemblyCopyright("Copyright © 2026 CHEN Qianjin")]
-[assembly: AssemblyVersion("4.3.0.0")]
-[assembly: AssemblyFileVersion("4.3.0.0")]
-[assembly: AssemblyInformationalVersion("4.3.0")]
+[assembly: AssemblyVersion("4.4.0.0")]
+[assembly: AssemblyFileVersion("4.4.0.0")]
+[assembly: AssemblyInformationalVersion("4.4.0")]
 [assembly: TargetFramework(".NETFramework,Version=v4.7.2", FrameworkDisplayName = ".NET Framework 4.7.2")]
 
 namespace QuotaDesk

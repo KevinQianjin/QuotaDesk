@@ -63,6 +63,7 @@ namespace QuotaDesk
             Directory.CreateDirectory(dir);
             Directory.CreateDirectory(Path.Combine(sessions,"2026","02","20"));
             MonitorContract();
+            CodexConversations(Path.Combine(dir,"codex-conversations"));
             PartnerContract(Path.Combine(dir,"partners"));
             var config=Path.Combine(dir,"settings.json");
             var json=new JavaScriptSerializer();

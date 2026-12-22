@@ -19,7 +19,7 @@ namespace QuotaDesk
     [DataContract]
     internal sealed class MonitorPrefs
     {
-        [DataMember] public bool widget=true;
+        [DataMember] public bool widget=true,widgetTitle=false;
         [DataMember] public bool notifyChildren=false,minimum=false;
         [DataMember] public MonitorTarget[] targets=null;
         [DataMember] public bool pin=false;
@@ -34,7 +34,7 @@ namespace QuotaDesk
         [DataMember] public int end=480;
         [DataMember] public string model=null,effort=null,thread=null;
         [DataMember] public string[] alerts={"conflict","expected","model","down","context","reason","slow","offline"};
-        internal static readonly string[] Types={"conflict","expected","model","down","up","change","context","reason","slow","offline","online","error","retry","cache","errors","child","first"};
+        internal static readonly string[] Types={"conflict","expected","model","down","up","change","context","reason","slow","offline","online","error","retry","cache","errors","child","first","thinking"};
         internal bool Valid()
         {
             return level>=0 && level<=3 && volume>=0 && volume<=100 && tone>=0 && tone<=2 &&
@@ -44,6 +44,9 @@ namespace QuotaDesk
                 (String.IsNullOrEmpty(model) || InspectorHook.ValidModel(model)) &&
                 (String.IsNullOrEmpty(effort) || InspectorSessions.Effort(effort)!=null) &&
                 (String.IsNullOrEmpty(thread) || InspectorHook.Digest(thread));
+        }
+        internal MonitorPrefs WithoutTitle(){
+            var copy=(MonitorPrefs)MemberwiseClone();copy.widgetTitle=false;return copy;
         }
         internal bool Muted(DateTime when)
         {
@@ -79,6 +82,44 @@ namespace QuotaDesk
             values.Add(value);
             return Outlier(values,slower,key.StartsWith("hit|",StringComparison.Ordinal));
         }
+        private static MonitorTarget Target(MonitorPrefs prefs,string thread,string project){
+            var scoped=prefs.targets==null?null:prefs.targets.FirstOrDefault(t=>t.scope==thread)
+                ??prefs.targets.FirstOrDefault(t=>t.scope==project);
+            if(scoped!=null)return scoped;
+            if(!String.IsNullOrEmpty(prefs.thread) && prefs.thread!=thread)return null;
+            return new MonitorTarget{model=prefs.model,effort=prefs.effort};
+        }
+
+        // The badge compares the observed model and the local effort setting.
+        // Usage, elapsed time, notification settings and link persistence cannot
+        // establish (or invalidate) those two parameters.
+        private static string Compare(string model,string effort,bool conflict,bool corroborated,MonitorTarget expected,bool minimum){
+            if(conflict)return "conflict";
+            if(expected!=null && (Other(expected.model,model) || Outside(expected.effort,effort,minimum)))return "expected";
+            if(String.IsNullOrEmpty(model) || String.IsNullOrEmpty(effort))return "unknown";
+            bool fullTarget=expected!=null && !String.IsNullOrEmpty(expected.model) && !String.IsNullOrEmpty(expected.effort);
+            if(expected!=null && Other(expected.effort,effort) &&
+                (!Order.Contains(effort) || !Order.Contains(expected.effort)))return "unknown";
+            return corroborated || fullTarget?"match":"unknown";
+        }
+        internal static string StartParameters(InspectorMatch.StartSignal s,MonitorPrefs prefs,Row[] rows){
+            if(s==null)return "unknown";
+            var prior=rows.FirstOrDefault(x=>x.thread==s.scope && x.project!=null);
+            return Compare(s.model,s.effort,s.conflict,false,Target(prefs,s.scope,prior==null?null:prior.project),prefs.minimum);
+        }
+        private static string Parameters(Row r,MonitorPrefs prefs,List<string> flags){
+            var label=r.result==null?r.request:r.request??r.turnModel;
+            bool both=r.request!=null && r.local!=null && r.hook!=null && r.request==r.hook.model &&
+                r.request==r.local.model && (r.exact || r.link!=null);
+            if(r.origin=="ag-hook")both=both && r.hookEffort!=null && r.hookEffort==r.effort &&
+                r.steps!=null && r.steps.Length>0 && r.steps.All(step=>step.effort==r.effort);
+            if(r.origin=="api")both=r.exact && r.request!=null && r.request==r.reported;
+            var result=Compare(label,r.effort,false,both,Target(prefs,r.thread,r.project),prefs.minimum);
+            if(result=="expected")flags.Add("expected");
+            if(r.modelConflict || r.effortConflict)return "conflict";
+            if(result=="match" && (r.pairReason=="parameters" || r.origin=="ag-status" || r.legacy))return "unknown";
+            return result;
+        }
         internal static void Analyze(Row[] rows,MonitorPrefs prefs,bool behavior)
         {
             var last=new Dictionary<string,Row>();
@@ -88,15 +129,11 @@ namespace QuotaDesk
                 var flags=new List<string>();
                 Row prev;
                 if(r.modelConflict || r.effortConflict)flags.Add("conflict");
-                if(r.result=="failed" || r.result=="incomplete")flags.Add("error");
+                if(r.result=="failed" || r.result=="incomplete" || (r.lastInTurn && r.turnState=="aborted"))flags.Add("error");
                 if(r.attempt>1)flags.Add("retry");
                 if(r.child)flags.Add("child");
                 var label=r.request??r.turnModel;
-                var target=(prefs.targets??new MonitorTarget[0]).FirstOrDefault(x=>x.scope==(r.project??r.thread));
-                if(target!=null){
-                    if(Other(target.model,label) || Outside(target.effort,r.effort,prefs.minimum))flags.Add("expected");
-                }else if((String.IsNullOrEmpty(prefs.thread) || r.thread==prefs.thread) &&
-                   (Other(prefs.model,r.result==null?r.request:label) || Outside(prefs.effort,r.effort,prefs.minimum)))flags.Add("expected");
+                r.parameters=Parameters(r,prefs,flags);
                 string lane=r.result==null?r.thread:r.thread+"|"+r.origin+"|"+r.work;
                 if(last.TryGetValue(lane,out prev)){
                     if(r.result==null?Other(prev.request,r.request):Other(prev.request??prev.turnModel,label))flags.Add("model");
@@ -107,35 +144,57 @@ namespace QuotaDesk
                     if(behavior && r.window>0 && prev.window>0 && r.window<prev.window*.8)flags.Add("context");
                 }
                 last[lane]=r;
-                if(behavior && r.result!=null && r.result!="selection" && label!=null){
+                if(behavior && r.result!=null && r.result!="selection" && r.link!="provisional" && label!=null){
                     string key=String.Join("|",r.origin,r.work,r.effort??"unknown",label);
                     Queue<bool> recent;
                     if(!failures.TryGetValue(key,out recent))failures[key]=recent=new Queue<bool>();
                     recent.Enqueue(r.result=="failed" || r.result=="incomplete");
                     if(recent.Count>23)recent.Dequeue();
                     if(recent.Count==23 && recent.Skip(20).All(x=>x) && recent.Take(20).Count(x=>x)<=4)flags.Add("errors");
-                    if(r.effort!=null){
+                    if(r.result=="done" || r.result=="post"){
                         long? ratio=r.input>0 && r.cached>=0 && r.cached<=r.input ? 10000*r.cached/r.input:null;
                         if(Measure(groups,"hit|"+key,ratio,false))flags.Add("cache");
                         if(Measure(groups,"first|"+key,r.firstMs,true))flags.Add("first");
-                        if(!r.exact && Measure(groups,"localreason|"+key,r.reasoning,false))flags.Add("reason");
-                        if(!r.exact && Measure(groups,"localtime|"+key,r.ms,true))flags.Add("slow");
+                        if(Measure(groups,"localtime|"+key,r.ms,true))flags.Add("slow");
+                        if(!(r.toolCount>0)){
+                            if(Measure(groups,"localreason|"+key,r.reasoning,false))flags.Add("reason");
+                            if(r.local!=null && Measure(groups,"chars|"+key,r.thinkingChars,false))flags.Add("thinking");
+                        }
                     }
                 }
-                if(behavior && r.exact && !r.legacy && r.request!=null && r.effort!=null){
+                if(behavior && r.result==null && r.exact && !r.legacy && r.request!=null && r.effort!=null){
                     var key=String.Join("|",r.origin,r.work,r.effort,r.request);
                     if(Measure(groups,"reason|"+key,r.usageConflict?null:r.reasoning,false))flags.Add("reason");
+                    long? hits=!r.usageConflict && r.input>0 && r.cached>=0 && r.cached<=r.input?
+                        (long)(10000m*r.cached.Value/r.input.Value):(long?)null;
+                    if(Measure(groups,"hit|"+key,hits,false))flags.Add("cache");
+                    if(r.lastInTurn && Measure(groups,"first|"+key,r.firstMs,true))flags.Add("first");
                     if(r.ms!=null?Measure(groups,"attempt|"+key,r.ms,true):
                         r.lastInTurn && Measure(groups,"turn|"+key,r.turnMs,true))flags.Add("slow");
                 }
                 r.flags=flags.ToArray();
             }
         }
+        internal static object WidgetContext(Row[] rows,bool title){
+            var row=rows.FirstOrDefault();
+            if(row==null || row.origin=="api")return null;
+            var thread=rows.Where(r=>r.thread==row.thread).ToArray();
+            var turn=thread.Where(r=>r.turn==row.turn && !r.legacy).ToArray();
+            bool codex=row.result==null;
+            return new{title=title?row.title:null,activity=row.activity,step=row.step,invocation=row.invocation,
+                window=row.window,turns=codex?thread.Select(r=>r.turn).Distinct().Count():0,
+                calls=codex && !turn.Any(r=>Ambiguous(r))?turn.Length:0};
+        }
+        private static bool Ambiguous(Row r){
+            return r.pairReason!=null && r.pairReason!="single" && r.pairReason!="turn";
+        }
         internal static string State(Row row)
         {
             if(row==null)return "empty";
             if(row.modelConflict || row.effortConflict)return "conflict";
-            if(row.result=="failed" || row.result=="incomplete" || row.result=="cancelled")return "incomplete";
+            if(row.result=="failed" || row.result=="incomplete" || row.result=="cancelled" || row.turnState=="aborted")return "incomplete";
+            if(row.link=="provisional")return "provisional";
+            if(row.link=="range" || row.link=="anchor")return "linked";
             if(row.origin=="api" && row.exact && row.reported==row.request && row.request!=null)return "match";
             if(row.exact && row.hook!=null && row.local!=null && row.hook.model!=null &&
                row.hook.model==row.local.model)return "match";

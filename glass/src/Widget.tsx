@@ -1,5 +1,5 @@
 import {useLayoutEffect,useState,useRef,type CSSProperties} from 'react'
-import {strength,age,alertNames,useStartSignal,type Badge} from "./inspectorLogic"
+import {count,runtime,strength,age,alertNames,useStartSignal,type Badge} from "./inspectorLogic"
 import {Check,AlertCircle,Pause,ChevronLeft,ChevronRight,GripVertical,Settings2} from 'lucide-react'
 import {send,t,useStateData} from './bridge'
 import {Actor,Ring,Surface} from './common'
@@ -23,14 +23,43 @@ function useWidgetViewport(){
   return size
 }
 
+function useReading(badge?:Badge){
+  const start=useStartSignal(badge?.signal)
+  if(!badge||!start||badge.state==='paused'||badge.state==='offline')return badge
+  return {...badge,state:'recent',at:start.at,model:start.model,effort:start.effort,
+    parameters:badge.startParameters,context:undefined,link:undefined,kind:null}
+}
+
+function hoverDetails(m:Badge){
+  const c=m.context
+  if(!c||m.state==='offline'||m.state==='paused')return []
+  return [c.title,
+    [c.turns?t(c.turns+' recent turns',c.turns+' 個近期輪次'):null,c.calls?t(c.calls+' requests this turn', '本輪 '+c.calls+' 次請求'):null,
+      c.step!=null?t('Step ','步驟 ')+c.step:null,c.invocation!=null?t('Invocation ','呼叫 ')+c.invocation:null].filter(Boolean).join(' · '),
+    c.window?t('Context capacity ','上下文容量 ')+count(c.window):runtime(c.activity)]
+}
+function badgeState(m:Badge){
+  if(m.state==='paused'||m.state==='offline')return m.state
+  if(m.state==='conflict'||m.parameters==='conflict'||m.parameters==='expected')return 'conflict'
+  if(m.parameters==='match'&&m.model&&m.effort)return 'match'
+  if(m.state==='recent')return 'recent'
+  if(m.kind&&m.kind!=='online')return 'alert'
+  return m.state==='incomplete'?'incomplete':'unknown'
+}
+
+function badgeLabel(m:Badge){
+  const state=badgeState(m)
+  const label=state==='match'?t('Parameters match','參數符合'):
+    state==='conflict'?(m.parameters==='expected'?t('Outside expected settings','與預期設定不同'):t('Source conflict','來源衝突')):
+    state==='paused'?t('Paused','已暫停'):state==='offline'?t('Check sources','檢查來源'):t('Parameters not yet verified','參數待核對')
+  const status=m.state==='recent'?t('New request','收到新請求'):m.link==='provisional'?t('Provisional link','暫時關聯'):
+    m.state==='incomplete'?t('Incomplete response','回覆未完成'):m.state==='single'?t('One source','單一來源'):null
+  return [label,status,m.kind&&alertNames()[m.kind]].filter(Boolean).join(' · ')
+}
+
 export function Widget(){
   const {pref,expanded,cards,working,idle,monitor,partners}=useStateData()!
-  const signal=useStartSignal(monitor?.signal)
-  const reading=monitor&&signal?{...monitor,state:'recent',at:signal.at,model:signal.model,effort:signal.effort}:monitor
-  const ds=partners?.DeepSeek,dsStart=useStartSignal(ds?.signal)
-  const dsReading=ds&&dsStart?{...ds,state:'recent',at:dsStart.at,model:dsStart.model,effort:dsStart.effort}:ds
-  const ag=partners?.Antigravity,agStart=useStartSignal(ag?.signal)
-  const agReading=ag&&agStart?{...ag,state:'recent',at:agStart.at,model:agStart.model,effort:agStart.effort}:ag
+  const reading=useReading(monitor),dsReading=useReading(partners?.DeepSeek),agReading=useReading(partners?.Antigravity)
   const shown=cards.filter(c=>c.visible)
   const [width,height]=useWidgetViewport()
   const [start,page]=useState(0)
@@ -74,19 +103,29 @@ export function Widget(){
         const ring=<><Ring id={c.id} pct={c.pct} balance={['DeepSeek','Kimi'].includes(c.id)&&c.state!=='Waiting'} low={['Low','Empty'].includes(c.state)}/>
           {m&&<Indicator info={m}/>}</>
         const title=c.title+' · '+(c.value||'—')
+        const parameters=m&&m.model?[m.model,strength(m.effort)].join(' · '):''
+        const hint=m?[parameters,badgeLabel(m),...hoverDetails(m),m.at?new Date(m.at).toLocaleString():''].filter(Boolean).join('\n'):title
         if(m&&expanded){
+          const label=m.model&&m.effort&&m.model.toLowerCase().endsWith('-'+m.effort.toLowerCase())?m.model:parameters
+          const below=height-48-(i+1)*(height-48)/visible.length>=90
+          const extra=hoverDetails(m).filter(Boolean)
+          const popup=width>=252&&extra.length>0&&(below||40+i*(height-48)/visible.length>=90)
           const detail=m.state==='paused'?t('Paused','已暫停'):m.state==='offline'?t('Check sources','檢查來源'):
-            m.state==='incomplete'?t('Incomplete','未完成'):m.state==='conflict'?t('Source conflict','來源有差異'):m.model?(m.state==='setting'?t('Turn · ','本輪 · '):'')+[m.model,strength(m.effort)].join(' · '):t('Waiting for activity','等待新請求')
+            badgeState(m)==='conflict'?badgeLabel(m):m.model?(m.state==='setting'?t('Turn · ','本輪 · '):'')+label:t('Waiting for activity','等待新請求')
           return <div className="mini mini-codex" key={c.id+i}>
-            <button className="mini-home" onClick={()=>send('open','home')} title={title} aria-label={c.title}>
+            <button className="mini-home" onClick={()=>send('open','home')} title={title+"\n"+hint} aria-label={c.title}>
               <span className="mini-symbol">{ring}</span><span className="mini-name">{c.id}</span><b>{c.value||'—'}</b>
             </button>
-            <button className="mini-monitor" aria-label={c.id+t(' Monitor',' 監測')} title={detail+(m.at?' · '+new Date(m.at).toLocaleString():'')} onClick={()=>send('open',c.id==='Codex'?'inspector':c.id)}>
-              <span>{detail}</span>{m.at>0&&<time>{age(m.at,Date.now())}</time>}<ChevronRight/>
+            <button className="mini-monitor" aria-label={c.id+t(' Monitor',' 監測')} title={popup?undefined:hint} aria-description={hint} onClick={()=>send('open',c.id==='Codex'?'inspector':c.id)}>
+              <span>{detail}</span>{m.link==='provisional'?<small>{t('Pending','暫時關聯')}</small>:m.at>0&&<time>{age(m.at,Date.now())}</time>}<ChevronRight/>
             </button>
+            {popup&&<div className="mini-context" role="tooltip" data-below={below}>
+              <strong>{badgeLabel(m)}</strong>
+              {extra.map((text,j)=><span key={j}>{text}</span>)}
+            </div>}
           </div>
         }
-        return <button className="mini" key={c.id+i} onClick={()=>send('open','home')} aria-label={c.title} title={expanded?title:undefined}>
+        return <button className="mini" key={c.id+i} onClick={()=>send('open','home')} aria-label={c.title} title={expanded?title:m?hint:undefined}>
           {ring}
           {expanded&&<><span className="mini-name">{c.id==='Antigravity'?'Antigravity':c.id==='Kimi'?'Kimi':c.title}</span><b>{c.value||'—'}</b></>}
         </button>
@@ -96,10 +135,10 @@ export function Widget(){
 }
 
 function Indicator({info:m}:{info:Badge}){
-  const kind=m.kind?(m.kind==='conflict'?'conflict':m.kind==='online'?'match':'alert'):m.state
+  const kind=badgeState(m)
   const warning=['offline','conflict','alert','incomplete'].includes(kind)
-  const label=m.kind?alertNames()[m.kind]:({incomplete:t('Incomplete','未完成'),match:t('Matching model labels','型號標籤一致'),recent:t('New request observed','收到新請求'),offline:t('Check sources','檢查來源'),single:t('One source','單一來源'),setting:t('Turn settings only','僅本輪設定'),conflict:t('Source conflict','來源衝突'),paused:t('Paused','已暫停')} as Record<string,string>)[kind]||t('Waiting for both sources','待雙來源資料')
-  return <span className="mini-badge" role="img" aria-label={label} data-kind={kind} data-pulse={!!m.kind&&m.level===3}>
+  return <span className="mini-badge" role="img" aria-label={badgeLabel(m)} data-kind={kind}
+    data-active={m.state==='recent'} data-advisory={kind==='match'&&!!m.kind&&m.kind!=='online'} data-pulse={!!m.kind&&m.level===3}>
     {kind==='match'?<Check/>:warning?<AlertCircle/>:kind==='paused'?<Pause/>:null}
   </span>
 }

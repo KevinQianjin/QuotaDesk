@@ -1,4 +1,4 @@
-# QuotaDesk 4.3.0
+# QuotaDesk 4.4.0
 
 The Windows x64 application hosts a local React interface in Microsoft Edge WebView2.
 The host and the classic interface share one dashboard, one workspace controller
@@ -20,10 +20,22 @@ installation require separate decisions. Existing custom configurations
 are preserved. Exiting the app does not uninstall external hooks.
 
 Codex uses approved PreModelRequest and PostModelRequest metadata and local
-sessions. Antigravity supports optional PreInvocation and PostInvocation
-hooks and a bounded transcript reader. A CLI selection is shown separately.
+sessions. The reader groups by conversation and turn, then links requests by
+response ID. A unique compatible pair with missing IDs stays provisional.
+Optional Codex summaries use the local session index and a read-only state
+database. Only the selected monitoring view and an explicitly enabled widget
+can display titles. History groups Antigravity calls by conversation and
+execution start, and DeepSeek API requests by project.
+
+Antigravity supports optional PreInvocation and PostInvocation
+hooks and an incremental transcript reader. For an open interval, the last
+eligible step can be grouped provisionally and is rechecked on every pass. Step ranges and suffix-derived model tiers
+are labeled separately from shared IDs and explicit settings. Local summaries
+are opt-in. DeepSeek API keys can query balances and models independently
+without changing the workspace credential.
 DeepSeek measures existing RelayApi responses including SSE. Missing or
-ambiguous data cannot produce a match. Start signals last at most five seconds.
+ambiguous API evidence cannot confirm a returned model. The widget can
+separately compare both outgoing parameters with a complete user target. Start signals last at most five seconds.
 
 After building, use `CENTER_ONLY=1 node checks.mjs` for top-level navigation,
 provider details, responsive layouts and the compact window. Use

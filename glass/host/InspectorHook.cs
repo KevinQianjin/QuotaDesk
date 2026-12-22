@@ -25,6 +25,7 @@ namespace QuotaDesk
         internal InspectorOptions Copy(){return (InspectorOptions)MemberwiseClone();}
 #if LIQUID
         // UI-only preferences never flow to the hook executable.
+        [DataMember] public bool Summaries {get;set;}
         [DataMember] public MonitorPrefs Monitor {get;set;}
 #endif
         internal bool Active { get { return !Paused && (Official || Behavior); } }

@@ -6,6 +6,24 @@ network calls disabled, and leave live credentials and projects untouched.
 
 ## Model Monitor
 
+### Local conversation checks in 4.4.0
+
+- Use the offline CodexConversationTests fixtures with matching, absent and
+  different response IDs. Confirm that adding another candidate separates
+  a provisional pair, while a shared response ID confirms it. Reopen the
+  window. Compare the visible totals after filtering by project or thread.
+- Enable local summaries with a test session index and state database.
+  Check renamed titles, subagent navigation, project and thread expectations,
+  a live committed WAL and a corrupt database. Check the source files are
+  unchanged. No title should appear in the widget until separately enabled.
+  Disable summaries and confirm that titles vanish from both displays.
+- Use Chinese and English at 100%, 150% and 200% scaling. Hover a model in
+  the expanded widget, then simulate a fresh start and a quiet period. Check
+  that the new start never inherits the previous title. Under History, use
+  Conversations for Codex and Antigravity and Projects for DeepSeek.
+
+### Integration and upgrade
+
 1. With fresh settings, check the top row contains Overview, Workspace, Studio,
    Files and Monitor. Verify that Monitor opens in place, keeps the title in
    sync and leaves the workspace draft intact. Repeat with Traditional Chinese
@@ -15,13 +33,27 @@ network calls disabled, and leave live credentials and projects untouched.
    hide platforms, test opacity, pin, Esc and an alert click while compact.
 3. Use an isolated Windows test profile. Start AntigravityCheck.exe with
    synthetic app, CLI and IDE transcripts. Check partial writes, missing model,
-   subagents and repeated invocation numbers. No call should be matched by
-   timestamp or step number. Confirm custom hooks are preserved on install and
+   subagents and repeated invocation numbers. Only shared IDs qualify for
+   exact matches. Check bounded step links, unique first-step links, explicit
+   effort versus suffix tiers, ambiguous rows and read-only summary access. Confirm custom hooks are preserved on install and
    removal, and that pause, clear and disconnect leave transcripts untouched.
+   Replay the 13 synthetic calls with three resets in AntigravityRecoveryTests.
+   Verify the three links survive restart. Add a second start at an unresolved
+   step and check History > Unlinked. Append a large tool output, a partial
+   UTF-8 line and the newline. Check one step per completed record, cache
+   privacy, bounded elapsed time and a zero-byte idle pass.
+   Replay AntigravityOpenTests with start 219 and planner reply 220. Check
+   that History shows one provisional row with 239,689 input and 75 output
+   tokens and 10.04 seconds. Restart, then add a second reply without a
+   boundary and confirm the projection is removed. A new start at 221 should
+   restore 220 only. Confirm the widget check still requires model and
+   effort, independent of a missing token count or a pending link.
 4. Use the mock DeepSeek transport in the Glass tests. Check JSON, SSE,
    mismatched and absent labels, mixed response IDs, incomplete responses
    and a non-DeepSeek call. Ensure no additional requests or message text
    appear in monitor data. Test the per-provider widget and alerts separately.
+   From API keys, verify a separate lookup key, partial replies, rate limiting
+   and removal. Check the Overview key stays unchanged.
 
 ## Codex Monitor
 

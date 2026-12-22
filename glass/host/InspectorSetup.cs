@@ -57,6 +57,18 @@ namespace QuotaDesk
             return File.Exists(path) && new FileInfo(path).Length==expected.Length &&
                 expected.SequenceEqual(LocalFiles.Read(path));
         }
+        // 4.3.0 through 4.3.2 records already contain the model and step anchors. Keep that
+        // signed-off receiver usable without silently replacing a user's hooks.
+        private bool CompatibleHelper(){
+            if(Same(helper,Binary()))return true;
+            if(!agy || !File.Exists(helper) || new FileInfo(helper).Length>524288)return false;
+            using(var sha=System.Security.Cryptography.SHA256.Create()){
+                var id=BitConverter.ToString(sha.ComputeHash(LocalFiles.Read(helper))).Replace("-","").ToLowerInvariant();
+                return id=="ae549fa83f810757f6fb4301365d9d329d4d6cbd63e67ee85400571353e9ad5b" ||
+                    id=="a894aad5f4d582f147829da7853db23387ea536aae86b08304d6569544518fe0" ||
+                    id=="62310bad71b4878f841f05cfdf29baf2dcdde2156bb68ed596fb2b96fda9a601";
+            }
+        }
         // Only the published 4.1.1 receiver may be upgraded in place, after consent.
         private bool PreviousHelper()
         {
@@ -79,7 +91,7 @@ namespace QuotaDesk
             try{
                 if(!InspectorHook.SafePath(helper) || !InspectorHook.SafePath(FileName) ||
                     !agy && !Directory.Exists(Path.GetDirectoryName(FileName)))return "blocked";
-                if(File.Exists(helper) && !Same(helper,Binary()))return !agy && PreviousHelper()?"upgrade":"changed";
+                if(File.Exists(helper) && !CompatibleHelper())return !agy && PreviousHelper()?"upgrade":"changed";
                 if(!File.Exists(FileName))return "absent";
                 if(!Same(FileName,expected))return File.Exists(helper)?"custom":"existing";
                 return File.Exists(helper)?"installed":"absent";
@@ -101,7 +113,7 @@ namespace QuotaDesk
         {
             if(!Same(FileName,expected))throw new InvalidOperationException();
             File.Delete(FileName);
-            if(Same(helper,Binary()))File.Delete(helper);
+            if(CompatibleHelper())File.Delete(helper);
         }
     }
 }

@@ -146,3 +146,25 @@ section.mc.cm-screen::before{content:none}
 @container monitor (max-width:740px) and (min-height:720px){
  .mc .cm-recent .cm-item:nth-of-type(4){display:grid}
 }
+.mc-dot[data-status=warning]{color:var(--warn);background:#f49c171a}
+.mc .cm-hero{gap:clamp(4px,1.45cqh,14px);justify-content:space-evenly}
+.mc .cm-hero .cm-model strong{font-size:clamp(20px,8cqw,38px)}
+.mc .cm-hero .cm-model strong.long{font-size:clamp(16px,6.4cqw,30px)}
+@container monitor (max-height:585px){
+  .mc .cm-history{padding-block:7px;gap:6px}
+  .mc .cm-pair-bar{padding:3px 7px}
+  .mc .cm-hero{gap:5px}
+}
+@container monitor (max-height:435px){
+  .mc .cm-history .cm-pair-bar{display:none}
+  .mc .cm-history>small{display:none}
+  .mc .cm-hero{gap:3px}
+}
+@container monitor (width >= 741px) and (height > 545px){
+  .mc .cm-recent{padding-top:16px}
+  .mc .cm-recent .cm-item{min-height:clamp(46px,8.5cqh,75px)}
+}
+.cm-recent .cm-item span .cm-item-sub{display:none}
+@container monitor (width >= 741px) and (height > 545px){
+ .mc .cm-recent .cm-item span .cm-item-sub{display:block;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;font-size:11.5px;margin-top:2px}
+}

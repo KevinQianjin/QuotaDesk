@@ -3,7 +3,8 @@ import {Activity,ArrowDown,ArrowUp,ArrowUpRight,Bell,Check,ChevronRight,Clock3,F
 import {Btn,Logo,Modal,Surface,Toggle} from './common'
 import {t} from './bridge'
 import {Inspector} from './Inspector'
-import {age,alertNames,command,model,save,source,state,status,strength,useStartSignal,type MonitorState,type Platform,type Observation} from './inspectorLogic'
+import {marker,parameterName} from './conversations'
+import {age,runtime,alertNames,command,model,save,source,strength,useStartSignal,type MonitorState,type Platform,type Observation} from './inspectorLogic'
 import './center.css'
 
 const platforms:Platform[]=['Codex','Antigravity','DeepSeek']
@@ -36,14 +37,14 @@ function Sources({layout,close}:{layout:Layout,close:()=>void}){
   </Modal>
 }
 function Mark({r}:{r?:Observation}){
-  const kind=r?state(r):'empty'
-  return <i className="mc-dot" data-status={kind}>{kind==='match'?<Check/>:kind==='conflict'||kind==='incomplete'?<TriangleAlert/>:<Activity/>}</i>
+  const kind=r?marker(r):'empty'
+  return <i className="mc-dot" data-status={kind}>{kind==='match'?<Check/>:kind==='conflict'||kind==='warning'?<TriangleAlert/>:<Activity/>}</i>
 }
 function Summary({d,name,now,select,mini=false}:{d:MonitorState,name:Platform,now:number,select:Open,mini?:boolean}){
   const r=d.rows[0],signal=useStartSignal(d.signal),hint=disabled(d),newest=signal||r
   const power=newest?.effort
   const value=hint||signal?.model||(r?model(r):t('Waiting for activity','等待新請求'))
-  const label=hint?evidence(name):d.alert?alertNames()[d.alert]:signal?t('New request','收到新請求'):r?status(r):evidence(name)
+  const label=hint?evidence(name):d.alert?alertNames()[d.alert]:signal?t('New request','收到新請求'):r?parameterName(r):evidence(name)
   if(mini)return <button className="mc-strip" title={name+' · '+label} onClick={()=>select(name,d.alertId||undefined)}>
     <Logo id={name}/><b>{value}</b><small>{!hint&&strength(power||null)}</small>{d.alert?<Bell/>:<Mark r={hint||signal?undefined:r}/>}</button>
   return <Surface className={'mc-tile mc-'+name}>
@@ -52,20 +53,20 @@ function Summary({d,name,now,select,mini=false}:{d:MonitorState,name:Platform,no
       <span className="mc-main"><strong>{value}</strong>
         {!hint&&newest&&<small>{power?strength(power):t('Effort unavailable','未取得強度')}</small>}</span>
       <span className="mc-description" data-alert={!!d.alert}>{d.alert?<Bell/>:<Mark r={hint||signal?undefined:r}/>}<span>{label}</span></span>
-      <span className="mc-time">{hint?'':signal?t('New request','收到新請求'):t('Idle','閒置')}{!hint&&newest?' · '+age(newest.at,now):''}</span>
+      <span className="mc-time">{hint?'':signal?t('New request','收到新請求'):runtime(r?.activity)||t('Idle','閒置')}{!hint&&newest?' · '+age(newest.at,now):''}</span>
     </button>
   </Surface>
 }
 function Log({d,open,now}:{d:CenterData,open:Open,now:number}){
   const [warnings,filter]=useState(false)
-  const feed=d.layout.order.flatMap(name=>d[name].rows.map(r=>({name,r}))).filter(x=>!warnings||x.r.flags.length>0).sort((a,b)=>b.r.at-a.r.at).slice(0,32)
+  const feed=d.layout.order.flatMap(name=>d[name].rows.map(r=>({name,r}))).filter(x=>!warnings||x.r.flags.some(f=>f!=='child')).sort((a,b)=>b.r.at-a.r.at).slice(0,32)
   return <Surface className="mc-feed">
     <header><Clock3/><b>{t('Recent activity','最近動態')}</b><button aria-pressed={warnings} onClick={()=>filter(!warnings)}>
       <Filter/>{t('Changes only','只看變化')}</button></header>
     <div className="scroll">{feed.length?feed.map(({name,r})=>
       <button key={name+r.id} className="mc-log" onClick={()=>open(name,r.id)}>
         <Logo id={name}/><strong>{model(r)}</strong><span>{strength(r.effort)}</span>
-        <small data-alert={r.flags.length>0}>{r.flags.length?alertNames()[r.flags[0]]:status(r)}</small>
+        <small data-alert={r.flags.length>0}>{r.flags.length?alertNames()[r.flags[0]]:parameterName(r)}</small>
         <time>{age(r.at,now)}</time><ChevronRight/>
       </button>):<div className="mc-empty"><Layers3/>{warnings?t('No changes recorded','暫無變化'):t('Choose a platform above to connect it.','選取上方平台即可連接來源。')}</div>}</div>
   </Surface>

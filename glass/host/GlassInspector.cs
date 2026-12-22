@@ -19,6 +19,7 @@ namespace QuotaDesk
         }
         private InspectorOptions inspectorOptions;
         private InspectorSessions inspectorReader;
+        private CodexSummary.Status inspectorSummary;
         private InspectorMatch.Record[] inspectorItems=new InspectorMatch.Record[0];
         private CancellationTokenSource inspectorJob;
         private DateTime inspectorNext;
@@ -33,7 +34,7 @@ namespace QuotaDesk
             return new{
                 local=prefs.Folder!=null,hooks=prefs.Hooks,behavior=prefs.Behavior,days=prefs.RetainDays,
                 prefs=PreferencesForMonitor,alert=badgeKind,alertId=monitorAlertId,version=monitorVersion,gap=monitorGap,
-                platform="Codex",paused=prefs.Paused,folder=prefs.Folder??InspectorSessionsPath,cache=InspectorDirectory,
+                platform="Codex",summaries=prefs.Summaries,summaryInfo=inspectorSummary,paused=prefs.Paused,folder=prefs.Folder??InspectorSessionsPath,cache=InspectorDirectory,
                 file=setup.FileName,setup=inspectorSetup??"absent",snippet=prefs.Hooks?setup.Snippet:null,
                 busy=inspectorJob!=null,last=inspectorLast,error=inspectorError,received=inspectorHaveHooks,rows=inspectorItems,signal=monitorSignal,compact=false
             };
@@ -45,7 +46,7 @@ namespace QuotaDesk
             if(monitorHookWatch!=null){monitorHookWatch.Dispose();monitorHookWatch=null;}
             monitorSignal=null;monitorAlerts=new MonitorAlerts();monitorGap=false;badgeKind=null;monitorAlertId=null;
             if(inspectorJob!=null)inspectorJob.Cancel();
-            inspectorJob=null;inspectorReader=null;inspectorItems=new InspectorMatch.Record[0];
+            inspectorJob=null;inspectorReader=null;inspectorSummary=null;inspectorItems=new InspectorMatch.Record[0];
             inspectorHaveHooks=false;inspectorSetup=null;inspectorError=null;inspectorLast=0;
             inspectorNext=DateTime.MinValue;
         }
@@ -72,7 +73,7 @@ namespace QuotaDesk
             var setup=HookSetup();
             if(!prefs.Active && !prefs.Hooks && !File.Exists(Path.Combine(dir,InspectorHook.Helper)))return;
             if(prefs.Active)WatchMonitorSources();
-            if(inspectorReader==null)inspectorReader=new InspectorSessions();
+            if(inspectorReader==null)inspectorReader=new InspectorSessions(prefs.Summaries);
             var reader=inspectorReader;
             var job=CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
             var token=job.Token;
@@ -82,6 +83,7 @@ namespace QuotaDesk
             bool received=false;
             var started=monitorStarted;
             InspectorMatch.StartSignal signal=null;
+            CodexSummary.Status summary=null;
             try{
                 var result=await Task.Run(()=>{
                     var entries=new List<InspectionEvent>();
@@ -104,6 +106,11 @@ namespace QuotaDesk
                     signal=InspectorMatch.RecentStart(prefs,entries,hooks,started,checkedAt);
                     long since=checkedAt-prefs.RetainDays*86400000L;
                     var rows=InspectorMatch.Build(prefs,entries,hooks).Where(r=>r.at>=since).ToArray();
+                    if(prefs.Active && prefs.Summaries && folder!=null && error==null){
+                        try{summary=reader.Summaries.Apply(folder,rows,entries,token);}
+                        catch(OperationCanceledException){throw;}
+                        catch(Exception){summary=new CodexSummary.Status{index="unavailable",database="unavailable"};}
+                    }
                     MonitorRules.Analyze(rows,monitor,prefs.Behavior);
                     return rows;
                 },token);
@@ -111,14 +118,14 @@ namespace QuotaDesk
                     // Changing alert preferences doesn't restart an in-flight disk read.
                     monitor=PreferencesForMonitor;
                     if(prefs.Monitor!=inspectorOptions.Monitor)MonitorRules.Analyze(result,monitor,prefs.Behavior);
-                    inspectorError=error;inspectorItems=result;inspectorSetup=install;
+                    inspectorSummary=summary;inspectorError=error;inspectorItems=result;inspectorSetup=install;
                     inspectorLast=DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();inspectorHaveHooks=received;
                     monitorSignal=signal!=null && signal.Fresh(inspectorLast)?signal:null;
                 }
             }catch(OperationCanceledException){}
             catch(Exception){
                 if(inspectorJob==job){
-                    inspectorError="read";monitorSignal=null;inspectorItems=new InspectorMatch.Record[0];inspectorHaveHooks=false;
+                    inspectorError="read";inspectorSummary=null;monitorSignal=null;inspectorItems=new InspectorMatch.Record[0];inspectorHaveHooks=false;
                 }
             }
             finally{
@@ -127,7 +134,7 @@ namespace QuotaDesk
                     inspectorJob=null;inspectorNext=DateTime.UtcNow.AddSeconds(10);
                     if(!closing && !resourcesDisposed && monitorEntry!=null){
                         var now=DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-                        var eligible=inspectorItems.Where(r=>r.exact && r.at<now-30000 && r.at>now-900000).Take(3).ToArray();
+                        var eligible=inspectorItems.Where(r=>!r.child && r.exact && r.at<now-30000 && r.at>now-900000).Take(3).ToArray();
                         monitorGap=prefs.Active && prefs.Hooks && folder!=null && eligible.Length==3 &&
                             (eligible.All(r=>r.hook==null) || eligible.All(r=>r.local==null));
                         bool offline=inspectorError!=null || monitorGap || (prefs.Hooks && (install=="blocked" || install=="changed"));
@@ -165,7 +172,14 @@ namespace QuotaDesk
                     if(value.Length>8192)return;
                     var updated=new JavaScriptSerializer().Deserialize<MonitorPrefs>(value);
                     if(updated==null || !updated.Valid())return;
+                    if(!prefs.Summaries)updated.widgetTitle=false;
                     prefs.Monitor=updated;break;
+                case "summaries":
+                    if(old.Folder==null || (value!="true" && value!="false"))return;
+                    if(value=="true" && !ApproveInspector(
+                        "Read conversation titles, project labels and agent relationships from local Codex sessions, session_index.jsonl and state_*.sqlite? These names stay in memory. The widget has a separate title switch.",
+                        "唯讀檢視本機 Codex 工作階段、session_index.jsonl 和 state_*.sqlite 的對話標題、專案名稱及代理關係？名稱只保留在記憶體，懸浮窗標題需另外開啟。"))return;
+                    prefs.Summaries=value=="true";break;
                 case "days":
                     if(!new[]{"1","3","7","14","30"}.Contains(value))return;
                     prefs.Days=int.Parse(value);break;
@@ -201,6 +215,7 @@ namespace QuotaDesk
                         if(old.Folder==null && !old.Hooks)prefs.Behavior=true;
                         prefs.Official=true;
                     }else{prefs.Official=false;prefs.Behavior=false;}
+                    if(prefs.Folder!=old.Folder)prefs.Summaries=false;
                     prefs.Paused=false;
                     break;
                 case "behavior":case "pause":
@@ -228,6 +243,9 @@ namespace QuotaDesk
                     using(InspectorHook.Lock(dir))File.Delete(Path.Combine(dir,InspectorHook.Cache));
                     break;
                 default:return;
+                }
+                if(!prefs.Summaries && prefs.Monitor!=null && prefs.Monitor.widgetTitle){
+                    prefs.Monitor=prefs.Monitor.WithoutTitle();
                 }
                 using(InspectorHook.Lock(dir)){
                     if(command=="days" && File.Exists(Path.Combine(dir,InspectorHook.Cache)))

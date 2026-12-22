@@ -249,7 +249,9 @@ namespace QuotaDesk
                     if(studio!=null && !studio.IsDisposed && studio.ReviewPending && action!="confirm" && action!="cancel")return;
                     switch(action){
                         case "page":GlassPage(value);return;
-                        case "popMonitor":if(value=="Antigravity" || value=="DeepSeek")ShowCenter(value);return;
+                        case "popMonitor":
+                            if(value=="Antigravity" || value=="DeepSeek")ShowCenter(value,value=="DeepSeek" && extra=="keys"?"keys":null);
+                            return;
                         case "inspect":
                             if(page=="monitor"){CenterCommand(value,extra,true);PresentMonitor();}
                             break;

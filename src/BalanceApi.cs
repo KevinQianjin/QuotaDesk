@@ -23,7 +23,8 @@ namespace QuotaDesk
     internal sealed class BalanceError : Exception
     {
         public DateTime? RetryUtc { get; private set; }
-        public BalanceError(string message, DateTime? retry = null) : base(message) { RetryUtc = retry; }
+        public int Status { get; private set; }
+        public BalanceError(string message, DateTime? retry = null,int status=0) : base(message) { RetryUtc = retry; Status=status; }
     }
 
     [DataContract]
@@ -83,6 +84,31 @@ namespace QuotaDesk
             return new BalanceSnapshot { Available = d.Available > 0, Balances = new List<Money> { money } };
         }
 
+#if LIQUID
+        [DataContract] private sealed class Catalog {
+            [DataMember(Name="data",IsRequired=true)] public Model[] Items=null;
+        }
+        [DataContract] private sealed class Model {
+            [DataMember(Name="id",IsRequired=true)] public string Id=null;
+        }
+        internal async Task<string[]> ModelsAsync(string key,CancellationToken cancel)
+        {
+            if(kimi)throw new InvalidOperationException();
+            using(var request=new HttpRequestMessage(HttpMethod.Get,"https://api.deepseek.com/models")){
+                request.Headers.Authorization=new AuthenticationHeaderValue("Bearer",key);
+                request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+                using(var response=await client.SendAsync(request,cancel).ConfigureAwait(false)){
+                    ValidateResponse(response);
+                    using(var body=await response.Content.ReadAsStreamAsync().ConfigureAwait(false)){
+                        var catalog=(Catalog)new DataContractJsonSerializer(typeof(Catalog)).ReadObject(body);
+                        if(catalog==null || catalog.Items==null || catalog.Items.Length>512 ||
+                            catalog.Items.Any(x=>x==null || !InspectorHook.ValidModel(x.Id) || x.Id==key))throw new InvalidDataException();
+                        return catalog.Items.Select(x=>x.Id).Distinct().OrderBy(x=>x,StringComparer.Ordinal).ToArray();
+                    }
+                }
+            }
+        }
+#endif
         public async Task<BalanceSnapshot> ReadAsync(string key, string connectionId, CancellationToken cancel, bool international = false)
         {
             Uri endpoint = kimi ? new Uri(international ? "https://api.moonshot.ai/v1/users/me/balance" : "https://api.moonshot.cn/v1/users/me/balance") : Endpoint;
@@ -92,20 +118,7 @@ namespace QuotaDesk
                 request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
                 using (var response = await client.SendAsync(request, cancel).ConfigureAwait(false))
                 {
-                    int code = (int)response.StatusCode;
-                    if (code == 401 || code == 403) throw new BalanceError(kimi ? "請確認金鑰有效，且屬於所選的 Moonshot 平台。" : "金鑰無效或沒有查詢權限。");
-                    if (code == 429 || (code == 503 && response.Headers.RetryAfter != null))
-                    {
-                        var hint = response.Headers.RetryAfter;
-                        var now = DateTime.UtcNow;
-                        DateTime retry = now.AddMinutes(Services.ApiMinutes);
-                        if (hint != null && hint.Date.HasValue && hint.Date.Value.UtcDateTime > retry) retry = hint.Date.Value.UtcDateTime;
-                        if (hint != null && hint.Delta.HasValue && hint.Delta.Value > retry - now)
-                            retry = hint.Delta.Value >= DateTime.MaxValue - now ? DateTime.MaxValue.AddDays(-1) : now + hint.Delta.Value;
-                        throw new BalanceError("服務要求稍後重試，可於 " + LocalTime.Display(retry) + " 再更新。", retry);
-                    }
-                    if (response.StatusCode != HttpStatusCode.OK)
-                        throw new BalanceError("餘額查詢失敗（HTTP " + code + "）。");
+                    ValidateResponse(response);
                     try
                     {
                         using (Stream json = await response.Content.ReadAsStreamAsync().ConfigureAwait(false))
@@ -126,6 +139,24 @@ namespace QuotaDesk
                     catch (InvalidDataException) { throw new BalanceError("官方回應缺少完整的餘額資料。"); }
                 }
             }
+        }
+
+        private void ValidateResponse(HttpResponseMessage response)
+        {
+            int code = (int)response.StatusCode;
+            if (code == 401 || code == 403) throw new BalanceError(kimi ? "請確認金鑰有效，且屬於所選的 Moonshot 平台。" : "金鑰無效或沒有查詢權限。",null,code);
+            if (code == 429 || (code == 503 && response.Headers.RetryAfter != null))
+            {
+                var hint = response.Headers.RetryAfter;
+                var now = DateTime.UtcNow;
+                DateTime retry = now.AddMinutes(Services.ApiMinutes);
+                if (hint != null && hint.Date.HasValue && hint.Date.Value.UtcDateTime > retry) retry = hint.Date.Value.UtcDateTime;
+                if (hint != null && hint.Delta.HasValue && hint.Delta.Value > retry - now)
+                    retry = hint.Delta.Value >= DateTime.MaxValue - now ? DateTime.MaxValue.AddDays(-1) : now + hint.Delta.Value;
+                throw new BalanceError("服務要求稍後重試，可於 " + LocalTime.Display(retry) + " 再更新。", retry,code);
+            }
+            if (response.StatusCode != HttpStatusCode.OK)
+                throw new BalanceError("餘額查詢失敗（HTTP " + code + "）。",null,code);
         }
 
         public void Dispose() { client.Dispose(); }

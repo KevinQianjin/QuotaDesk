@@ -224,10 +224,13 @@ namespace QuotaDesk
             if(inspectorOptions==null || !PreferencesForMonitor.widget ||
                 (!inspectorOptions.Hooks && inspectorOptions.Folder==null))return null;
             var r=inspectorItems.FirstOrDefault();
-            string state=inspectorOptions.Paused?"paused":inspectorError!=null && r==null?"offline":MonitorRules.State(r);
+            string state=inspectorOptions.Paused?"paused":inspectorError!=null?"offline":MonitorRules.State(r);
             var prefs=PreferencesForMonitor;
             if(state=="conflict" && (prefs.level==0 || !prefs.alerts.Contains("conflict")))state="empty";
-            return new{state=state,signal=monitorSignal,kind=badgeKind,level=prefs.level,at=r==null?0:r.at,
+            return new{state=state,signal=monitorSignal,
+                    context=MonitorRules.WidgetContext(inspectorItems,inspectorOptions.Summaries && prefs.widgetTitle),
+                    parameters=r==null?null:r.parameters,link=r==null?null:r.link,
+                    startParameters=MonitorRules.StartParameters(monitorSignal,prefs,inspectorItems),kind=badgeKind,level=prefs.level,at=r==null?0:r.at,
                 model=r==null?null:r.request??r.turnModel,effort=r==null?null:r.effort};
         }
         [DllImport("shell32.dll")]
@@ -250,9 +253,11 @@ namespace QuotaDesk
             if(prefs.level<2)return;
             int i=Array.IndexOf(MonitorPrefs.Types,kind);
             var labels=Loc.English?
-                new[]{"Request sources disagree","Outside expected settings","Request model changed","Lower effort","Higher effort","Effort changed","Context window shrank","Lower reasoning token count","Longer response time","Source unavailable","Source restored","Request incomplete","Retry","Cache hits decreased","More errors","Subagent activity","Slower first response"}:
-                new[]{"請求來源有差異","與預期設定不同","請求型號變更","思考強度降低","思考強度提高","思考模式變更","上下文容量縮小","推理 Token 變少","回覆耗時增加","資料來源無法使用","資料來源已恢復","請求未完成","重試","快取命中率下降","錯誤率升高","子代理活動","首次回應變慢"};
+                new[]{"Request sources disagree","Outside expected settings","Request model changed","Lower effort","Higher effort","Effort changed","Context window shrank","Lower reasoning token count","Longer response time","Source unavailable","Source restored","Request incomplete","Retry","Cache hits decreased","More errors","Subagent activity","Slower first response","Shorter thinking field"}:
+                new[]{"請求來源有差異","與預期設定不同","請求型號變更","思考強度降低","思考強度提高","思考模式變更","上下文容量縮小","推理 Token 變少","回覆耗時增加","資料來源無法使用","資料來源已恢復","請求未完成","重試","快取命中率下降","錯誤率升高","子代理活動","首次回應變慢","思考欄位字數持續減少"};
             string label=test?(Loc.English?"Test notification":"測試通知"):labels[i];
+            if(row!=null && row.effortSource=="model-tier" && (kind=="down" || kind=="up" || kind=="change"))
+                label=Loc.English?"Model tier changed":"模型檔位變化";
             string details=row==null?(Loc.English?"Open Model Monitor for details.":"開啟監測中心查看詳情。"):
                 String.Join(" · ",new[]{row.request??row.turnModel,row.effort,row.thread.Substring(0,6)}.Where(x=>x!=null));
             balloonTarget=partner==null?"Codex":partner.name;balloonRow=id;

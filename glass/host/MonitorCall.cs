@@ -30,7 +30,7 @@ namespace QuotaDesk
                 effort=ActivityDatum.Power(effort=="off"?"none":effort)};
             if(deep && row.model!=null){
                 long now=ActivityJournal.Now;
-                start=new InspectorMatch.StartSignal{at=now,until=now+5000,model=row.model,effort=row.effort};
+                start=new InspectorMatch.StartSignal{at=now,until=now+5000,scope=hash,model=row.model,effort=row.effort};
                 System.Threading.Interlocked.Exchange(ref latest,this);
             }
         }

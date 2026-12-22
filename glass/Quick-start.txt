@@ -1,4 +1,4 @@
-QuotaDesk 4.3.0   |   Liquid Glass   |   Windows x64
+QuotaDesk 4.4.0   |   Liquid Glass   |   Windows x64
 
 1. Save your work. In the system tray, quit any older copy of QuotaDesk.
    Back up %LOCALAPPDATA%\QuotaDesk and any project folders kept elsewhere.
@@ -30,7 +30,16 @@ Select Monitor next to Overview, Workspace, Studio and Files. Choose a platform
 to connect it. Use Open window or start ModelMonitor.exe for a separate view.
 Pin it or use the diagonal arrows for compact mode. Esc expands the window.
 AntigravityCheck.exe checks recent local files without installing hooks.
-Antigravity uses local labels only. DeepSeek covers new QuotaDesk API calls
+Keep the old cache when upgrading. With both sources on, Antigravity rechecks
+retained calls automatically. Open History > Unlinked for pairing diagnostics.
+History > Provisional shows a single likely reply awaiting its next boundary.
+The widget check compares model and effort even if some usage is missing.
+A check cannot verify how the server executed a request.
+Read positions and step metadata are in the Antigravity cache under step-index.
+Antigravity links eligible steps automatically. Select a row for the link
+source, model tier and elapsed time. Local summaries require separate opt-in.
+DeepSeek > API keys lets you check balances and models for multiple keys.
+Lookup keys do not change the workspace key. DeepSeek covers new QuotaDesk API calls
 after opt-in. Check each platform's Settings for sources and notifications.
 
 Codex
@@ -42,6 +51,13 @@ install or update the receiver if needed. Review both commands yourself in
 Codex Settings > Hooks, then complete a local turn. Existing permissions carry
 over. Use Settings > Notifications for alert strength and quiet hours.
 The model is a request label. Effort comes from the matching local turn.
+Open History > Conversations and expand a conversation, then a turn.
+An exact link requires matching conversation, turn and response IDs.
+A provisional link can change as more records arrive. Open the row to see why.
+Settings > Data sources > Local conversation summaries adds titles, projects
+and subagent links. Titles stay in memory. To include them in the widget,
+enable Show conversation titles in widget separately under Settings.
+Both title switches are off by default. Hover on the model line for details.
 Click the model line in the expanded widget to reopen the monitor.
 Read Model-Inspector.md for storage, comparison limits and removal.
 
@@ -85,7 +101,13 @@ some specialist controls and the 3D engine stay native. WebView2 data lives in
 9. 頂部主導覽「監測中心」與「總覽、工作台、會議室、文件」並列。選擇平台後連接資料來源。
    按「獨立開啟」或執行 ModelMonitor.exe 可另開視窗。CodexMonitor.exe 直接進入 Codex 分頁。
    AntigravityCheck.exe 可唯讀檢查近期本機記錄。Antigravity 只比對本機標籤。
-   DeepSeek 僅涵蓋啟用後由 QuotaDesk 發出的 API 請求。各平台可在自己的設定內管理提醒。
+   升級時請保留快取。已開啟雙來源的會自動重新核對。可到歷史 > 未合併查看原因。
+   「歷史 → 暫時關聯」可查看等待確認的唯一候選。若新資料有衝突，會自動拆回兩列。
+   懸浮窗綠勾只表示型號與推理設定符合，用量未齊也能顯示，無法證明伺服器實際執行情況。
+   逐檔進度與步驟摘要存於 Antigravity 快取下的 step-index 資料夾。
+   Antigravity 可自動關聯符合條件的步驟，點開可查看關聯依據、思考檔位與耗時。
+   本機對話摘要需另行開啟。DeepSeek → API 金鑰可分別查餘額和型號，不更改工作台連線。
+   DeepSeek 請求監測僅涵蓋啟用後由 QuotaDesk 發出的 API 請求。各平台可在自己的設定內管理提醒。
    點右上角的斜箭頭切換精簡視窗，按圖釘置頂。按 Esc 展開。
    「收到新請求」最多顯示五秒。「閒置」表示近期沒有新的開始訊號，長任務仍可能執行中。
    有記錄時，畫面會保留最近的型號與本輪思考強度。
