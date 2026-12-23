@@ -1,0 +1,5 @@
+2f52bb3cd9acc14d10b8aaf7746147aebd820a9b28204f4fff6fc770739e9d9f  QuotaDesk-4.5.0-Setup.exe
+2db92567f9bfda1104251db691781df0a60d6f452a60fe0b2381e30c97b462a6  QuotaDesk-4.5.0-Windows-x64.zip
+6da91e92214947cd73f7cbfa0284db1d0c203309894694d90fd23575681e03e6  QuotaDesk-4.5.0-Source.zip
+036a732633a2f2faf240db74e3c3797c602015fd30b26f352147c57b8e024e66  QuotaDesk-4.5.0-Quick-start.txt
+5ee359d1e36c58955c228ddb8fa46ea9ae5868f81cbef24a64a4ebbdfb4e5d9a  QuotaDesk-4.5.0-Model-Inspector.md

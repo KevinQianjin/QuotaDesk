@@ -1,0 +1,136 @@
+QuotaDesk 4.5.0   |   Liquid Glass   |   Windows x64
+
+1. Save your work. In the system tray, quit any older copy of QuotaDesk.
+   Back up %LOCALAPPDATA%\QuotaDesk and any project folders kept elsewhere.
+   This release uses your existing records and workspaces.
+2. Run Setup. On first install, accept the default folder, enter a path such as
+   D:\Apps\QuotaDesk or select Browse. Choose Next, check the location and click Install.
+   Open Start > QuotaDesk. You can skip the guide.
+3. Open QuotaDesk.exe on Windows 10 or 11 x64 with .NET Framework 4.7.2 or later.
+   Microsoft Edge WebView2 Runtime is required for the glass interface.
+   Official runtime   https://developer.microsoft.com/microsoft-edge/webview2/
+4. Use Settings > Floating widget > Show widget to turn on the compact view.
+   Hover to expand. Drag the dots to move it in Free placement. Right-click for settings.
+   Choose S, M, L or XL. The default is M. On smaller screens, use the page arrows.
+   Frosted glass adds contrast. Turn it off and lower Opacity for a clearer lens.
+   The desktop and apps beneath the widget show through the transparent surface.
+   The widget never captures, samples or blurs the desktop itself. Click-through
+   and devices without composition use ordinary window opacity.
+   If click-through is enabled, return to Settings in the main window to turn it off.
+5. Use Settings > Appearance for language, theme, motion and the glass effect.
+   Balanced adapts to graphics support. Lite uses static surfaces. Liquid Glass requests
+   the full effect, including on slower devices. The taskbar notification area uses
+   Windows icons. Keyboard shortcuts include Ctrl+, for settings and Ctrl+K for commands.
+6. Use Workspace to select a project, provider or team. Ctrl+Enter submits.
+   Model requests may transmit your selected content or incur charges.
+   This build adds no remote UI server. Provider access keeps the previous settings.
+7. For the classic view, go to Settings > App & updates. Return from the tray.
+   Keep your backups until you have checked your projects and settings.
+   Check for updates here or turn on startup checks. GitHub receives the check.
+   Download and installation require confirmation. Run Setup again to repair.
+   Default program folder   %LOCALAPPDATA%\Programs\QuotaDesk
+   Personal data            %LOCALAPPDATA%\QuotaDesk
+   Updates and repairs reuse the installed folder. To move the program,
+   uninstall it, keep your data and run Setup again.
+   Remove QuotaDesk from Windows Settings > Apps. Keeping your data is the default.
+   For a portable copy, extract the whole ZIP and start QuotaDesk.exe.
+
+Model Monitor
+Select Monitor next to Overview, Workspace, Studio and Files. Choose a platform
+to connect it. Use Open window or QuotaDesk.exe --monitor for a separate view.
+Pin it or use the diagonal arrows for compact mode. Esc expands the window.
+Settings > App & updates > Antigravity diagnostics checks local data offline.
+Keep the old cache when upgrading. With both sources on, Antigravity rechecks
+retained calls automatically. Open History > Unlinked for pairing diagnostics.
+History > Provisional shows a single likely reply awaiting its next boundary.
+The widget check compares model and effort even if some usage is missing.
+A check cannot verify how the server executed a request.
+Read positions and step metadata are in the Antigravity cache under step-index.
+Antigravity links eligible steps automatically. Select a row for the link
+source, model tier and elapsed time. Local summaries require separate opt-in.
+DeepSeek > API keys lets you check balances and models for multiple keys.
+Lookup keys do not change the workspace key. DeepSeek covers new QuotaDesk API calls
+after opt-in. Check each platform's Settings for sources and notifications.
+
+Codex
+QuotaDesk.exe --monitor-codex opens the Codex view directly.
+New request lasts up to five seconds. Idle means there is no recent start signal.
+A long task may still be running. The last recorded model and effort remain visible.
+Select Connect both sources and check the paths. Under Settings > Data sources,
+install or update the receiver if needed. Review both commands yourself in
+Codex Settings > Hooks, then complete a local turn. Existing permissions carry
+over. Use Settings > Notifications for alert strength and quiet hours.
+The model is a request label. Effort comes from the matching local turn.
+Open History > Conversations and expand a conversation, then a turn.
+An exact link requires matching conversation, turn and response IDs.
+A provisional link can change as more records arrive. Open the row to see why.
+Settings > Data sources > Local conversation summaries adds titles, projects
+and subagent links. Titles stay in memory. To include them in the widget,
+enable Show conversation titles in widget separately under Settings.
+Both title switches are off by default. Hover on the model line for details.
+Click the model line in the expanded widget to reopen the monitor.
+Read Model-Inspector.md for storage, comparison limits and removal.
+
+Workspace and quota shortcuts
+Press Ctrl+K for Work handoff, Review usage or Budget & output limit.
+If a work page is still loading after 5 seconds, Retry reloads its view only.
+Classic view opens the native controls. Esc closes the current dialog first.
+In Settings > Alerts & tools, a reference amount optionally scales money rings.
+Set it to zero for a neutral outline. Changing this value never changes billing.
+Select the arrows on a quota card to remember a reporting period on this device.
+
+Open Team and roles from the workspace or Studio. Use the three tabs for
+members, workflow and templates. Select a person to set their model or role.
+Use All controls to search workspace commands. The widget steps out of the way
+while a dialog is open. Windows pickers, credentials, confirmation prompts,
+some specialist controls and the 3D engine stay native. WebView2 data lives in
+%LOCALAPPDATA%\QuotaDesk\WebView2. This release is unsigned.
+
+繁體中文
+
+1. 先儲存工作，從 Windows 系統匣結束舊版。備份 %LOCALAPPDATA%\QuotaDesk
+   及另外儲存的專案資料夾。新版會沿用原來的記錄和專案。
+2. 首次安裝時，可沿用預設位置、輸入路徑（如 D:\Apps\QuotaDesk），或按「瀏覽」選擇資料夾。
+   按「下一步」確認位置，再按「安裝」。從開始功能表開啟 QuotaDesk。首次引導可以略過。
+   需要 Windows 10 或 11 x64、.NET Framework 4.7.2 或更新版本與 WebView2。
+3. 點右上角齒輪，在 Appearance → Language 選「繁體中文」。
+   在「設定 → 懸浮窗」開啟浮窗。自由模式可拖曳圓點，滑過顯示數值，右鍵開設定。
+   大小有 S、M、L、XL，預設 M。畫面太矮時，可按箭頭翻頁。
+   「霧面玻璃」會加強浮窗對比。關閉後降低「不透明度」，可更清楚看到下方的視窗與桌布。
+   玻璃效果只作用於浮窗圖層。滑鼠穿透或不支援透明合成時，使用一般視窗透明度。
+   程式不會擷取桌面影像。如果開了滑鼠穿透，從主視窗的懸浮窗設定關閉即可。
+4. 「外觀」可切換主題、動態與玻璃效果。卡頓時選「輕量」。
+   工作列通知區使用系統圖示。工作台送出模型請求可能會傳送所選內容及產生費用。
+5. 在「工作台」或「會議室」開啟團隊分工，選取成員即可設定角色、型號和人物。
+   執行與驗收、團隊模板分成獨立分頁。「完整工作台控制項」可搜尋功能。開啟對話框時浮窗會暫時隱藏。
+6. 「設定 → 應用程式與更新」可切換經典介面、查看位置、檢查更新及開啟診斷。
+   自動檢查和測試版預設關閉。檢查時連線 GitHub，下載與安裝均需確認。
+   預設安裝位置為 %LOCALAPPDATA%\Programs\QuotaDesk，資料仍在 %LOCALAPPDATA%\QuotaDesk。
+   更新與修復會沿用安裝位置。若要換位置，請先移除程式並保留資料，再重新安裝。
+   重跑安裝檔可修復程式。從 Windows 設定移除時預設保留資料，工作文件不列入清理。
+   使用免安裝版時，請將 ZIP 完整解壓到新資料夾再開啟 QuotaDesk.exe。
+7. 按 Ctrl+K 搜尋「交接」、「核對用量」或「預算」。工作頁超過 5 秒未顯示內容時，
+   可按「重試」只重載畫面，或選「相容介面」。按 Esc 先關閉最上層選單或視窗。
+8. 「設定 → 提醒與工具」可選填餘額圓環的參考金額。填 0 恢復中性外圈。這項設定不影響計費。
+   點額度卡片的左右箭頭切換週期，程式會在本機記住上次選擇。
+
+9. 頂部主導覽「監測中心」與「總覽、工作台、會議室、文件」並列。選擇平台後連接資料來源。
+   按「獨立開啟」或執行 QuotaDesk.exe --monitor 可另開視窗。加上 --monitor-codex 直達 Codex。
+   「應用程式與更新 → Antigravity 本機診斷」可唯讀檢查近期記錄。Antigravity 只比對本機標籤。
+   升級時請保留快取。已開啟雙來源的會自動重新核對。可到歷史 > 未合併查看原因。
+   「歷史 → 暫時關聯」可查看等待確認的唯一候選。若新資料有衝突，會自動拆回兩列。
+   懸浮窗綠勾只表示型號與推理設定符合，用量未齊也能顯示，無法證明伺服器實際執行情況。
+   逐檔進度與步驟摘要存於 Antigravity 快取下的 step-index 資料夾。
+   Antigravity 可自動關聯符合條件的步驟，點開可查看關聯依據、思考檔位與耗時。
+   本機對話摘要需另行開啟。DeepSeek → API 金鑰可分別查餘額和型號，不更改工作台連線。
+   DeepSeek 請求監測僅涵蓋啟用後由 QuotaDesk 發出的 API 請求。各平台可在自己的設定內管理提醒。
+   點右上角的斜箭頭切換精簡視窗，按圖釘置頂。按 Esc 展開。
+   「收到新請求」最多顯示五秒。「閒置」表示近期沒有新的開始訊號，長任務仍可能執行中。
+   有記錄時，畫面會保留最近的型號與本輪思考強度。
+   Codex 首次使用可選「連接雙來源」並核對路徑。更新時沿用原有授權。
+   在「設定 → 資料來源」按需安裝或更新接收程式。在 Codex 的「設定 → Hooks」
+   審閱並核准兩項指令，然後在桌面版完成新一輪工作。
+   型號為請求標籤，思考強度取自同一輪的本機設定。「設定 → 異常提醒」可管理強度及勿擾。
+   點展開後懸浮窗的型號列即可回到監測視窗。詳見 Model-Inspector.md。
+
+   本版未經數位簽署。3D 引擎、檔案選取、金鑰和部分進階操作沿用原生視窗。

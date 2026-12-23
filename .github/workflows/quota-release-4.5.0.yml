@@ -1,0 +1,201 @@
+name: Verify QuotaDesk 4.5.0
+on:
+  push:
+    branches: ['release-files/v4.5.0']
+
+permissions:
+  contents: read
+
+env:
+  RELEASE_COMMIT: e5d82410be6d5ca85a5fc3db2b4624636e138614
+  RELEASE_TAG: v4.5.0
+  SUMS_SHA: 7fc8fafa466376b25900f2787e10e55492c7a7ffc5e31929a2733bdea5653d7b
+
+jobs:
+  windows:
+    if: github.repository == 'KevinQianjin/QuotaDesk' && !github.event.deleted
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - name: Match both archives to the tagged code
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          git init --quiet .
+          git fetch --quiet --depth=1 "https://github.com/$env:GITHUB_REPOSITORY.git" $env:GITHUB_SHA $env:RELEASE_COMMIT
+          if ($LASTEXITCODE) {throw 'Could not fetch the release files.'}
+          git -c core.autocrlf=false checkout --quiet --detach $env:GITHUB_SHA
+          if ($LASTEXITCODE) {throw 'Checkout failed.'}
+          git diff --exit-code $env:RELEASE_COMMIT HEAD -- .gitignore LICENSE README.md README.zh-TW.md assets build.cmd docs glass helper installer src tests tools .github/workflows/quota-release-3.0.0.yml
+          if ($LASTEXITCODE) {throw 'The app has changed since the release commit.'}
+          $files = "release-assets/$env:RELEASE_TAG"
+          if ((Get-FileHash "$files/SHA256SUMS.txt").Hash -ne $env:SUMS_SHA) {throw 'Checksum list mismatch.'}
+          foreach ($line in Get-Content "$files/SHA256SUMS.txt") {
+            $hash,$name=$line -split '  ',2
+            if ((Get-FileHash "$files/$name").Hash -ne $hash) {throw "File hash mismatch for $name"}
+          }
+          Expand-Archive "$files/QuotaDesk-4.5.0-Source.zip" source
+          Expand-Archive "$files/QuotaDesk-4.5.0-Windows-x64.zip" unpacked
+          $sources=@(git -c core.quotepath=false ls-files -- .gitignore LICENSE README.md README.zh-TW.md assets build.cmd docs glass helper installer src tests tools .github/workflows/quota-release-3.0.0.yml)
+          if ($LASTEXITCODE -or $sources.Count -ne 405) {throw 'Unexpected file count.'}
+          foreach ($file in $sources) {
+            if ((Get-FileHash -LiteralPath $file).Hash -ne (Get-FileHash -LiteralPath "source/QuotaDesk-4.5.0/$file").Hash) {throw "Source mismatch in $file"}
+          }
+          if ((Get-FileHash unpacked/Help/Quick-start.txt).Hash -ne (Get-FileHash "$files/QuotaDesk-4.5.0-Quick-start.txt").Hash) {throw 'Guide mismatch.'}
+          if ((Get-FileHash unpacked/Help/Model-Inspector.md).Hash -ne (Get-FileHash "$files/QuotaDesk-4.5.0-Model-Inspector.md").Hash) {throw 'Monitor guide mismatch.'}
+          Write-Output '::notice::Verified all 405 source files, release digests and both guides.'
+      - name: Install into a custom folder, verify the shortcuts, repair and remove
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $setup=(Resolve-Path "release-assets/$env:RELEASE_TAG/QuotaDesk-4.5.0-Setup.exe").Path
+          $target=Join-Path $env:RUNNER_TEMP '我的 Apps\QuotaDesk'
+          $profileRoot=Join-Path $env:LOCALAPPDATA 'QuotaDesk'
+          $marker=Join-Path $profileRoot 'installation-test.txt'
+          $shortcut=Join-Path ([Environment]::GetFolderPath('Programs')) 'QuotaDesk.lnk'
+          $default=Join-Path $env:LOCALAPPDATA 'Programs\QuotaDesk\QuotaDesk.exe'
+          if ((Test-Path $target) -or (Test-Path $default) -or (Test-Path $shortcut)) {throw 'Unexpected existing installation.'}
+          New-Item -Force -ItemType Directory $profileRoot | Out-Null
+          Set-Content $marker 'sample'
+          function Invoke-QuotaDeskSetup([string]$binary,[string]$options,[string]$step) {
+            $log=Join-Path $env:RUNNER_TEMP "$step.log"
+            $params='/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /LOG="'+$log+'" '+$options
+            $result=Start-Process -FilePath $binary -ArgumentList $params -PassThru -Wait
+            if ($result.ExitCode -ne 0) {
+              if (Test-Path $log) {Get-Content $log -Tail 18}
+              throw "$step failed with code $($result.ExitCode)"
+            }
+          }
+          Invoke-QuotaDeskSetup $setup ('/LANG=zhTW /DIR="'+$target+'"') 'install'
+          $exe=Join-Path $target 'QuotaDesk.exe'
+          $shell=New-Object -ComObject WScript.Shell
+          if (!(Test-Path $shortcut) -or $shell.CreateShortcut($shortcut).TargetPath -ne $exe) {throw 'Start menu shortcut mismatch.'}
+          $root=(Resolve-Path unpacked).Path
+          $payload=@(Get-ChildItem $root -File -Recurse)
+          if ($payload.Count -ne 9) {throw 'Unexpected package layout.'}
+          foreach ($file in $payload) {
+            $relative=[IO.Path]::GetRelativePath($root,$file.FullName)
+            if ((Get-FileHash (Join-Path $target $relative)).Hash -ne (Get-FileHash $file.FullName).Hash) {throw "Mismatch for $relative"}
+          }
+          $dll=Join-Path $target 'WebView2Loader.dll'
+          Remove-Item -LiteralPath $dll
+          Invoke-QuotaDeskSetup $setup '/LANG=en /UPDATE=1' 'repair'
+          if ((Test-Path $default) -or (Get-FileHash $dll).Hash -ne (Get-FileHash unpacked/WebView2Loader.dll).Hash) {throw 'Repair did not reuse the custom folder.'}
+          Invoke-QuotaDeskSetup (Join-Path $target 'Maintenance\unins000.exe') '' 'uninstall'
+          if ((Test-Path $exe) -or (Test-Path $shortcut) -or (Get-Content $marker) -ne 'sample') {throw 'Removal or profile retention failed.'}
+          Write-Output '::notice::Windows setup, Unicode destination, Start menu shortcut, payload, repair and keep-data removal passed.'
+      - name: Check all executable versions and launch the dashboard, classic view and monitor
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $exe=(Resolve-Path unpacked/QuotaDesk.exe).Path
+          if ((Get-FileHash $exe).Hash -ne '1aadbf3b2a18d3a5d82ec8b838cc62b58b5228568ce2422f9e9a4eb609ea6692') {throw 'Unexpected executable hash.'}
+          $metadata=(Get-Item $exe).VersionInfo
+          if ($metadata.FileVersion -ne '4.5.0.0' -or $metadata.ProductVersion -ne '4.5.0' -or $metadata.CompanyName -ne 'CHEN Qianjin' -or !$metadata.LegalCopyright) {throw 'Unexpected Windows version or attribution.'}
+          $version=[Reflection.AssemblyName]::GetAssemblyName($exe).Version.ToString()
+          if ($version -ne '4.5.0.0') {throw "Unexpected assembly version $version"}
+          Write-Output "::notice::Product $($metadata.ProductVersion), Windows file $($metadata.FileVersion), assembly $version."
+          foreach ($item in 'Tools/AntigravityCheck.exe') {
+            $info=(Get-Item "unpacked/$item").VersionInfo
+            if ($info.FileVersion -ne '4.5.0.0' -or $info.ProductVersion -ne '4.5.0') {throw "Version mismatch in $item"}
+          }
+          foreach ($style in 'Glass','Classic','Monitor') {
+            $expected='QuotaDesk 4.5.0'
+            if ($style -eq 'Glass') {
+              $expected='Overview '+[char]0x00b7+' '+$expected
+              $app=Start-Process -FilePath $exe -PassThru
+            } elseif ($style -eq 'Monitor') {
+              $expected='Model Monitor '+[char]0x00b7+' 4.5.0'
+              $app=Start-Process -FilePath $exe -ArgumentList '--monitor' -PassThru
+            } else {
+              $app=Start-Process -FilePath $exe -ArgumentList '--classic' -PassThru
+            }
+            try {
+              $limit=(Get-Date).AddSeconds(45)
+              do {
+                Start-Sleep -Milliseconds 250
+                $app.Refresh()
+                if ($app.HasExited) {throw "Process exited with code $($app.ExitCode)"}
+              } until ($app.MainWindowTitle -eq $expected -or (Get-Date) -ge $limit)
+              Start-Sleep -Seconds 4
+              $app.Refresh()
+              if ($app.HasExited -or !$app.Responding) {throw 'The main window stopped responding.'}
+              if ($app.MainWindowTitle -ne $expected) {throw "Unexpected $style title $($app.MainWindowTitle)"}
+              Write-Output "::notice::Verified $style title $($app.MainWindowTitle) on Windows."
+            } finally {
+              if (!$app.HasExited) {Stop-Process -Id $app.Id}
+              if (!$app.WaitForExit(10000)) {throw 'The previous window did not exit.'}
+            }
+          }
+      - name: Test WebView2, work handoff, usage, budget and the widget with the packaged UI
+        shell: powershell
+        run: |
+          $ErrorActionPreference='Stop'
+          $binary=[Reflection.Assembly]::LoadFile((Resolve-Path unpacked/QuotaDesk.exe).Path)
+          $flags=@('/nologo','/optimize+','/codepage:65001','/platform:x64','/define:LIQUID','/target:exe','/main:QuotaDesk.Tests','/out:unpacked/QuotaDesk.Tests.exe')
+          $flags+='/r:System.dll,System.Core.dll,System.Runtime.Serialization.dll,System.Xml.dll,System.Security.dll,System.IO.Compression.dll,System.Web.Extensions.dll,Accessibility.dll,System.Drawing.dll,System.Windows.Forms.dll,System.Net.Http.dll'
+          $flags+='/r:unpacked/Microsoft.Web.WebView2.Core.dll,unpacked/Microsoft.Web.WebView2.WinForms.dll'
+          foreach ($name in $binary.GetManifestResourceNames()) {
+            $data=$binary.GetManifestResourceStream($name)
+            $path=Join-Path $env:RUNNER_TEMP $name
+            $output=[IO.File]::Create($path)
+            try {$data.CopyTo($output)} finally {$output.Dispose(); $data.Dispose()}
+            $flags+="/resource:$path,$name"
+          }
+          & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" @flags 'src\*.cs' 'glass\host\*.cs' 'tests\*.cs'
+          if ($LASTEXITCODE) {throw 'Test compilation failed.'}
+          & .\unpacked\QuotaDesk.Tests.exe --desktop
+          if ($LASTEXITCODE) {throw 'Desktop lifecycle tests failed.'}
+          # Use a real file handle. A WebView2 child can keep PowerShell's stdout pipe open.
+          $info=New-Object System.Diagnostics.ProcessStartInfo
+          $info.UseShellExecute=$false
+          $info.FileName=$env:ComSpec
+          $info.WorkingDirectory=$pwd.Path
+          $info.Arguments='/d /c .\unpacked\QuotaDesk.Tests.exe --glass >glass.log 2>&1'
+          $test=[Diagnostics.Process]::Start($info)
+          try {
+            for ($n=0;$n -lt 15 -and !$test.WaitForExit(10000);$n++) {
+              Get-Content glass.log -Tail 1
+            }
+            if (!$test.HasExited) {throw 'Windows checks timed out. See the final completed check.'}
+            $code=$test.ExitCode
+            $pass=Select-String -Path glass.log -Pattern '^PASS [0-9]+ Glass bridge checks' | Select-Object -Last 1
+            if ($code -ne 0 -or !$pass) {throw "Glass checks failed with code $code."}
+            Write-Output "::notice::$($pass.Line)"
+          } finally {
+            if (Test-Path glass.log) {Get-Content glass.log -Tail 24}
+            if (!$test.HasExited) {taskkill.exe /PID $test.Id /T /F}
+          }
+
+  upload:
+    needs: windows
+    if: github.repository == 'KevinQianjin/QuotaDesk' && !github.event.deleted
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      contents: write
+    steps:
+      - name: Verify and attach the six files to the matching draft
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          draft="repos/$GITHUB_REPOSITORY/releases/494614050"
+          gh api "$draft" | jq -e '.draft and (.prerelease == false) and .tag_name==env.RELEASE_TAG and .target_commitish==env.RELEASE_COMMIT'
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/$RELEASE_TAG" --jq .sha)" = "$RELEASE_COMMIT"
+          git init --quiet .
+          git fetch --quiet --depth=1 "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+          git -c core.autocrlf=false checkout --quiet --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          cd "release-assets/$RELEASE_TAG"
+          echo "$SUMS_SHA  SHA256SUMS.txt" | sha256sum --check --strict
+          sha256sum --check --strict SHA256SUMS.txt
+          for file in QuotaDesk-4.5.0-Setup.exe QuotaDesk-4.5.0-Windows-x64.zip QuotaDesk-4.5.0-Source.zip QuotaDesk-4.5.0-Quick-start.txt QuotaDesk-4.5.0-Model-Inspector.md SHA256SUMS.txt; do
+            digest="sha256:$(sha256sum "$file" | cut -d' ' -f1)"
+            asset_digest() { gh api "$draft/assets" | jq -r --arg file "$file" '.[] | select(.name == $file) | .digest'; }
+            if [[ -z "$(asset_digest)" ]]; then
+              gh release upload "$RELEASE_TAG" "$file" --repo "$GITHUB_REPOSITORY"
+            fi
+            test "$(asset_digest)" = "$digest"
+          done
