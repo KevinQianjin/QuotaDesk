@@ -68,8 +68,15 @@ jobs:
           }
           Invoke-QuotaDeskSetup $setup ('/LANG=zhTW /DIR="'+$target+'"') 'install'
           $exe=Join-Path $target 'QuotaDesk.exe'
-          $shell=New-Object -ComObject WScript.Shell
-          if (!(Test-Path $shortcut) -or $shell.CreateShortcut($shortcut).TargetPath -ne $exe) {throw 'Start menu shortcut mismatch.'}
+          Get-Content "$env:RUNNER_TEMP\install.log" | Select-String 'Setup command line:|shortcut:|Creating icon|Shortcut filename:|Dest filename:.*QuotaDesk.exe|Saving uninstall'
+          Write-Output "Expecting $shortcut to start $exe"
+          if (!(Test-Path $shortcut) -or !(Test-Path $exe)) {throw 'Missing Start menu shortcut or application.'}
+          $shell=New-Object -ComObject Shell.Application
+          $link=$shell.NameSpace((Split-Path $shortcut)).ParseName('QuotaDesk.lnk')
+          $actualTarget=$link.GetLink.Path
+          $legacy=(New-Object -ComObject WScript.Shell).CreateShortcut($shortcut).TargetPath
+          Write-Output "Shell link target $actualTarget, WScript target $legacy"
+          if ($actualTarget -ne $exe) {throw 'Start menu shortcut mismatch.'}
           $root=(Resolve-Path unpacked).Path
           $payload=@(Get-ChildItem $root -File -Recurse)
           if ($payload.Count -ne 9) {throw 'Unexpected package layout.'}
@@ -81,6 +88,17 @@ jobs:
           Remove-Item -LiteralPath $dll
           Invoke-QuotaDeskSetup $setup '/LANG=en /UPDATE=1' 'repair'
           if ((Test-Path $default) -or (Get-FileHash $dll).Hash -ne (Get-FileHash unpacked/WebView2Loader.dll).Hash) {throw 'Repair did not reuse the custom folder.'}
+          Start-Process -FilePath $shortcut
+          $until=(Get-Date).AddSeconds(40)
+          do {
+            Start-Sleep -Milliseconds 450
+            $app=Get-Process -Name 'QuotaDesk' -ErrorAction SilentlyContinue | Where-Object {$_.Path -eq $exe} | Select-Object -First 1
+          } until (($app -and $app.MainWindowTitle -like '*4.5.0*') -or (Get-Date) -ge $until)
+          if (!$app -or !$app.Responding -or $app.MainWindowTitle -notlike '*4.5.0*') {throw 'Start menu shortcut did not open the installed application.'}
+          Write-Output "::notice::Launched $($app.MainWindowTitle) from $($app.Path) via the Start menu shortcut."
+          Stop-Process -Id $app.Id
+          if (!$app.WaitForExit(10000)) {throw 'Installed app did not exit.'}
+          Start-Sleep -Seconds 2
           Invoke-QuotaDeskSetup (Join-Path $target 'Maintenance\unins000.exe') '' 'uninstall'
           if ((Test-Path $exe) -or (Test-Path $shortcut) -or (Get-Content $marker) -ne 'sample') {throw 'Removal or profile retention failed.'}
           Write-Output '::notice::Windows setup, Unicode destination, Start menu shortcut, payload, repair and keep-data removal passed.'
