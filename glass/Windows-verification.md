@@ -4,6 +4,22 @@ Use a clean test profile and isolated projects. Run the unpacked Windows build
 as a standard user. Use test fixtures for balances and local CLI reports, keep
 network calls disabled, and leave live credentials and projects untouched.
 
+## Installer and upgrade
+
+Use a disposable Windows profile. Try both installer languages at 100%, 150% and 200% scaling.
+Test the default folder and a writable folder on another local drive. Use **Browse**,
+go back, enter a different path with spaces and Chinese characters, then verify the
+confirmation page, Start shortcut, optional desktop shortcut, sign-in entry and
+**App & updates** all use the final path. Check that the data folder is rejected.
+Skip first run and relaunch. Repair and update without giving a destination and
+check that no copy appears in the default folder. A conflicting `/DIR` must fail.
+After a keep-data uninstall, install to a new folder and check the profile again.
+Reopen the guide in App & updates. Confirm that no provider was connected without consent.
+Install over a 4.4.0 fixture and verify its existing projects, language and approved hooks.
+Run repair after removing one staged DLL. Check that an active task blocks update installation.
+Try the default uninstall and the selective cleanup in separate profiles. Check that documents
+survive both. Modified hook configuration and files edited after preview must survive cleanup.
+
 ## Model Monitor
 
 ### Local conversation checks in 4.4.0
@@ -28,10 +44,10 @@ network calls disabled, and leave live credentials and projects untouched.
    Files and Monitor. Verify that Monitor opens in place, keeps the title in
    sync and leaves the workspace draft intact. Repeat with Traditional Chinese
    and a separate compact window already open. Test narrow and high-DPI views.
-2. Open ModelMonitor.exe, then CodexMonitor.exe. Confirm a single standalone
+2. Open `QuotaDesk.exe --monitor`, then `QuotaDesk.exe --monitor-codex`. Confirm a single standalone
    window changes view and neither launch changes the inline page. Reorder and
    hide platforms, test opacity, pin, Esc and an alert click while compact.
-3. Use an isolated Windows test profile. Start AntigravityCheck.exe with
+3. Use an isolated Windows test profile. Start `Tools\AntigravityCheck.exe` with
    synthetic app, CLI and IDE transcripts. Check partial writes, missing model,
    subagents and repeated invocation numbers. Only shared IDs qualify for
    exact matches. Check bounded step links, unique first-step links, explicit
@@ -57,7 +73,7 @@ network calls disabled, and leave live credentials and projects untouched.
 
 ## Codex Monitor
 
-1. Launch CodexMonitor.exe first. Check for one monitor in the taskbar and no
+1. Launch `QuotaDesk.exe --monitor-codex` first. Check for one monitor in the taskbar and no
    visible dashboard or balance requests. Launch it again while minimized.
    Check that the same window is restored. Toggle compact mode with an alert
    visible. Close, reopen and check that the layout persists. Press Esc to
@@ -141,6 +157,6 @@ Shared working-set pages can appear in multiple processes.
 Check the ZIP file list against the quick start and third-party licenses.
 Verify application file and product versions, company, copyright, DLL
 signatures and SHA-256 checksums against the release manifest. Launch the
-extracted executable, plus Classic.cmd after exiting from the tray. Compare
+extracted executable, plus `QuotaDesk.exe --classic` after exiting from the tray. Compare
 the native and glass window titles, tray text and Settings → Advanced with
 the package version. A stable release displays only the three-part version.

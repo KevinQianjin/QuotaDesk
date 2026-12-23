@@ -182,6 +182,7 @@ namespace QuotaDesk
             var focus=mini?FocusReadings():null;
             bool detail=!mini && (page=="work" || page=="files" || page=="studio") && studio!=null && !studio.IsDisposed;
             return new {
+                desktop=mini?null:DesktopSnapshot(),
                 pref=new{theme=d.Theme??"",lang=d.Language??"en",font=d.Typeface??"",motion=d.MotionEnabled,
                     glass=d.GlassFinish??(d.GlassEnabled?"balanced":"lite"),actors=d.Theatre!=TheatreMode.Off,usd=d.ShowDeepSeekUsd,low=d.PercentThreshold,referenceCny=d.ReferenceCny,referenceUsd=d.ReferenceUsd,
                     floating=d.Floating,placement=d.FloatPlacement??"",floatTheme=d.FloatTheme??"",
@@ -236,7 +237,7 @@ namespace QuotaDesk
             if(closing || !Enabled || resourcesDisposed)return;
             if(action=="ready"){
                 glassOverlay=false;awaitingGlass=false;StartMonitor();glassClock.Start();overview.SetCovered(true);overview.Hide();Ui.StyleTitleBar(this);SyncFloating();
-                RefreshGlass(page);GlassVisibility(null,EventArgs.Empty);return;
+                RefreshGlass(page);GlassVisibility(null,EventArgs.Empty);StartDesktopCheck();return;
             }
             if(!GlassReady || classicWork || !writable)return;
             // Defer native modal loops until after WebView2's message callback has unwound.
@@ -266,6 +267,7 @@ namespace QuotaDesk
                             if(value=="all")OpenSettings(this);
                             else if(int.TryParse(value,out section) && section>=0 && section<5)ConfigureDisplay(false,null,section);
                             break;
+                        case "desktop":DesktopCommand(value,extra);break;
                         case "location":WorkspaceDocuments.OpenFolder(store.DirectoryPath);break;
                         case "visible":case "move":case "pref":ChangeGlass(action,value,extra);break;
                         case "advanced":case "commands":

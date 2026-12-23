@@ -14,9 +14,9 @@ using System.Windows.Forms;
 [assembly: AssemblyDescription("Quota overview and model workspace")]
 [assembly: AssemblyCompany("CHEN Qianjin")]
 [assembly: AssemblyCopyright("Copyright © 2026 CHEN Qianjin")]
-[assembly: AssemblyVersion("4.4.0.0")]
-[assembly: AssemblyFileVersion("4.4.0.0")]
-[assembly: AssemblyInformationalVersion("4.4.0")]
+[assembly: AssemblyVersion("4.5.0.0")]
+[assembly: AssemblyFileVersion("4.5.0.0")]
+[assembly: AssemblyInformationalVersion("4.5.0")]
 [assembly: TargetFramework(".NETFramework,Version=v4.7.2", FrameworkDisplayName = ".NET Framework 4.7.2")]
 
 namespace QuotaDesk
@@ -40,11 +40,17 @@ namespace QuotaDesk
         }
 
 
+#if LIQUID
+        internal static bool ClassicView;
+#endif
         [STAThread]
         private static void Main()
         {
 #if LIQUID
-            Run(Array.IndexOf(Environment.GetCommandLineArgs(),"--monitor")>=0);
+            var args=Environment.GetCommandLineArgs();
+            ClassicView=Array.IndexOf(args,"--classic")>=0;
+            bool codex=Array.IndexOf(args,"--monitor-codex")>=0;
+            Run(codex || Array.IndexOf(args,"--monitor")>=0,codex);
 #else
             Run(false);
 #endif
@@ -61,10 +67,26 @@ namespace QuotaDesk
                 using (var identity = WindowsIdentity.GetCurrent()) user = identity.User.Value;
             string showName = @"Local\QuotaDesk.Show.Build." + Build + "." + user;
             string monitorName=showName+".Monitor";
+#if LIQUID
+            using (var installing = new Mutex(false, @"Local\QuotaDesk.Desktop.4"))
+#endif
             using (var instance = new Mutex(false, @"Global\QuotaDesk.Instance.v1." + user))
             using (var stream = typeof(Program).Assembly.GetManifestResourceStream("QuotaDesk.ico"))
             using (var icon = new Icon(stream, SystemInformation.IconSize))
             {
+#if LIQUID
+                var args=Environment.GetCommandLineArgs();
+                if(Array.IndexOf(args,"--uninstall")>=0){
+                    bool acquired=false;
+                    try{
+                        try{acquired=instance.WaitOne(0);}catch(AbandonedMutexException){acquired=true;}
+                        if(acquired)DesktopRemoval.Run(Array.IndexOf(args,"--keep-data")>=0);
+                        else Environment.ExitCode=1;
+                    }catch(Exception){Environment.ExitCode=1;}
+                    finally{if(acquired)instance.ReleaseMutex();}
+                    return;
+                }
+#endif
                 if (!SingleInstance.Enter(instance, monitorOnly?monitorName+(codexOnly?".Codex":""):showName, icon)) return;
                 try
                 {
@@ -97,11 +119,21 @@ namespace QuotaDesk
             Records initial=null;
             try { initial=store.Load(); var saved=initial.Display; Loc.English=saved==null || saved.Language!="zh-TW"; }
             catch(Exception) { Loc.English=true; } // Dashboard handles a damaged record in read-only mode.
+#if LIQUID
+            bool fresh=DesktopPreferences.FirstRun(store);
+            if(fresh && initial!=null && !File.Exists(Path.Combine(store.DirectoryPath,"desktop.json"))
+               && Array.IndexOf(Environment.GetCommandLineArgs(),"--language=zhTW")>=0){
+                initial.Display=DisplayOptions.Defaults(false);
+                initial.Display.Language="zh-TW";
+                Loc.English=false;
+            }
+#endif
             Action reset=null;
             using (var form = new Dashboard(store, new CredentialVault(), new BalanceApi(), icon, initial:initial))
             {
 #if LIQUID
-                if (Array.IndexOf(Environment.GetCommandLineArgs(), "--classic") < 0) form.InstallGlass();
+                form.ConfigureDesktop(fresh);
+                if (!ClassicView) form.InstallGlass();
 #endif
                 // Use the dashboard as the dispatcher without showing it. Its
                 // Shown handlers (quota polling, workspace and dashboard WebView)

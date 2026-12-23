@@ -7,6 +7,8 @@ import { Tabs,Btn,type Choice } from './common'
 import { Widget } from './Widget'
 import {Panel} from './Panels'
 import './style.css'
+import './desktop.css'
+import {Welcome} from './Desktop'
 import {Inspector} from './Inspector'
 import {ModelCenter} from './ModelCenter'
 
@@ -38,6 +40,7 @@ function App(){
   if(state.center&&!state.center.embedded)return <main className="cm-screen"><Background/><ModelCenter data={state.center}/></main>
   if(state.inspector)return <main className="cm-screen"><Background/><Inspector data={state.inspector}/></main>
   if(state.panel)return <main className="panel-screen"><Background/><Panel panel={state.panel}/></main>
+  if(state.desktop?.welcome)return <main className="intro-screen"><Background/><Welcome data={state.desktop}/>{notice&&<div role="status" className="notice">{notice}</div>}</main>
   const tabs:Choice[]=[['home',t('Overview','總覽'),<LayoutGrid/>],['work',t('Workspace','工作台'),<MessagesSquare/>],['studio',t('Studio','會議室'),<Boxes/>],['files',t('Files','文件'),<Folder/>],['monitor',t('Monitor','監測中心'),<Activity/>]]
   const theme=state.pref.theme
   return <main>
@@ -59,7 +62,7 @@ function App(){
   </main>
 }
 window.addEventListener('keydown',e=>{
-  if(e.isComposing||e.defaultPrevented||floating||document.querySelector('.panel-screen,main.cm-screen')||document.querySelector('dialog[open]'))return
+  if(e.isComposing||e.defaultPrevented||floating||document.querySelector('.panel-screen,main.cm-screen,main.intro-screen')||document.querySelector('dialog[open]'))return
   if(e.key==='Escape'&&document.querySelector('.settings')){e.preventDefault();leaveSettings();return}
   if(e.ctrlKey&&e.key.toLowerCase()==='k'){e.preventDefault();send('commands')}
   if(e.ctrlKey&&e.key===','){e.preventDefault();go('settings')}

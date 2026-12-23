@@ -1,3 +1,4 @@
+import {desktopChecks} from './desktop-checks.mjs'
 import {centerChecks} from "./center-checks.mjs"
 import {inspectorChecks} from "./inspector-checks.mjs"
 import {workflowChecks} from './workflow-checks.mjs'
@@ -89,7 +90,7 @@ try{
   await size(1260,784)
   await p.goto(origin+'index.html')
   await p.waitForSelector('.quota',{timeout:25000})
-  if(process.env.CENTER_ONLY){await centerChecks(p,size,shot,layout)}else if(process.env.INSPECTOR_ONLY){await inspectorChecks(p,size,shot)}else if(process.env.REGRESSION_ONLY){await workflowChecks(p,size,shot)}else if(process.env.PANEL_ONLY){await panelChecks(p,size,shot)}else{
+  if(process.env.DESKTOP_ONLY){await desktopChecks(p,size,shot,layout)}else if(process.env.CENTER_ONLY){await centerChecks(p,size,shot,layout)}else if(process.env.INSPECTOR_ONLY){await inspectorChecks(p,size,shot)}else if(process.env.REGRESSION_ONLY){await workflowChecks(p,size,shot)}else if(process.env.PANEL_ONLY){await panelChecks(p,size,shot)}else{
   await shot(process.env.RENDER?'Liquid':'Overview')
   if(process.env.RENDER) {
     assert.ok(await p.locator('[data-glass-ready]').count()>0)
@@ -176,7 +177,7 @@ try{
   if(!process.env.RENDER)await panelChecks(p,size,shot)
   }
   }
-  if(!process.env.CENTER_ONLY&&!process.env.PANEL_ONLY&&!process.env.REGRESSION_ONLY){
+  if(!process.env.DESKTOP_ONLY&&!process.env.CENTER_ONLY&&!process.env.PANEL_ONLY&&!process.env.REGRESSION_ONLY){
   await size(166,40)
   await p.goto(origin+'index.html#float')
   await p.reload()

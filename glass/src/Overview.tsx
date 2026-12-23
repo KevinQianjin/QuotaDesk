@@ -3,6 +3,7 @@ import { Activity,ArrowDown,ArrowUp,ArrowUpRight,ChevronLeft,ChevronRight,Clock3
 import { useStateData, send, set, go, t, type Pref,type Dial,type Card } from './bridge'
 import { Surface,Btn,Tabs,Toggle,Logo,Actor,Select,Ring,type Choice } from './common'
 
+import {DesktopSettings} from './Desktop'
 import {QuotaSheet,manual,type Selection} from './QuotaSheet'
 const amount=(dial:Dial)=>dial.amount==null?'—':dial.amount.toFixed(2)+(dial.unit==='%'?'%':'')
 function remaining(reset:number) {
@@ -116,17 +117,19 @@ function Reference({currency,value}:{currency:'CNY'|'USD',value:number}){
   </Row>
 }
 export function Settings(){
-  const {pref:p,cards,folder}=useStateData()!
+  const {pref:p,cards,folder,desktop}=useStateData()!
   const [detail,show]=useState<Selection>()
   const current=cards.find(c=>c.id===detail?.id)
   const [cat,select]=useState(()=>sessionStorage.getItem('category')||'look')
   useEffect(()=>{const jump=sessionStorage.getItem('category');if(jump){select(jump);sessionStorage.removeItem('category')}})
   const cats:Choice[]=[['look',t('Appearance','外觀'),<Palette/>],['cards',t('Quota cards','額度卡片'),<PanelsTopLeft/>],['widget',t('Floating widget','懸浮窗'),<PanelTop/>],['sync',t('Connections','連線與同步'),<Plug/>],['tools',t('Alerts & tools','提醒與工具'),<Bell/>],['extra',t('Advanced','進階設定'),<Settings2/>]]
+  if(desktop)cats.push(['desktop',t('App & updates','應用程式與更新'),<RefreshCw/>])
   const more=(name:string,id:string)=><button className="menu-item" onClick={()=>send('options',id)}>{name}<ExternalLink/></button>
   return <Surface className="settings layout">
     <aside><h2>{t('Settings','設定')}</h2>{cats.map(([key,name,icon])=><button className="nav-item" key={key} aria-pressed={key===cat} onClick={()=>select(key)}>{icon}{name}</button>)}</aside>
     <div className="scroll sheet" key={cat}>
       <h1>{cats.find(c=>c[0]===cat)?.[1]}</h1>
+      {cat==='desktop'&&desktop&&<DesktopSettings data={desktop}/>}
       {cat==='look'&&<>
         <Row name={t('Theme','主題')}><Tabs label={t('Theme','主題')}  value={p.theme} items={themes()} select={v=>set('theme',v)}/></Row>
         <Row name={t('Glass effect','玻璃效果')} hint={t('Lite uses a static surface and reduces motion.','輕量模式採用靜態背景並減少動態效果。')}><Select label={t('Material','玻璃效果')}  value={p.glass} items={[[ 'balanced',t('Balanced','平衡')],['liquid','Liquid Glass'],['lite',t('Lite','輕量')]]} select={v=>set('glass',v)}/></Row>

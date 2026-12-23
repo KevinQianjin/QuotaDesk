@@ -113,7 +113,10 @@ namespace QuotaDesk
                 monitorWindow.Show();monitorWindow.Activate();PresentMonitor();return;
             }
             if(monitorIcon==null && Environment.OSVersion.Platform==PlatformID.Win32NT){
-                try{monitorIcon=System.Drawing.Icon.ExtractAssociatedIcon(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"ModelMonitor.exe"));}
+                try{
+                    var path=Path.Combine(Application.StartupPath,"Tools","AntigravityCheck.exe");
+                    if(File.Exists(path))monitorIcon=System.Drawing.Icon.ExtractAssociatedIcon(path);
+                }
                 catch(Exception){ /* The main icon remains available for custom builds. */ }
             }
             var window=new Form{Text=MonitorTitle+" · "+Program.DisplayVersion,

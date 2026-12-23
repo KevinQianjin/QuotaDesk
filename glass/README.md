@@ -1,4 +1,4 @@
-# QuotaDesk 4.4.0
+# QuotaDesk 4.5.0
 
 The Windows x64 application hosts a local React interface in Microsoft Edge WebView2.
 The host and the classic interface share one dashboard, one workspace controller
@@ -12,10 +12,9 @@ reader and notification queue with the dedicated window. Only the monitor
 page and its separate window receive history. The widget gets a small
 summary. Model requests and workspace snapshots receive no monitor history.
 
-Keep all four executables and all three WebView2 libraries together.
-`ModelMonitor.exe` and `QuotaDesk.exe --monitor` open the combined window.
-`CodexMonitor.exe` selects Codex in that window. `AntigravityCheck.exe`
-runs a standalone offline compatibility check. Source access and hook
+The Start menu opens QuotaDesk. Use `QuotaDesk.exe --monitor` for the combined
+window or `QuotaDesk.exe --monitor-codex` for Codex. In **Settings → App & updates**,
+open Antigravity diagnostics for an offline compatibility check. Source access and hook
 installation require separate decisions. Existing custom configurations
 are preserved. Exiting the app does not uninstall external hooks.
 
@@ -64,8 +63,8 @@ Use Windows with Node.js 24, Windows PowerShell and .NET Framework 4.7.2 or late
 Run `powershell -File glass\build.ps1 -Test` from the repository root. The script
 checks the WebView2 SDK download against its pinned SHA-256, installs packages from
 the lockfile, creates notices, embeds the local bundle and builds into
-`bin\glass-x64`. Ship the EXE alongside the three DLLs and notices. The test
-executable is for development only. Running the root `build.cmd` still builds
+`bin\glass-x64`. Use the [packaging script](../installer/README.md) to stage
+only the runtime, tools and notices. Development launchers and tests stay out of the installer. Running the root `build.cmd` still builds
 the classic interface with the same product version.
 
 Use the version in `glass/package.json`. After changing it with npm version, run

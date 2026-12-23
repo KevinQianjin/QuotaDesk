@@ -1,10 +1,10 @@
-# QuotaDesk 4.4.0
+# QuotaDesk 4.5.0
 
 **English** · [繁體中文](README.zh-TW.md)
 
 Check your remaining AI quota, give each model a job and save the finished work on your Windows PC.
 
-**[Download Windows x64](https://github.com/KevinQianjin/QuotaDesk/releases/download/v4.4.0/QuotaDesk-4.4.0-Windows-x64.zip)** · [Release notes](https://github.com/KevinQianjin/QuotaDesk/releases/tag/v4.4.0) · [Quick start](#get-started) · [Features](#contents) · [60s film](#film)
+**[Download Windows Setup · x64](https://github.com/KevinQianjin/QuotaDesk/releases/download/v4.5.0/QuotaDesk-4.5.0-Setup.exe)** · [Release notes](https://github.com/KevinQianjin/QuotaDesk/releases/tag/v4.5.0) · [Quick start](#get-started) · [Features](#contents) · [60s film](#film)
 
 <picture>
   <source media="(max-width: 600px)" srcset="docs/media/readme/mobile-en.png">
@@ -53,9 +53,23 @@ Check your remaining AI quota, give each model a job and save the finished work 
 
 **Windows 10 or 11 x64** · .NET Framework 4.7.2 or later · [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) for the glass interface.
 
-1. **Upgrading?** Save your work, quit the old copy from the system tray and [back up your data](#privacy). This build is unsigned. Compare the ZIP’s SHA-256 with the published checksum.
-2. Extract the **entire ZIP** into a new folder. Keep all four EXEs and three DLLs together. Open `QuotaDesk.exe`. To switch languages, open **Settings → Appearance → Language**.
+1. **Upgrading?** Save your work, quit the old copy from the system tray and [back up your data](#privacy). This build is unsigned. Compare the installer’s SHA-256 with the supplied checksum.
+2. **Run Setup**. Keep the default, enter a path such as `D:\Apps\QuotaDesk` or click **Browse**. Select **Next**, confirm the folder and choose **Install**. Desktop and sign-in shortcuts are optional. Open **QuotaDesk** from Start. On first launch, choose your language, theme, services and widget, or skip the guide. Existing profiles keep their settings.
 3. In **Overview**, open **…** on a provider card to connect it. To try it offline, create a project in **Workspace**, then choose **Files → New document** and create a blank Word file.
+
+In **Settings → App & updates**, reopen the guide, see where files live, run diagnostics or check for updates. Manual checks use the stable channel by default. Startup checks and beta versions are separate opt-ins. You decide when to download and install.
+
+<details>
+<summary>Preview setup, find local files or use the portable edition</summary>
+
+<img src="docs/media/readme/setup-en.png" width="100%" alt="First launch with a choice of language, light, dark or system theme, and an option to skip setup">
+
+- The default program folder is `%LOCALAPPDATA%\Programs\QuotaDesk`. Your existing profile stays in `%LOCALAPPDATA%\QuotaDesk`. Check your projects before tidying up any older extracted copies.
+- Repairs and updates use your chosen folder. To move the app, uninstall it, keep your data and run Setup again. Remove QuotaDesk in **Windows Settings → Apps**. By default your data stays on the PC. QuotaDesk pauses receivers and detaches integrations it can safely identify. Review customized hooks separately.
+- To erase data, select categories, review the file list and confirm. Working documents and exported files stay in place. If you remove the project index, use File Explorer to open those documents.
+- For the [portable ZIP](https://github.com/KevinQianjin/QuotaDesk/releases/download/v4.5.0/QuotaDesk-4.5.0-Windows-x64.zip), extract the entire folder and open `QuotaDesk.exe`. Installed and portable copies share one profile per Windows account. Run one at a time.
+
+</details>
 
 *The tour uses the current interface with sample projects, quotas and model names. Available models and limits depend on your account. Select a screenshot to enlarge it or a demo to play it again.*
 
@@ -283,7 +297,7 @@ Rotate chat by size, clear completed chats after restarting or keep them for 7, 
 
 ## 09 · Model Monitor
 
-Open **Monitor** beside Files or launch `ModelMonitor.exe` to keep a separate, pinnable window. Select a platform to connect its sources. The overview shows recent activity, the recorded model and effort. History explains how individual records were linked.
+Open **Monitor** beside Files and choose **Open window** to keep a separate, pinnable window. Select a platform to connect its sources. The overview shows recent activity, the recorded model and effort. History explains how individual records were linked.
 
 <p align="center">
   <a href="docs/media/readme/monitor-en.png"><img src="docs/media/readme/monitor-en.png" width="100%" alt="Combined monitoring view for Codex, Antigravity and DeepSeek"></a>
@@ -294,7 +308,7 @@ Open **Monitor** beside Files or launch `ModelMonitor.exe` to keep a separate, p
 <details>
 <summary>Codex · Trace a conversation to one request</summary>
 
-Choose **Connect both sources** to compare local sessions with official Hooks. Review both commands in **Codex Settings → Hooks** before approving them. In **Settings → Data sources**, choose **Compare both**, **Official Hooks** or **Local records**. `CodexMonitor.exe` opens this view directly.
+Choose **Connect both sources** to compare local sessions with official Hooks. Review both commands in **Codex Settings → Hooks** before approving them. In **Settings → Data sources**, choose **Compare both**, **Official Hooks** or **Local records**. `QuotaDesk.exe --monitor-codex` opens this view directly.
 
 Open **History → Conversations**, expand a turn and choose a request. An exact link needs the same conversation, turn and response IDs. A unique compatible pair with a missing response ID can be provisional. New data can split it. Reasoning effort comes from the matching local turn. Hooks alone cannot supply it.
 
@@ -319,7 +333,7 @@ Choose local records, approved Hooks or both. The reader follows complete lines 
 
 If a run starts at **219** and the only eligible reply appears at **220**, it can appear under **History → Provisional** until the next starting step clarifies the range. With both sources on, retained calls are checked again. See **Unlinked** for competing candidates or missing boundaries.
 
-Explicit effort takes priority. Otherwise a recognized suffix such as `-medium` is labeled **model tier**. Enable behavior analysis for elapsed time, cache hits, thinking-field length and tool counts when available. `AntigravityCheck.exe` checks local compatibility without installing hooks.
+Explicit effort takes priority. Otherwise a recognized suffix such as `-medium` is labeled **model tier**. Enable behavior analysis for elapsed time, cache hits, thinking-field length and tool counts when available. `Tools\AntigravityCheck.exe` checks local compatibility without installing hooks.
 
 </details>
 
@@ -388,7 +402,7 @@ In **Settings → Appearance**, choose English or Traditional Chinese, follow th
 
 Choose quota characters and interactions, pair two characters for the reset animation and adjust low-balance reminders under **Alerts & tools**. The two-character scene waits for a fresh report confirming a new cycle. You can turn animations off.
 
-For the classic interface, quit QuotaDesk from the system tray and open `Classic.cmd`. It shares the same project store. The glass interface uses WebView2, including in Lite mode.
+Choose **Settings → App & updates → Switch to classic view**. Use the tray menu to return to Glass. Both interfaces share your projects. Glass requires WebView2, including in Lite mode.
 
 </details>
 
@@ -485,7 +499,7 @@ Check that edits have stopped. Remove unrelated files, verify the recipient and 
 | **F6** / **F11** / **M** | Show Studio controls, toggle full screen or open memory |
 | **Esc** | Close a dialog, exit full screen or expand the compact monitor |
 
-Launch `QuotaDesk.exe` for the full app, `ModelMonitor.exe` for the separate monitor, `CodexMonitor.exe` for Codex or `AntigravityCheck.exe` for a local diagnostic. To find advanced tools, open **Settings → Advanced → Full workspace controls**.
+Use the single **QuotaDesk** shortcut in Start. Open a separate window from **Monitor**, or go to **Settings → App & updates** for Codex Monitor and Antigravity diagnostics. Find advanced tools in **Settings → Advanced → Full workspace controls**.
 
 <a name="faq"></a>
 
@@ -530,7 +544,7 @@ node glass/version.mjs
 powershell -File glass\build.ps1 -Test
 ```
 
-The build checks the pinned WebView2 SDK, installs locked dependencies and writes the Windows package to `bin\glass-x64`. Run `build.cmd` for the classic interface.
+With Inno Setup 6.7 installed, `powershell -File installer\package.ps1 -Test` produces the installer, portable ZIP and SHA-256 checksums in `bin\distribution`. See the [packaging guide](installer/README.md). Run `build.cmd` for the classic interface.
 
 [Quick start](glass/Quick-start.txt) · [User guide](docs/guide.md) · [Monitoring & privacy](glass/Model-Inspector.md) · [Build notes](glass/README.md#building) · [Windows verification](glass/Windows-verification.md)
 
@@ -540,6 +554,7 @@ The build checks the pinned WebView2 SDK, installs locked dependencies and write
 
 | Milestone | Highlights |
 | --- | --- |
+| **4.5.0** | Windows installer, first-run guide, update checks, repair and selective cleanup |
 | **4.4.0** · Stable | Conversation and turn history, provisional links and clearer widget checks |
 | **4.3.0** · Preview | One monitoring center for Codex, Antigravity and DeepSeek |
 | **4.0.0** · Stable | Liquid Glass desktop interface |

@@ -14,9 +14,9 @@ using System.Windows.Forms;
 [assembly: AssemblyCompany("CHEN Qianjin")]
 [assembly: AssemblyCopyright("Copyright © 2026 CHEN Qianjin")]
 [assembly: TargetFramework(".NETFramework,Version=v4.7.2", FrameworkDisplayName = ".NET Framework 4.7.2")]
-[assembly: AssemblyVersion("4.4.0.0")]
-[assembly: AssemblyFileVersion("4.4.0.0")]
-[assembly: AssemblyInformationalVersion("4.4.0")]
+[assembly: AssemblyVersion("4.5.0.0")]
+[assembly: AssemblyFileVersion("4.5.0.0")]
+[assembly: AssemblyInformationalVersion("4.5.0")]
 
 internal static class MonitorLauncher
 {

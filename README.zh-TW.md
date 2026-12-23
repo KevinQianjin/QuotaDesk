@@ -1,10 +1,10 @@
-# QuotaDesk 4.4.0
+# QuotaDesk 4.5.0
 
 [English](README.md) · **繁體中文**
 
 在 Windows 桌面查看 AI 剩餘額度，讓不同模型分工，把完成的文件存到自己的電腦。
 
-**[下載 Windows x64 正式版](https://github.com/KevinQianjin/QuotaDesk/releases/download/v4.4.0/QuotaDesk-4.4.0-Windows-x64.zip)** · [更新說明](https://github.com/KevinQianjin/QuotaDesk/releases/tag/v4.4.0) · [快速上手](#get-started) · [完整功能](#contents) · [60 秒宣傳片](#film)
+**[下載 Windows 安裝程式 · x64](https://github.com/KevinQianjin/QuotaDesk/releases/download/v4.5.0/QuotaDesk-4.5.0-Setup.exe)** · [更新說明](https://github.com/KevinQianjin/QuotaDesk/releases/tag/v4.5.0) · [快速上手](#get-started) · [完整功能](#contents) · [60 秒宣傳片](#film)
 
 <picture>
   <source media="(max-width: 600px)" srcset="docs/media/readme/mobile-zh-TW.png">
@@ -53,9 +53,23 @@
 
 **Windows 10 或 11 x64** · .NET Framework 4.7.2 以上 · 玻璃介面需安裝 [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/)。
 
-1. **升級前**請先存檔，從系統匣結束舊版並[備份資料](#privacy)。此版本未經數位簽署，下載後請比對 ZIP 的 SHA-256 與發佈頁的校驗碼。
-2. 將 ZIP **完整解壓縮到新資料夾**，保留四個 EXE 和三個 DLL，開啟 `QuotaDesk.exe`。預設為英文，可在 **Settings → Appearance → Language** 選擇「繁體中文」。
+1. **升級前**先存檔，從系統匣結束舊版並[備份資料](#privacy)。本版未經數位簽署，請將安裝檔的 SHA-256 與隨附的校驗碼比對。
+2. **執行安裝程式**。首次安裝可沿用預設位置、輸入路徑（如 `D:\Apps\QuotaDesk`）或按「瀏覽」。按「下一步」確認位置，再按「安裝」。桌面捷徑和登入時自動啟動都可選。之後從開始功能表開啟 **QuotaDesk**。首次使用可選繁體中文、主題、連線和懸浮窗，也可略過。升級會沿用現有資料。
 3. 到「總覽」按平台卡片上的 **…** 設定連線。想先在本機試用，可在「工作台」建立專案，然後到「文件 → 新增文件」建立空白 Word 檔，全程不用發送模型請求。
+
+**設定 → 應用程式與更新** 可重新執行引導、查看程式與資料位置、開啟診斷及檢查更新。預設只手動檢查正式版。自動檢查和測試版可分別開啟，下載與安裝都要自己確認。
+
+<details>
+<summary>首次引導預覽、安裝位置、修復、移除與免安裝版</summary>
+
+<img src="docs/media/readme/setup-zh-TW.png" width="100%" alt="繁體中文首次引導，可逐一設定 Codex、Antigravity、DeepSeek 或 Kimi，也可略過">
+
+- 程式預設安裝在 `%LOCALAPPDATA%\Programs\QuotaDesk`，個人設定與專案仍在 `%LOCALAPPDATA%\QuotaDesk`。請先確認新版本能開啟舊專案，再自行整理舊版解壓資料夾。
+- 更新與修復會沿用安裝位置。如需換位置，請先移除程式並保留資料，再重新安裝。從 Windows「設定 → 應用程式」移除時，預設保留個人資料。程式會暫停接收並解除可安全辨識的整合，自訂 Hooks 需自行檢查。
+- 若要清理，先勾選類別並查看清單，再確認刪除。工作文件和另存的成果不列入清理。刪除專案索引後，需從檔案總管開啟保留的文件。
+- [免安裝 ZIP](https://github.com/KevinQianjin/QuotaDesk/releases/download/v4.5.0/QuotaDesk-4.5.0-Windows-x64.zip) 供進階使用。完整解壓後執行 `QuotaDesk.exe`。同一 Windows 帳戶下的安裝版與免安裝版共用資料，一次只執行一份。
+
+</details>
 
 *以下畫面使用現行介面及示範專案、額度與型號。實際可用型號與上限依帳戶而定。點截圖可放大檢視，點動圖可重播。*
 
@@ -283,7 +297,7 @@ Gemini 聊天版與 Antigravity 其他模型的額度也可手動記錄。聊天
 
 ## 09 · 監測中心
 
-按「文件」旁的「監測中心」，或執行 `ModelMonitor.exe` 開啟可置頂的獨立視窗。選擇平台並連接來源。總覽顯示最近活動、記錄的型號與推理強度，歷史頁則解釋每筆資料的關聯依據。
+按「文件」旁的「監測中心」，再按「獨立開啟」 開啟可置頂的獨立視窗。選擇平台並連接來源。總覽顯示最近活動、記錄的型號與推理強度，歷史頁則解釋每筆資料的關聯依據。
 
 <p align="center">
   <a href="docs/media/readme/monitor-zh-TW.png"><img src="docs/media/readme/monitor-zh-TW.png" width="100%" alt="Codex、Antigravity 和 DeepSeek 的監測總覽"></a>
@@ -294,7 +308,7 @@ Gemini 聊天版與 Antigravity 其他模型的額度也可手動記錄。聊天
 <details>
 <summary>Codex · 從對話查到單筆請求</summary>
 
-選「連接雙來源」，比對本機工作階段和官方 Hooks。啟用前先在 Codex 的「設定 → Hooks」核對兩個命令。在監測頁的「設定 → 資料來源」可選「雙來源比對」、「官方 Hooks」或「本機記錄」。`CodexMonitor.exe` 可直接開啟此頁。
+選「連接雙來源」，比對本機工作階段和官方 Hooks。啟用前先在 Codex 的「設定 → Hooks」核對兩個命令。在監測頁的「設定 → 資料來源」可選「雙來源比對」、「官方 Hooks」或「本機記錄」。`QuotaDesk.exe --monitor-codex` 可直接開啟此頁。
 
 打開「歷史 → 對話」，展開輪次再點選請求。精確關聯需要對話、輪次和回覆識別碼都相符。缺回覆識別碼時，唯一相容的配對可暫時關聯，新資料抵達後可能重新分列。推理強度取自對應的本機輪次，單靠 Hooks 無法取得。
 
@@ -319,7 +333,7 @@ Gemini 聊天版與 Antigravity 其他模型的額度也可手動記錄。聊天
 
 若起點是 **219**，唯一符合條件的回覆在 **220**，這筆可先列在「歷史 → 暫時關聯」，待下一個起點確認範圍。雙來源開啟時會自動重查保留的紀錄。若候選不唯一或缺少邊界，可在「未合併」查看原因。
 
-明確記錄的推理強度優先。若只能從 `-medium` 等後綴辨識，會標為「型號分級」。啟用行為分析後，可在資料齊全時查看耗時、快取命中、思考欄位長度及工具次數。執行 `AntigravityCheck.exe` 可在不安裝 Hooks 的情況下檢查本機相容性。
+明確記錄的推理強度優先。若只能從 `-medium` 等後綴辨識，會標為「型號分級」。啟用行為分析後，可在資料齊全時查看耗時、快取命中、思考欄位長度及工具次數。執行 `Tools\AntigravityCheck.exe` 可在不安裝 Hooks 的情況下檢查本機相容性。
 
 </details>
 
@@ -388,7 +402,7 @@ Gemini 聊天版與 Antigravity 其他模型的額度也可手動記錄。聊天
 
 可選額度人物和互動方式，配對兩位人物表演重設動畫，並在「提醒與工具」調整低餘額提醒。雙人劇場會等新回報確認進入下一週期才播放，也可關閉動態。
 
-若要用經典介面，從系統匣結束 QuotaDesk 後開啟 `Classic.cmd`。兩種介面共用同一份專案資料。玻璃介面包含輕量模式在內都需要 WebView2。
+經典介面位於「設定 → 應用程式與更新 → 切換至經典介面」。從系統匣可返回玻璃介面。兩者共用同一份專案資料。玻璃介面包含輕量模式在內都需要 WebView2。
 
 </details>
 
@@ -485,7 +499,7 @@ flowchart LR
 | **F6** / **F11** / **M** | 顯示會議室工具列、切換全螢幕、開啟記憶中心 |
 | **Esc** | 關閉對話框、離開全螢幕或展開精簡監測視窗 |
 
-`QuotaDesk.exe` 開啟主程式，`ModelMonitor.exe` 單獨開啟監測中心，`CodexMonitor.exe` 直達 Codex，`AntigravityCheck.exe` 執行本機檢查。進階工具可從「設定 → 進階設定 → 完整工作台控制項」進入。
+開始功能表只需一個 **QuotaDesk** 捷徑。從「監測中心」可另開視窗，在「設定 → 應用程式與更新」可直達 Codex 監測與 Antigravity 診斷。進階工具位於「設定 → 進階設定 → 完整工作台控制項」。
 
 <a name="faq"></a>
 
@@ -530,7 +544,7 @@ node glass/version.mjs
 powershell -File glass\build.ps1 -Test
 ```
 
-建置腳本會核對指定版本的 WebView2 SDK、依鎖定檔安裝依賴，並將 Windows 套件輸出到 `bin\glass-x64`。經典介面可用 `build.cmd` 編譯。
+在 Windows 上另裝 Inno Setup 6.7 後，執行 `powershell -File installer\package.ps1 -Test`，即可在 `bin\distribution` 取得安裝程式、免安裝 ZIP 與 SHA-256 校驗碼。詳見[打包說明](installer/README.md)。經典介面仍可用 `build.cmd` 編譯。
 
 [快速開始](glass/Quick-start.txt) · [使用指南](docs/guide.md#繁體中文快速上手) · [監測與隱私](glass/Model-Inspector.md#開啟監測中心) · [編譯說明](glass/README.md#building) · [Windows 驗證清單](glass/Windows-verification.md)
 
@@ -540,6 +554,7 @@ powershell -File glass\build.ps1 -Test
 
 | 版本 | 主要變化 |
 | --- | --- |
+| **4.5.0** | Windows 單檔安裝、首次引導、更新檢查、修復與選擇性清理 |
 | **4.4.0** · 正式版 | 對話與輪次歷史、暫時關聯和更清楚的懸浮窗核對標記 |
 | **4.3.0** · 預覽版 | Codex、Antigravity、DeepSeek 共用的監測中心 |
 | **4.0.0** · 正式版 | Liquid Glass 桌面介面 |

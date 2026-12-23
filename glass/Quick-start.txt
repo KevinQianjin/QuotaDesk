@@ -1,9 +1,11 @@
-QuotaDesk 4.4.0   |   Liquid Glass   |   Windows x64
+QuotaDesk 4.5.0   |   Liquid Glass   |   Windows x64
 
 1. Save your work. In the system tray, quit any older copy of QuotaDesk.
    Back up %LOCALAPPDATA%\QuotaDesk and any project folders kept elsewhere.
    This release uses your existing records and workspaces.
-2. Extract the entire ZIP into a new folder. Keep all four EXE files with all three DLLs.
+2. Run Setup. On first install, accept the default folder, enter a path such as
+   D:\Apps\QuotaDesk or select Browse. Choose Next, check the location and click Install.
+   Open Start > QuotaDesk. You can skip the guide.
 3. Open QuotaDesk.exe on Windows 10 or 11 x64 with .NET Framework 4.7.2 or later.
    Microsoft Edge WebView2 Runtime is required for the glass interface.
    Official runtime   https://developer.microsoft.com/microsoft-edge/webview2/
@@ -22,14 +24,22 @@ QuotaDesk 4.4.0   |   Liquid Glass   |   Windows x64
 6. Use Workspace to select a project, provider or team. Ctrl+Enter submits.
    Model requests may transmit your selected content or incur charges.
    This build adds no remote UI server. Provider access keeps the previous settings.
-7. For the classic interface, quit QuotaDesk from the tray and open Classic.cmd.
+7. For the classic view, go to Settings > App & updates. Return from the tray.
    Keep your backups until you have checked your projects and settings.
+   Check for updates here or turn on startup checks. GitHub receives the check.
+   Download and installation require confirmation. Run Setup again to repair.
+   Default program folder   %LOCALAPPDATA%\Programs\QuotaDesk
+   Personal data            %LOCALAPPDATA%\QuotaDesk
+   Updates and repairs reuse the installed folder. To move the program,
+   uninstall it, keep your data and run Setup again.
+   Remove QuotaDesk from Windows Settings > Apps. Keeping your data is the default.
+   For a portable copy, extract the whole ZIP and start QuotaDesk.exe.
 
 Model Monitor
 Select Monitor next to Overview, Workspace, Studio and Files. Choose a platform
-to connect it. Use Open window or start ModelMonitor.exe for a separate view.
+to connect it. Use Open window or QuotaDesk.exe --monitor for a separate view.
 Pin it or use the diagonal arrows for compact mode. Esc expands the window.
-AntigravityCheck.exe checks recent local files without installing hooks.
+Settings > App & updates > Antigravity diagnostics checks local data offline.
 Keep the old cache when upgrading. With both sources on, Antigravity rechecks
 retained calls automatically. Open History > Unlinked for pairing diagnostics.
 History > Provisional shows a single likely reply awaiting its next boundary.
@@ -43,7 +53,7 @@ Lookup keys do not change the workspace key. DeepSeek covers new QuotaDesk API c
 after opt-in. Check each platform's Settings for sources and notifications.
 
 Codex
-CodexMonitor.exe opens the Codex view directly.
+QuotaDesk.exe --monitor-codex opens the Codex view directly.
 New request lasts up to five seconds. Idle means there is no recent start signal.
 A long task may still be running. The last recorded model and effort remain visible.
 Select Connect both sources and check the paths. Under Settings > Data sources,
@@ -80,7 +90,8 @@ some specialist controls and the 3D engine stay native. WebView2 data lives in
 
 1. 先儲存工作，從 Windows 系統匣結束舊版。備份 %LOCALAPPDATA%\QuotaDesk
    及另外儲存的專案資料夾。新版會沿用原來的記錄和專案。
-2. 完整解壓 ZIP 至新資料夾，保留四個 EXE 和三個 DLL。開啟 QuotaDesk.exe 查看總覽。
+2. 首次安裝時，可沿用預設位置、輸入路徑（如 D:\Apps\QuotaDesk），或按「瀏覽」選擇資料夾。
+   按「下一步」確認位置，再按「安裝」。從開始功能表開啟 QuotaDesk。首次引導可以略過。
    需要 Windows 10 或 11 x64、.NET Framework 4.7.2 或更新版本與 WebView2。
 3. 點右上角齒輪，在 Appearance → Language 選「繁體中文」。
    在「設定 → 懸浮窗」開啟浮窗。自由模式可拖曳圓點，滑過顯示數值，右鍵開設定。
@@ -92,15 +103,20 @@ some specialist controls and the 3D engine stay native. WebView2 data lives in
    工作列通知區使用系統圖示。工作台送出模型請求可能會傳送所選內容及產生費用。
 5. 在「工作台」或「會議室」開啟團隊分工，選取成員即可設定角色、型號和人物。
    執行與驗收、團隊模板分成獨立分頁。「完整工作台控制項」可搜尋功能。開啟對話框時浮窗會暫時隱藏。
-6. 若要使用經典介面，先從系統匣結束程式，再開 Classic.cmd。
+6. 「設定 → 應用程式與更新」可切換經典介面、查看位置、檢查更新及開啟診斷。
+   自動檢查和測試版預設關閉。檢查時連線 GitHub，下載與安裝均需確認。
+   預設安裝位置為 %LOCALAPPDATA%\Programs\QuotaDesk，資料仍在 %LOCALAPPDATA%\QuotaDesk。
+   更新與修復會沿用安裝位置。若要換位置，請先移除程式並保留資料，再重新安裝。
+   重跑安裝檔可修復程式。從 Windows 設定移除時預設保留資料，工作文件不列入清理。
+   使用免安裝版時，請將 ZIP 完整解壓到新資料夾再開啟 QuotaDesk.exe。
 7. 按 Ctrl+K 搜尋「交接」、「核對用量」或「預算」。工作頁超過 5 秒未顯示內容時，
    可按「重試」只重載畫面，或選「相容介面」。按 Esc 先關閉最上層選單或視窗。
 8. 「設定 → 提醒與工具」可選填餘額圓環的參考金額。填 0 恢復中性外圈。這項設定不影響計費。
    點額度卡片的左右箭頭切換週期，程式會在本機記住上次選擇。
 
 9. 頂部主導覽「監測中心」與「總覽、工作台、會議室、文件」並列。選擇平台後連接資料來源。
-   按「獨立開啟」或執行 ModelMonitor.exe 可另開視窗。CodexMonitor.exe 直接進入 Codex 分頁。
-   AntigravityCheck.exe 可唯讀檢查近期本機記錄。Antigravity 只比對本機標籤。
+   按「獨立開啟」或執行 QuotaDesk.exe --monitor 可另開視窗。加上 --monitor-codex 直達 Codex。
+   「應用程式與更新 → Antigravity 本機診斷」可唯讀檢查近期記錄。Antigravity 只比對本機標籤。
    升級時請保留快取。已開啟雙來源的會自動重新核對。可到歷史 > 未合併查看原因。
    「歷史 → 暫時關聯」可查看等待確認的唯一候選。若新資料有衝突，會自動拆回兩列。
    懸浮窗綠勾只表示型號與推理設定符合，用量未齊也能顯示，無法證明伺服器實際執行情況。

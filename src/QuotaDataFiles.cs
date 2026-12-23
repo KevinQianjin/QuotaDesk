@@ -82,7 +82,7 @@ namespace QuotaDesk
         }
         private static bool ReceiptName(string name)
         {return name.EndsWith(".receipt",StringComparison.OrdinalIgnoreCase) && GuidName(Path.GetFileNameWithoutExtension(name));}
-        private static bool RecordName(string name)
+        internal static bool RecordName(string name)
         {return DocumentEditions.Owned(name) || ReceiptName(name) || name=="working.record" || name=="draft.record" || name=="completed.record" || name==RelayFlows.Record || name==RelayFlows.PacketFile || name==TaskCardRecords.Record || TaskCardDrafts.VersionFile(name) || TaskCardRecords.AnswerFile(name);}
         private static bool TreeContains(string root,string path)
         {

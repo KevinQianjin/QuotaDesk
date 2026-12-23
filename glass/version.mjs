@@ -27,9 +27,10 @@ for(const file of ['../src/Program.cs','../helper/MonitorLauncher.cs','../helper
 for(const file of ['app.manifest','../assets/app.manifest'])sync(file,[[/<assemblyIdentity version="[\d.]+"/,'<assemblyIdentity version="'+pe+'"']])
 const heading=[/QuotaDesk \d+\.\d+\.\d+(?:-beta\.\d+| Beta \d+)?/,'QuotaDesk '+version]
 for(const file of ['README.md','Quick-start.txt','Model-Inspector.md'])sync(file,[heading])
-// Only the Windows download tracks this release. The original film keeps its own tag.
+// Only the Windows downloads track this release. The original film keeps its own tag.
 for(const file of ['../README.md','../README.zh-TW.md'])sync(file,[
   heading,
+  [/\/releases\/download\/v[\d.]+(?:-beta\.\d+)?\/QuotaDesk-[\d.]+(?:-beta\.\d+)?-Setup\.exe/,'/releases/download/v'+version+'/QuotaDesk-'+version+'-Setup.exe'],
   [/\/releases\/download\/v[\d.]+(?:-beta\.\d+)?\/QuotaDesk-[\d.]+(?:-beta\.\d+)?-Windows-x64\.zip/,'/releases/download/v'+version+'/QuotaDesk-'+version+'-Windows-x64.zip'],
   [/\/releases\/tag\/v[\d.]+(?:-beta\.\d+)?/,'/releases/tag/v'+version]
 ])

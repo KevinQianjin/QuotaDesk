@@ -79,6 +79,7 @@ namespace QuotaDesk
                     Application.SetCompatibleTextRenderingDefault(false);
                 }
 #if LIQUID
+                if(args.Length==1 && args[0]=="--desktop"){DesktopContract(temp);Console.WriteLine("PASS "+checks+" application lifecycle checks");return 0;}
                 if(args.Length>=1 && args[0]=="--glass"){RunDesktop(()=>GlassContract(temp));Console.WriteLine("PASS "+checks+" Glass bridge checks");return 0;}
 #endif
                 if(args.Length>=1 && args[0]=="--memory-recovery"){

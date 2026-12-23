@@ -58,6 +58,7 @@ namespace QuotaDesk
         }
         private static void GlassContract(string dir)
         {
+            DesktopContract(dir);
             InspectorContract(dir);
             var metadata=System.Diagnostics.FileVersionInfo.GetVersionInfo(typeof(Program).Assembly.Location);
             Check(metadata.ProductVersion==Program.DisplayVersion && metadata.FileVersion==Program.Build.ToString(),

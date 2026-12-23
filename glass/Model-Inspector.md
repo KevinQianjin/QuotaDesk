@@ -1,11 +1,11 @@
-# QuotaDesk 4.4.0 · Model Monitor
+# QuotaDesk 4.5.0 · Model Monitor
 
 ## Open Monitor on Windows
 
-1. Quit the previous copy in the system tray. Back up your data and extract the full ZIP to a new folder. Keep the four EXEs and three DLLs together. This unsigned Windows x64 build requires .NET Framework 4.7.2 or later and Microsoft Edge WebView2 Runtime.
+1. Quit QuotaDesk from the tray and back up your data. Run Setup or extract the portable ZIP. The monitor requires .NET Framework 4.7.2 or later and Microsoft Edge WebView2 Runtime on Windows x64.
 2. Launch **QuotaDesk.exe**. Choose **Monitor** in the same row as Overview, Workspace, Studio and Files. The Glass and Lite interfaces both support this page. Select a platform, then **Settings → Data sources**. Existing Codex permissions are preserved. The two new platforms start disconnected.
 3. On the All page, select a card or a recent event. **Changes only** filters the combined feed. Narrow windows show the cards and each platform has its own **History** tab. **Display** sets card order, visibility and separate-window opacity. Hiding a card leaves its access unchanged.
-4. Choose **Open window**, use the tray, or run **ModelMonitor.exe**. Pin the window, use the diagonal arrows for compact mode or press **Esc** to expand it. **CodexMonitor.exe** opens the Codex tab. The same background process handles both windows.
+4. Choose **Open window**, use the tray, or run `QuotaDesk.exe --monitor`. Pin the window, use the diagonal arrows for compact mode or press **Esc** to expand it. `QuotaDesk.exe --monitor-codex` opens the Codex tab. The same background process handles both windows.
 
 ## Follow a conversation
 
@@ -24,7 +24,7 @@ For a single source, set both values under **Settings → Expected settings**. W
 - **History → Provisional** shows calls with one eligible planner reply beyond the starting step and no known end. For example, a call at 219 can display step 220 before another request. Longer gaps require intervening tool or system steps. A new prompt, another candidate, a conflicting identifier or a different client can prevent the link. The monitor briefly checks for late writes after completion.
 - A provisional row counts the local reply once. QuotaDesk recomputes it after each refresh and restart. It may become a confirmed range or split back into separate rows. A provisional projection in `activity.json` has the label `provisional` and never creates a receipt in `step-links.json`. The first scan after upgrading rebuilds the step index. It stores up to 4,096 non-model step positions and type codes per transcript. Keep the existing Hooks cache.
 
-**AntigravityCheck.exe** is a separate read-only check. Click **Check locally** for recent file counts, model labels, switches and errors. It does not install hooks, send requests or save a report. The optional `--report` flag writes a summary to standard output. Redact even short IDs before sharing.
+**Tools\AntigravityCheck.exe** is a separate read-only check. Click **Check locally** for recent file counts, model labels, switches and errors. It does not install hooks, send requests or save a report. The optional `--report` flag writes a summary to standard output. Redact even short IDs before sharing.
 
 - **Local records** reads recent `brain\<conversation>\.system_generated\logs\transcript.jsonl` files under `%USERPROFILE%\.gemini\antigravity`, `antigravity-cli` and `antigravity-ide`. It also records QuotaDesk's own Antigravity CLI call settings. File changes and a ten-second fallback trigger updates. QuotaDesk reads complete JSON lines incrementally, with a saved byte position per file. It scans files modified in the selected history window and processes up to 16 MiB of new bytes per background pass. Large records can span passes. The next pass resumes automatically and an unfinished line waits for its newline. A detected replacement or truncation rebuilds that file.
 - **Compare both** also enables Hook metadata. Installation requires a separate review. If your version and policies support it, review PreInvocation and PostInvocation before enabling them. The user-level file is `%USERPROFILE%\.gemini\config\hooks.json`. An existing custom file stays untouched. Merge only the displayed entry if appropriate. A file alone does not establish support. Verify a new event after setup.
@@ -113,10 +113,10 @@ Choose source conflicts, unexpected settings, model changes, lower or higher eff
 
 ## 開啟監測中心
 
-1. 從系統匣退出舊版，備份資料，完整解壓到新資料夾。請保留四個 EXE 及三個 DLL。此 Windows x64 版本未簽署，需 .NET Framework 4.7.2 以上及 WebView2。
+1. 從系統匣結束舊版並備份資料。執行安裝程式，或完整解壓免安裝 ZIP。監測中心需要 Windows x64、.NET Framework 4.7.2 以上與 WebView2。
 2. 執行 **QuotaDesk.exe**，點頂部與「總覽、工作台、會議室、文件」並列的 **監測中心**。選擇平台，再到該平台的「設定 → 資料來源」。沿用原本的 Codex 授權，新增的兩個平台預設未連接。
 3. 「全部」提供三平台卡片，寬視窗另有「最近動態」及「只看變化」。點一筆可看明細。窄視窗可進入各平台「歷史」。右上角「顯示設定」可排序、隱藏及調整獨立視窗透明度。隱藏不會停止監測。
-4. 點「獨立開啟」、系統匣入口或執行 **ModelMonitor.exe** 可另開視窗。按圖釘置頂，按斜箭頭縮小，按 **Esc** 展開。**CodexMonitor.exe** 可直達 Codex 分頁。
+4. 點「獨立開啟」、系統匣入口或執行 `QuotaDesk.exe --monitor` 可另開視窗。按圖釘置頂，按斜箭頭縮小，按 **Esc** 展開。`QuotaDesk.exe --monitor-codex` 可直達 Codex 分頁。
 
 ## 追蹤對話
 
@@ -135,7 +135,7 @@ Choose source conflicts, unexpected settings, model changes, lower or higher eff
 - **歷史 → 暫時關聯** 可查看尚未取得結束範圍、起點之後只有一筆合格規劃回覆的呼叫。例如呼叫從 219 開始，步驟 220 已有回覆，就能先顯示在同一列。若相距多步，需要中間的工具或系統步驟作依據。遇到新提問、多筆候選、識別碼衝突或不同用戶端時會保留分列。結束事件抵達後會自動補查晚寫入的記錄。
 - 暫時關聯的用量只計一次，每次更新及重新啟動都重新核對。後續證據可讓它轉為已定案或拆回兩列。暫時結果在 `activity.json` 標記為 `provisional`，不會寫入已定案清單。首次升級會重建步驟索引，每份檔案另保留最多 4,096 個非模型步驟的編號和類型代碼。請保留原有的 Hooks 快取。
 
-- 先用 **AntigravityCheck.exe → 開始本機檢查** 查看近期記錄、型號切換及錯誤統計。此工具不安裝 Hooks、不發送請求、不保存報告。
+- 先用 **Tools\AntigravityCheck.exe → 開始本機檢查** 查看近期記錄、型號切換及錯誤統計。此工具不安裝 Hooks、不發送請求、不保存報告。
 - 「本機記錄」會檢查 `%USERPROFILE%\.gemini` 下的 `antigravity`、`antigravity-cli` 和 `antigravity-ide` 內的 `brain\<對話>\.system_generated\logs\transcript.jsonl`，另記錄 QuotaDesk 自己呼叫 CLI 的設定。檔案變動時更新，每十秒備查。依照保留天數選取近期更新的檔案，逐檔記住位元組位置。背景每輪處理最多 16 MiB 新資料，未完成會自動續讀。超長行可跨多輪，未寫完的行會等到換行後才解析。偵測到截斷或替換時，只重新建立該檔索引。
 - 「雙來源比對」會另啟用 Hooks 資料，安裝需再次確認。僅在客戶端及組織政策支援時，審閱 PreInvocation 與 PostInvocation。若 `%USERPROFILE%\.gemini\config\hooks.json` 已自訂，原檔會保留，需自行決定是否合併畫面顯示的項目。要收到新事件才能確認可用。
 - **耗時**依對話、世代起點、起始步數與呼叫序號核對前後 Hooks。序號歸零時另起一個世代。僅計算唯一配對且大於等於零、少於六小時的間隔，包含本機處理時間。缺少起點、前後倒置或有歧義時不計算。

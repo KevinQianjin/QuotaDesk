@@ -16,7 +16,7 @@ export type Pref = {
   floating:boolean, placement:string, floatTheme:string, actor:string, opacity:number, size:number, blur:boolean, vertical:boolean,
   hover:boolean, hide:boolean, through:boolean
 }
-export type State = {center?:import('./ModelCenter').CenterData,partners?:Record<string,import('./inspectorLogic').Badge>,monitor?:import('./inspectorLogic').Badge,inspector?:import('./inspectorLogic').MonitorState,panel?:import('./Panels').PanelState,pref:Pref, cards:Card[], dark:boolean, busy:boolean, folder:string, work?:Desk, working:boolean, expanded:boolean, idle:boolean, writable:boolean}
+export type State = {desktop?:import('./Desktop').DesktopData,center?:import('./ModelCenter').CenterData,partners?:Record<string,import('./inspectorLogic').Badge>,monitor?:import('./inspectorLogic').Badge,inspector?:import('./inspectorLogic').MonitorState,panel?:import('./Panels').PanelState,pref:Pref, cards:Card[], dark:boolean, busy:boolean, folder:string, work?:Desk, working:boolean, expanded:boolean, idle:boolean, writable:boolean}
 type Event = {sheet?:{token:number,result:unknown,error?:string},category?:string,state?:State, page?:Page, message?:string, accepted?:boolean, focus?:boolean}
 interface Port {
   postMessage(data:Record<string,string>):void
